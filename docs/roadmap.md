@@ -7,7 +7,7 @@ something that works on the bike. *(new)* marks an idea that is not in the origi
 
 Connect the Neo 2T, see live numbers, ride with a slope.
 
-## 2. Save rides
+## 2. Save rides (done)
 
 - Recording starts when you press Record, not on connecting. *(new)*
 - A History tab lists rides by month, each with a graph of its power. *(new)*
