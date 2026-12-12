@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'ble/ble_transport.dart';
 import 'rides/ride_exporter.dart';
 import 'rides/ride_store.dart';
+import 'settings/settings_store.dart';
 import 'trainer/trainer_controller.dart';
 import 'ui/scan_screen.dart';
 
@@ -12,6 +13,7 @@ class TrainerApp extends StatefulWidget {
     required this.ble,
     required this.store,
     required this.exporter,
+    required this.settings,
     required this.keepAwake,
     this.now = DateTime.now,
   });
@@ -20,6 +22,7 @@ class TrainerApp extends StatefulWidget {
   final DateTime Function() now;
   final RideStore store;
   final RideExporter exporter;
+  final SettingsStore settings;
 
   /// Stops the screen from turning off during a ride.
   final Future<void> Function(bool) keepAwake;
@@ -47,6 +50,7 @@ class _TrainerAppState extends State<TrainerApp> {
         trainer: _trainer,
         store: widget.store,
         exporter: widget.exporter,
+        settings: widget.settings,
         keepAwake: widget.keepAwake,
       ),
     );

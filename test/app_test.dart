@@ -5,6 +5,7 @@ import 'package:mein_trainer/app.dart';
 import 'fake_exporter.dart';
 import 'fake_trainer.dart';
 import 'memory_ride_store.dart';
+import 'memory_settings.dart';
 import 'ride_samples.dart';
 
 TrainerApp app(
@@ -13,12 +14,14 @@ TrainerApp app(
   FakeExporter? exporter,
   Future<void> Function(bool)? keepAwake,
   DateTime Function()? now,
+  MemorySettings? settings,
 }) => TrainerApp(
   ble: fake,
   store: store ?? MemoryRideStore(),
   exporter: exporter ?? FakeExporter(),
   keepAwake: keepAwake ?? (_) async {},
   now: now ?? DateTime.now,
+  settings: settings ?? MemorySettings(),
 );
 
 void main() {
@@ -113,9 +116,9 @@ void main() {
     await tap(tester, find.text('Record'));
     await pedal(tester, fake);
     await tap(tester, find.text('Pause'));
-    expect(find.text('Paused'), findsOneWidget);
-    await tap(tester, find.byTooltip('Resume'));
-    expect(find.text('Recording'), findsOneWidget);
+    expect(find.textContaining('Paused'), findsOneWidget);
+    await tap(tester, find.text('Resume'));
+    expect(find.textContaining('Recording 00:0'), findsOneWidget);
     await tap(tester, find.text('Pause'));
     await tap(tester, find.text('Stop'));
 
@@ -132,6 +135,49 @@ void main() {
     expect(find.text('Record'), findsOneWidget);
     expect(fake.connected, isTrue);
   });
+
+  testWidgets('effort colors appear once the FTP is entered', (tester) async {
+    final fake = FakeTrainer();
+    final settings = MemorySettings();
+    await connect(tester, app(fake, settings: settings));
+    await pedal(tester, fake);
+    expect(find.text('Power · W'), findsOneWidget);
+
+    await tap(tester, find.text('Set your FTP for effort colors'));
+    await tester.enterText(find.byType(TextField), '7');
+    await tap(tester, find.text('Save'));
+    expect(find.text('Enter a number from 50 to 600.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '300');
+    await tap(tester, find.text('Save'));
+
+    expect(settings.ftp, 300);
+    // 210 W of 300 W.
+    expect(find.text('Zone 2 · endurance'), findsOneWidget);
+  });
+
+  for (final (name, size) in [
+    ('an upright phone', const Size(412, 915)),
+    ('a small upright phone', const Size(360, 640)),
+    ('a phone on its side', const Size(915, 412)),
+  ]) {
+    testWidgets('the ride screen fits $name', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final fake = FakeTrainer();
+      // An overflow anywhere fails the test.
+      await connect(
+        tester,
+        app(fake, settings: MemorySettings(200), now: tester.binding.clock.now),
+      );
+      await tap(tester, find.text('Record'));
+      await pedal(tester, fake);
+      await tap(tester, find.text('Pause'));
+      expect(find.text('Stop'), findsOneWidget);
+      // Lets the trainer's values go stale, which ends its timer.
+      await tester.pump(const Duration(seconds: 4));
+    });
+  }
 
   testWidgets('leaving without saving discards, after asking', (tester) async {
     final fake = FakeTrainer();

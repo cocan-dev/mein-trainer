@@ -30,6 +30,7 @@ Connect the Neo 2T, see live numbers, ride with a slope.
 
 ## 4. Rider profile
 
+- The FTP can already be entered on the ride screen, where it colors the power by effort. *(done early)*
 - Enter weight, FTP, and age or maximum heart rate.
 - Show the heart rate zone while riding.
 - A heavier rider feels a climb as harder.

@@ -8,6 +8,7 @@ import 'app.dart';
 import 'ble/universal_ble_transport.dart';
 import 'rides/phone_ride_exporter.dart';
 import 'rides/ride_store.dart';
+import 'settings/settings_store.dart';
 
 void main() {
   runApp(
@@ -18,6 +19,7 @@ void main() {
         return Directory('${support.path}/rides');
       }),
       exporter: PhoneRideExporter(),
+      settings: FileSettingsStore(getApplicationSupportDirectory),
       keepAwake: (on) => WakelockPlus.toggle(enable: on),
     ),
   );

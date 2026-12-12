@@ -6,6 +6,7 @@ import '../ble/ble_transport.dart';
 import '../rides/ride.dart';
 import '../rides/ride_exporter.dart';
 import '../rides/ride_store.dart';
+import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
 import 'ride_screen.dart';
 import 'rides_screen.dart';
@@ -19,6 +20,7 @@ class ScanScreen extends StatefulWidget {
     required this.trainer,
     required this.store,
     required this.exporter,
+    required this.settings,
     required this.keepAwake,
   });
 
@@ -26,6 +28,7 @@ class ScanScreen extends StatefulWidget {
   final TrainerController trainer;
   final RideStore store;
   final RideExporter exporter;
+  final SettingsStore settings;
   final Future<void> Function(bool) keepAwake;
 
   @override
@@ -118,6 +121,7 @@ class _ScanScreenState extends State<ScanScreen> {
           trainer: widget.trainer,
           store: widget.store,
           exporter: widget.exporter,
+          settings: widget.settings,
           keepAwake: widget.keepAwake,
         ),
       ),

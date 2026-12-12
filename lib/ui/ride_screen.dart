@@ -5,9 +5,14 @@ import '../rides/ride.dart';
 import '../rides/ride_exporter.dart';
 import '../rides/ride_recorder.dart';
 import '../rides/ride_store.dart';
+import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
 import 'format.dart';
+import 'ftp_dialog.dart';
 import 'live_text.dart';
+import 'power_panel.dart';
+import 'ride_trace.dart';
+import 'slope_panel.dart';
 import 'summary_screen.dart';
 
 /// Live numbers, the slope control and recording. Closes with the [Ride] that
@@ -18,12 +23,14 @@ class RideScreen extends StatefulWidget {
     required this.trainer,
     required this.store,
     required this.exporter,
+    required this.settings,
     required this.keepAwake,
   });
 
   final TrainerController trainer;
   final RideStore store;
   final RideExporter exporter;
+  final SettingsStore settings;
   final Future<void> Function(bool) keepAwake;
 
   @override
@@ -34,19 +41,47 @@ class _RideScreenState extends State<RideScreen> {
   TrainerController get trainer => widget.trainer;
 
   late final _recorder = RideRecorder(trainer, widget.store);
+  late final _trace = RideTrace(trainer);
+  final _ftp = ValueNotifier<int?>(null);
   bool _ending = false;
 
   @override
   void initState() {
     super.initState();
     widget.keepAwake(true);
+    _loadFtp();
   }
 
   @override
   void dispose() {
     _recorder.dispose();
+    _trace.dispose();
+    _ftp.dispose();
     widget.keepAwake(false);
     super.dispose();
+  }
+
+  Future<void> _loadFtp() async {
+    try {
+      final watts = await widget.settings.readFtp();
+      if (mounted) _ftp.value = watts;
+    } catch (error) {
+      debugPrint('Reading the FTP failed: $error');
+    }
+  }
+
+  Future<void> _setFtp() async {
+    final watts = await showDialog<int>(
+      context: context,
+      builder: (_) => FtpDialog(current: _ftp.value),
+    );
+    if (watts == null || !mounted) return;
+    _ftp.value = watts;
+    try {
+      await widget.settings.writeFtp(watts);
+    } catch (error) {
+      debugPrint('Saving the FTP failed: $error');
+    }
   }
 
   /// Ends the recording and asks what to do with it; the ride goes on.
@@ -96,6 +131,20 @@ class _RideScreenState extends State<RideScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final power = PowerPanel(
+      power: trainer.power,
+      averagePower: _trace.averagePower,
+      ftp: _ftp,
+      onSetFtp: _setFtp,
+    );
+    final numbers = _Numbers(trainer: trainer);
+    final slope = SlopePanel(trainer: trainer, trace: _trace);
+    // At the bottom, within reach of a thumb, and apart from the slider.
+    final buttons = _RecordButtons(
+      trainer: trainer,
+      recorder: _recorder,
+      onStop: _stopRecording,
+    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -103,29 +152,34 @@ class _RideScreenState extends State<RideScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: ListenableBuilder(
-            listenable: Listenable.merge([_recorder.recording, trainer.paused]),
-            builder: (_, _) => Text(
-              !_recorder.recording.value
-                  ? 'Slope ride'
-                  : trainer.paused.value
-                  ? 'Paused'
-                  : 'Recording',
-            ),
+          centerTitle: true,
+          // Shrinks rather than overflows with large system fonts.
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: _Title(trainer: trainer, recorder: _recorder),
           ),
           leading: IconButton(
             tooltip: 'End ride',
             icon: const Icon(Icons.close),
             onPressed: _confirmEnd,
           ),
-          // In the title bar, where they cannot be hit while changing slope.
           actions: [
-            _RecordButtons(
-              trainer: trainer,
-              recorder: _recorder,
-              onStop: _stopRecording,
+            ValueListenableBuilder(
+              valueListenable: trainer.link,
+              builder: (_, link, _) => Padding(
+                padding: const EdgeInsets.only(right: 16),
+                child: link == LinkState.connected
+                    ? Icon(
+                        Icons.bluetooth_connected,
+                        color: Theme.of(context).colorScheme.primary,
+                        semanticLabel: 'Connected',
+                      )
+                    : const Icon(
+                        Icons.bluetooth_disabled,
+                        semanticLabel: 'Not connected',
+                      ),
+              ),
             ),
-            const SizedBox(width: 12),
           ],
         ),
         body: SafeArea(
@@ -133,30 +187,92 @@ class _RideScreenState extends State<RideScreen> {
             children: [
               _Status(trainer: trainer, recorder: _recorder),
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, box) {
-                    final numbers = _Numbers(trainer: trainer);
-                    final slope = _SlopePanel(trainer: trainer);
-                    return box.maxWidth > box.maxHeight
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: LayoutBuilder(
+                    builder: (context, box) => box.maxWidth > box.maxHeight
                         ? Row(
+                            spacing: 12,
                             children: [
-                              Expanded(flex: 3, child: numbers),
-                              Expanded(flex: 2, child: slope),
+                              Expanded(
+                                flex: 3,
+                                child: Column(
+                                  spacing: 8,
+                                  children: [
+                                    Expanded(flex: 3, child: power),
+                                    Expanded(child: numbers),
+                                  ],
+                                ),
+                              ),
+                              Expanded(
+                                flex: 2,
+                                child: Column(
+                                  spacing: 8,
+                                  children: [
+                                    Expanded(child: slope),
+                                    buttons,
+                                  ],
+                                ),
+                              ),
                             ],
                           )
                         : Column(
+                            spacing: 12,
                             children: [
-                              Expanded(flex: 3, child: numbers),
-                              Expanded(flex: 2, child: slope),
+                              Expanded(flex: 4, child: power),
+                              Expanded(child: numbers),
+                              Expanded(flex: 5, child: slope),
+                              buttons,
                             ],
-                          );
-                  },
+                          ),
+                  ),
                 ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// What is going on, and for how long while recording.
+class _Title extends StatelessWidget {
+  const _Title({required this.trainer, required this.recorder});
+
+  final TrainerController trainer;
+  final RideRecorder recorder;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        recorder.recording,
+        trainer.paused,
+        trainer.movingTime,
+      ]),
+      builder: (context, _) {
+        if (!recorder.recording.value) return const Text('Slope ride');
+        final time = formatDuration(trainer.movingTime.value);
+        if (trainer.paused.value) return Text('Paused $time');
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            Icon(
+              Icons.fiber_manual_record,
+              size: 16,
+              color: Theme.of(context).colorScheme.error,
+            ),
+            Text(
+              'Recording $time',
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -183,37 +299,44 @@ class _RecordButtons extends StatelessWidget {
         trainer.link,
       ]),
       builder: (context, _) {
+        final Widget child;
         if (!recorder.recording.value) {
-          return FilledButton.icon(
+          child = FilledButton.icon(
             onPressed: trainer.link.value == LinkState.connected
                 ? recorder.start
                 : null,
             icon: const Icon(Icons.fiber_manual_record),
             label: const Text('Record'),
           );
-        }
-        if (!trainer.paused.value) {
-          return FilledButton.tonalIcon(
+        } else if (!trainer.paused.value) {
+          child = FilledButton.tonalIcon(
             onPressed: () => trainer.paused.value = true,
             icon: const Icon(Icons.pause),
             label: const Text('Pause'),
           );
+        } else {
+          child = Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 12,
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  onPressed: () => trainer.paused.value = false,
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Resume'),
+                ),
+              ),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: onStop,
+                  icon: const Icon(Icons.stop),
+                  label: const Text('Stop'),
+                ),
+              ),
+            ],
+          );
         }
-        return Row(
-          children: [
-            IconButton.filledTonal(
-              tooltip: 'Resume',
-              icon: const Icon(Icons.play_arrow),
-              onPressed: () => trainer.paused.value = false,
-            ),
-            const SizedBox(width: 8),
-            FilledButton.icon(
-              onPressed: onStop,
-              icon: const Icon(Icons.stop),
-              label: const Text('Stop'),
-            ),
-          ],
-        );
+        return SizedBox(height: 56, width: double.infinity, child: child);
       },
     );
   }
@@ -268,64 +391,43 @@ class _Numbers extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 8,
       children: [
         Expanded(
-          flex: 3,
-          child: _Metric<int?>('Power', 'W', trainer.power, _whole),
-        ),
-        Expanded(
-          flex: 2,
-          child: Row(
-            children: [
-              Expanded(
-                child: _Metric<int?>('Cadence', 'rpm', trainer.cadence, _whole),
-              ),
-              Expanded(
-                child: _Metric<double?>(
-                  'Speed',
-                  'km/h',
-                  trainer.speed,
-                  (v) => v == null ? '–' : v.toStringAsFixed(1),
-                ),
-              ),
-            ],
+          child: _Metric<int?>(
+            'Cadence',
+            'rpm',
+            trainer.cadence,
+            (v) => v?.toString() ?? '–',
           ),
         ),
         Expanded(
-          flex: 2,
-          child: Row(
-            children: [
-              Expanded(
-                child: _Metric<double>(
-                  'Distance',
-                  'km',
-                  trainer.distanceMeters,
-                  formatKm,
-                ),
-              ),
-              Expanded(
-                child: _Metric<Duration>(
-                  'Time',
-                  'moving',
-                  trainer.movingTime,
-                  formatDuration,
-                ),
-              ),
-            ],
+          child: _Metric<double?>(
+            'Speed',
+            'km/h',
+            trainer.speed,
+            (v) => v == null ? '–' : v.toStringAsFixed(1),
+          ),
+        ),
+        Expanded(
+          child: _Metric<double>(
+            'Distance',
+            'km',
+            trainer.distanceMeters,
+            formatKm,
           ),
         ),
       ],
     );
   }
-
-  static String _whole(int? value) => value?.toString() ?? '–';
 }
 
 class _Metric<T> extends StatelessWidget {
-  const _Metric(this.label, this.unit, this.value, this.format);
+  const _Metric(this.name, this.unit, this.value, this.format);
 
-  final String label;
+  final String name;
   final String unit;
   final ValueListenable<T> value;
   final String Function(T) format;
@@ -335,123 +437,26 @@ class _Metric<T> extends StatelessWidget {
     final theme = Theme.of(context);
     return Semantics(
       container: true,
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Column(
-          children: [
-            Text('$label · $unit', style: theme.textTheme.titleMedium),
-            Expanded(
-              child: FittedBox(
-                child: RepaintBoundary(
-                  child: LiveText<T>(
-                    value,
-                    format,
-                    style: theme.textTheme.displayLarge?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+      label: name,
+      child: Column(
+        children: [
+          Expanded(
+            child: FittedBox(
+              child: RepaintBoundary(
+                child: LiveText<T>(
+                  value,
+                  format,
+                  style: theme.textTheme.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+          Text(unit, style: theme.textTheme.bodyMedium),
+        ],
       ),
-    );
-  }
-}
-
-class _SlopePanel extends StatelessWidget {
-  const _SlopePanel({required this.trainer});
-
-  final TrainerController trainer;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.all(12),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: ListenableBuilder(
-          listenable: Listenable.merge([trainer.slope, trainer.link]),
-          builder: (context, _) {
-            final slope = trainer.slope.value;
-            final ready = trainer.link.value == LinkState.connected;
-            return Column(
-              children: [
-                Text('Slope', style: Theme.of(context).textTheme.titleMedium),
-                Expanded(
-                  child: Row(
-                    children: [
-                      _StepButton(
-                        icon: Icons.remove,
-                        label: 'Less steep',
-                        onPressed: ready && slope > TrainerController.minSlope
-                            ? () => trainer.changeSlope(
-                                -TrainerController.slopeStep,
-                              )
-                            : null,
-                      ),
-                      Expanded(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            '${slope.toStringAsFixed(1)} %',
-                            style: Theme.of(context).textTheme.displayLarge,
-                          ),
-                        ),
-                      ),
-                      _StepButton(
-                        icon: Icons.add,
-                        label: 'Steeper',
-                        onPressed: ready && slope < TrainerController.maxSlope
-                            ? () => trainer.changeSlope(
-                                TrainerController.slopeStep,
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
-                ),
-                Slider(
-                  value: slope,
-                  min: TrainerController.minSlope,
-                  max: TrainerController.maxSlope,
-                  onChanged: ready ? trainer.setSlope : null,
-                ),
-                TextButton(
-                  onPressed: ready ? () => trainer.setSlope(0) : null,
-                  child: const Text('Flat road'),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _StepButton extends StatelessWidget {
-  const _StepButton({
-    required this.icon,
-    required this.label,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    // Large on purpose: it is pressed mid-effort with sweaty hands.
-    return IconButton.filledTonal(
-      tooltip: label,
-      iconSize: 40,
-      padding: const EdgeInsets.all(16),
-      icon: Icon(icon),
-      onPressed: onPressed,
     );
   }
 }

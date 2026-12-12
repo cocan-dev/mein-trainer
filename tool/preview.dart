@@ -15,6 +15,7 @@ import 'package:mein_trainer/fec/fec.dart';
 import 'package:mein_trainer/rides/ride.dart';
 import 'package:mein_trainer/rides/ride_exporter.dart';
 import 'package:mein_trainer/rides/ride_store.dart';
+import 'package:mein_trainer/settings/settings_store.dart';
 
 /// The size of a Pixel 10 screen in logical pixels.
 const _phone = Size(412, 915);
@@ -33,6 +34,7 @@ void main() {
                 ble: _PretendTrainer(),
                 store: _PreviewStore(),
                 exporter: _PreviewExporter(),
+                settings: _PreviewSettings(),
                 keepAwake: (_) async {},
               ),
             ),
@@ -157,4 +159,15 @@ class _PreviewExporter implements RideExporter {
 
   @override
   Future<void> share(String fileName, Uint8List bytes) async {}
+}
+
+/// Starts with a made-up FTP, so the effort colors show.
+class _PreviewSettings implements SettingsStore {
+  int _ftp = 220;
+
+  @override
+  Future<int?> readFtp() async => _ftp;
+
+  @override
+  Future<void> writeFtp(int watts) async => _ftp = watts;
 }
