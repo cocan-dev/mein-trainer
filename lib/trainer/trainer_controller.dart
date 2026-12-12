@@ -42,6 +42,9 @@ class TrainerController {
   final movingTime = ValueNotifier(Duration.zero);
   final slope = ValueNotifier<double>(0);
 
+  /// The power the trainer is holding, or null while riding a slope.
+  final targetPower = ValueNotifier<int?>(null);
+
   /// While true, distance and time stand still. The trainer keeps working.
   final paused = ValueNotifier(false);
 
@@ -53,7 +56,8 @@ class TrainerController {
   StreamSubscription<bool>? _connection;
   Future<void> _queue = Future.value();
   double? _sentSlope;
-  bool _slopeQueued = false;
+  int? _sentTarget;
+  bool _resistanceQueued = false;
   double? _riderKg;
   double? _sentRiderKg;
   DateTime? _lastSpeedAt;
@@ -82,7 +86,8 @@ class TrainerController {
       await protocol.open();
       step = 'setting the slope';
       _sentSlope = null;
-      await _enqueue(_sendSlope);
+      _sentTarget = null;
+      await _enqueue(_sendResistance);
       step = 'sending your weight';
       _sentRiderKg = null;
       await _enqueue(_sendRiderWeight);
@@ -124,8 +129,9 @@ class TrainerController {
   /// Ends the ride: flattens the road, then lets go of the trainer.
   Future<void> disconnect() async {
     if (link.value == LinkState.connected) {
+      targetPower.value = null;
       slope.value = 0;
-      await _enqueue(_sendSlope).catchError((_) {});
+      await _enqueue(_sendResistance).catchError((_) {});
     }
     await _close();
     link.value = LinkState.disconnected;
@@ -153,19 +159,31 @@ class TrainerController {
 
   void setSlope(double percent) {
     final stepped = (percent / slopeStep).round() * slopeStep;
+    targetPower.value = null;
     slope.value = stepped.clamp(minSlope, maxSlope).toDouble();
-    if (link.value != LinkState.connected || _slopeQueued) return;
-    // Quick taps collapse into one command carrying the newest value.
-    _slopeQueued = true;
+    _queueResistance('The trainer did not accept the slope. Try again.');
+  }
+
+  /// Holds the trainer at this power instead of riding a slope.
+  void setTargetPower(int watts) {
+    slope.value = 0;
+    targetPower.value = watts;
+    _queueResistance('The trainer did not accept the target power.');
+  }
+
+  void _queueResistance(String refused) {
+    if (link.value != LinkState.connected || _resistanceQueued) return;
+    // Quick changes collapse into one command carrying the newest value.
+    _resistanceQueued = true;
     _enqueue(() {
-      _slopeQueued = false;
-      return _sendSlope();
+      _resistanceQueued = false;
+      return _sendResistance();
     }).then(
       (_) => problem.value = null,
       onError: (Object _) {
-        _slopeQueued = false;
+        _resistanceQueued = false;
         if (link.value != LinkState.connected) return;
-        problem.value = 'The trainer did not accept the slope. Try again.';
+        problem.value = refused;
       },
     );
   }
@@ -179,11 +197,21 @@ class TrainerController {
     return done;
   }
 
-  Future<void> _sendSlope() async {
-    final wanted = slope.value;
-    if (wanted == _sentSlope) return;
-    await _protocol!.setSlope(wanted);
-    _sentSlope = wanted;
+  /// The slope or the target power, whichever is being ridden.
+  Future<void> _sendResistance() async {
+    final watts = targetPower.value;
+    if (watts != null) {
+      if (watts == _sentTarget) return;
+      await _protocol!.setTargetPower(watts);
+      _sentTarget = watts;
+      _sentSlope = null;
+    } else {
+      final wanted = slope.value;
+      if (wanted == _sentSlope) return;
+      await _protocol!.setSlope(wanted);
+      _sentSlope = wanted;
+      _sentTarget = null;
+    }
   }
 
   Future<void> _sendRiderWeight() async {
@@ -196,6 +224,7 @@ class TrainerController {
 
   void _onControlLost() {
     _sentSlope = null;
+    _sentTarget = null;
     problem.value =
         'Control of the trainer was lost. Change the slope '
         'to take it back.';
@@ -250,6 +279,7 @@ class TrainerController {
   void _resetRide() {
     resetTotals();
     slope.value = 0;
+    targetPower.value = null;
   }
 
   void _lost() {

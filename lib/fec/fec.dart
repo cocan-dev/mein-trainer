@@ -25,6 +25,7 @@ const generalPage = 0x10;
 const trainerPage = 0x19;
 const trackResistancePage = 0x33;
 const userConfigurationPage = 0x37;
+const targetPowerPage = 0x31;
 
 int _checksum(Iterable<int> bytes) => bytes.fold(0, (a, b) => a ^ b);
 
@@ -46,6 +47,16 @@ Uint8List trackResistance({
     0xff, 0xff, 0xff, 0xff, //
     grade & 0xff, grade >> 8,
     (rollingResistance / 0.00005).round(),
+  ]);
+}
+
+/// Data page 49: tells the trainer what power to hold, in quarter watts.
+Uint8List targetPower(int watts) {
+  final quarters = watts * 4;
+  return fecMessage([
+    targetPowerPage,
+    0xff, 0xff, 0xff, 0xff, 0xff, //
+    quarters & 0xff, quarters >> 8,
   ]);
 }
 

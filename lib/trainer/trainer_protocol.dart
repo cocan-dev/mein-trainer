@@ -36,6 +36,10 @@ abstract class TrainerProtocol {
   /// Throws if the trainer does not take the slope.
   Future<void> setSlope(double percent);
 
+  /// Makes the trainer hold this power whatever the speed, until a slope is
+  /// set again. Throws if the trainer does not take it.
+  Future<void> setTargetPower(int watts);
+
   /// Does nothing for trainers that cannot be told; FTMS has no such command.
   Future<void> setRiderWeight(double kg) async {}
 

@@ -42,15 +42,22 @@ class FtmsProtocol extends TrainerProtocol {
   }
 
   @override
-  Future<void> setSlope(double percent) async {
+  Future<void> setSlope(double percent) =>
+      _command(Command.simulation(gradePercent: percent), 'Slope');
+
+  @override
+  Future<void> setTargetPower(int watts) =>
+      _command(Command.targetPower(watts), 'Target power');
+
+  Future<void> _command(Uint8List command, String what) async {
     if (!_hasControl) await _takeControl();
-    var result = await _send(Command.simulation(gradePercent: percent));
+    var result = await _send(command);
     if (result == CommandResult.controlNotPermitted) {
       await _takeControl();
-      result = await _send(Command.simulation(gradePercent: percent));
+      result = await _send(command);
     }
     if (result != CommandResult.success) {
-      throw BleProblem('Slope rejected: ${result.name}');
+      throw BleProblem('$what rejected: ${result.name}');
     }
   }
 

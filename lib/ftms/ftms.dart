@@ -56,11 +56,20 @@ BikeData? parseBikeData(Uint8List bytes) {
 abstract final class Command {
   static const requestControlOp = 0x00;
   static const startOp = 0x07;
+  static const targetPowerOp = 0x05;
   static const simulationOp = 0x11;
 
   static Uint8List requestControl() => Uint8List.fromList([requestControlOp]);
 
   static Uint8List start() => Uint8List.fromList([startOp]);
+
+  /// Tells the trainer what power to hold.
+  static Uint8List targetPower(int watts) {
+    final data = ByteData(3)
+      ..setUint8(0, targetPowerOp)
+      ..setInt16(1, watts, Endian.little);
+    return data.buffer.asUint8List();
+  }
 
   /// Tells the trainer which road to feel like.
   ///

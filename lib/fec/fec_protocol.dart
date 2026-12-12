@@ -30,6 +30,9 @@ class FecProtocol extends TrainerProtocol {
       _send(trackResistance(gradePercent: percent));
 
   @override
+  Future<void> setTargetPower(int watts) => _send(targetPower(watts));
+
+  @override
   Future<void> setRiderWeight(double kg) =>
       _send(userConfiguration(riderKg: kg));
 

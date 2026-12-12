@@ -53,6 +53,7 @@ class _PretendTrainer implements BleTransport {
   final _random = Random();
   Timer? _timer;
   double _grade = 0;
+  double? _target;
   double _power = 160;
   double _speed = 28;
 
@@ -111,12 +112,16 @@ class _PretendTrainer implements BleTransport {
     String characteristic,
     Uint8List value,
   ) async {
-    if (value[4] != trackResistancePage) return;
-    _grade = (value[9] | value[10] << 8) / 100 - 200;
+    if (value[4] == trackResistancePage) {
+      _grade = (value[9] | value[10] << 8) / 100 - 200;
+      _target = null;
+    } else if (value[4] == targetPowerPage) {
+      _target = (value[10] | value[11] << 8) / 4;
+    }
   }
 
   void _tick() {
-    _power += (max(80, 160 + _grade * 18) - _power) * 0.3;
+    _power += ((_target ?? max(80, 160 + _grade * 18)) - _power) * 0.3;
     _speed += (max(6, 28 - _grade * 2.1) - _speed) * 0.2;
     final watts = (_power + _random.nextInt(11) - 5).round();
     final rpm = 86 + _random.nextInt(5);

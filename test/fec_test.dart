@@ -100,6 +100,28 @@ void main() {
       expect(fake.written, [userConfiguration(riderKg: 80)]);
     });
 
+    test('holds a target power, then goes back to the slope', () async {
+      // 200 W is 800 quarter watts.
+      expect(targetPower(200).sublist(4, 12), [
+        0x31, 0xff, 0xff, 0xff, 0xff, 0xff, 0x20, 0x03, //
+      ]);
+      await trainer.connect('neo');
+      fake.written.clear();
+
+      trainer.setSlope(5);
+      await Future<void>.delayed(Duration.zero);
+      trainer.setTargetPower(200);
+      await Future<void>.delayed(Duration.zero);
+      trainer.setSlope(0);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(fake.written, [
+        trackResistance(gradePercent: 5),
+        targetPower(200),
+        trackResistance(gradePercent: 0),
+      ]);
+    });
+
     test('flattens the road before letting go', () async {
       await trainer.connect('neo');
       trainer.setSlope(8);
