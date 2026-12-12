@@ -42,6 +42,9 @@ class TrainerController {
   final movingTime = ValueNotifier(Duration.zero);
   final slope = ValueNotifier<double>(0);
 
+  /// While true, distance and time stand still. The trainer keeps working.
+  final paused = ValueNotifier(false);
+
   /// Something the rider should know, or null.
   final problem = ValueNotifier<String?>(null);
 
@@ -186,7 +189,10 @@ class TrainerController {
     final now = _now();
     final previousAt = _lastSpeedAt;
     final previous = speed.value;
-    if (previousAt != null && previous != null && previous > 0) {
+    if (!paused.value &&
+        previousAt != null &&
+        previous != null &&
+        previous > 0) {
       final gap = now.difference(previousAt);
       if (gap <= _maxGap) {
         _movingTime += gap;
@@ -214,6 +220,7 @@ class TrainerController {
     _movingTime = Duration.zero;
     movingTime.value = Duration.zero;
     slope.value = 0;
+    paused.value = false;
   }
 
   void _lost() {
