@@ -89,6 +89,13 @@ Connect the Neo 2T, see live numbers, ride with a slope.
 
 **Needs:** a Mac or a hosted Mac build service, and a decision on the paid Apple developer account.
 
+## Polish, at the end
+
+- Connection errors in plain words: short, say what to do, with the technical text tucked away. *(new)*
+- Try again by itself before showing an error. Android sometimes gives up on the first attempt
+  (error 147, "connection timed out"); a second attempt works. *(new)*
+- Idea: connect again by itself when an unpowered trainer wakes up after you start pedaling. *(new)*
+
 ## For every chapter
 
 - Only open source libraries and open data.
