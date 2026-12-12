@@ -45,4 +45,19 @@ void main() {
     expect(ride.averageCadenceRpm, 90);
     expect(ride.maxCadenceRpm, 100);
   });
+
+  test('counts whole seconds although samples are a little early', () {
+    final ride = Ride('a', [
+      for (var i = 0; i <= 14; i++)
+        RideSample(
+          // The last tick came a millisecond early.
+          time: rideStart.add(Duration(milliseconds: i * 1000 - i ~/ 14)),
+          speedKmh: 12,
+          distanceM: i * 3.3,
+          slopePercent: 0,
+        ),
+    ]);
+
+    expect(ride.movingTime, const Duration(seconds: 14));
+  });
 }

@@ -56,7 +56,9 @@ class Ride {
         total += gap;
       }
     }
-    return total;
+    // The timer ticks a few milliseconds off each second, so 14 seconds can add
+    // up to 13.999, which would be shown as 13.
+    return Duration(seconds: (total.inMilliseconds / 1000).round());
   }
 
   /// Includes coasting, but not standing still.
