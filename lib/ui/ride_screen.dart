@@ -50,7 +50,9 @@ class _RideScreenState extends State<RideScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('End ride?'),
-        content: const Text('Your ride is saved on this phone.'),
+        content: const Text(
+          'Rides with at least a minute of pedaling are saved on this phone.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),

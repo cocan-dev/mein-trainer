@@ -12,11 +12,13 @@ TrainerApp app(
   MemoryRideStore? store,
   FakeExporter? exporter,
   Future<void> Function(bool)? keepAwake,
+  DateTime Function()? now,
 }) => TrainerApp(
   ble: fake,
   store: store ?? MemoryRideStore(),
   exporter: exporter ?? FakeExporter(),
   keepAwake: keepAwake ?? (_) async {},
+  now: now ?? DateTime.now,
 );
 
 void main() {
@@ -50,11 +52,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'End ride'));
     await tester.pumpAndSettle();
 
-    // The ride was recorded, so its summary comes first.
-    expect(find.text('Average power'), findsOneWidget);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-
+    // Too short to keep, so there is no summary.
     expect(find.text('Connect your trainer'), findsOneWidget);
     expect(fake.connected, isFalse);
     expect(awake, [true, false]);
@@ -81,13 +79,22 @@ void main() {
     final fake = FakeTrainer();
     final store = MemoryRideStore();
     final exporter = FakeExporter();
-    await tester.pumpWidget(app(fake, store: store, exporter: exporter));
+    await tester.pumpWidget(
+      app(
+        fake,
+        store: store,
+        exporter: exporter,
+        now: tester.binding.clock.now,
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Tacx Neo 2T 12345'));
     await tester.pumpAndSettle();
 
-    fake.ride(kmh: 30, rpm: 90, watts: 210);
-    await tester.pump(const Duration(seconds: 1));
+    for (var i = 0; i < 65; i++) {
+      fake.ride(kmh: 30, rpm: 90, watts: 210);
+      await tester.pump(const Duration(seconds: 1));
+    }
     await tester.tap(find.text('Pause'));
     await tester.pumpAndSettle();
     expect(find.text('Slope ride · paused'), findsOneWidget);
@@ -100,6 +107,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(store.samples, hasLength(1));
+    expect(store.samples.values.single.length, greaterThan(60));
     expect(find.text('Average power'), findsOneWidget);
     expect(find.text('210 W'), findsNWidgets(2));
 
@@ -111,21 +119,24 @@ void main() {
 
   testWidgets('past rides can be opened and deleted', (tester) async {
     final store = MemoryRideStore();
-    await store.append('a', sample(0));
-    await store.append('a', sample(1));
+    for (var i = 0; i <= 70; i++) {
+      await store.append('a', sample(i));
+    }
+    // Left behind by an app closed within the first minute: not listed.
+    await store.append('b', sample(500));
     await tester.pumpWidget(app(FakeTrainer(), store: store));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Past rides'));
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('00:01'));
+    await tester.tap(find.textContaining('01:10'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Delete ride'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
 
-    expect(store.samples, isEmpty);
+    expect(store.samples.keys, ['b']);
     expect(find.text('No rides yet.'), findsOneWidget);
   });
 

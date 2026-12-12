@@ -31,6 +31,9 @@ class Ride {
   /// part of the ride.
   Ride(this.id, List<RideSample> samples) : samples = _trim(samples);
 
+  /// Less pedaling than this is a test of the connection, not a ride.
+  static const minimumMovingTime = Duration(minutes: 1);
+
   /// Samples further apart than this had a dropout between them.
   static const _maxGap = Duration(milliseconds: 2500);
 
@@ -38,6 +41,8 @@ class Ride {
   final List<RideSample> samples;
 
   bool get isEmpty => samples.isEmpty;
+
+  bool get isTooShort => movingTime < minimumMovingTime;
 
   DateTime get start => samples.first.time;
   DateTime get end => samples.last.time;

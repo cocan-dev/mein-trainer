@@ -17,7 +17,7 @@ enum LinkState { disconnected, connecting, connected }
 class TrainerController {
   TrainerController(
     this._ble, {
-    this._now = DateTime.now,
+    this.now = DateTime.now,
     this.responseTimeout = const Duration(seconds: 3),
     this.staleAfter = const Duration(seconds: 3),
   });
@@ -30,7 +30,7 @@ class TrainerController {
   static const _maxGap = Duration(seconds: 2);
 
   final BleTransport _ble;
-  final DateTime Function() _now;
+  final DateTime Function() now;
   final Duration responseTimeout;
   final Duration staleAfter;
 
@@ -186,14 +186,14 @@ class TrainerController {
   }
 
   void _addSpeed(double kmh) {
-    final now = _now();
+    final at = now();
     final previousAt = _lastSpeedAt;
     final previous = speed.value;
     if (!paused.value &&
         previousAt != null &&
         previous != null &&
         previous > 0) {
-      final gap = now.difference(previousAt);
+      final gap = at.difference(previousAt);
       if (gap <= _maxGap) {
         _movingTime += gap;
         distanceMeters.value +=
@@ -204,7 +204,7 @@ class TrainerController {
         movingTime.value = Duration(seconds: _movingTime.inSeconds);
       }
     }
-    _lastSpeedAt = now;
+    _lastSpeedAt = at;
     speed.value = kmh;
   }
 

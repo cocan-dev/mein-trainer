@@ -18,7 +18,13 @@ class RidesScreen extends StatefulWidget {
 }
 
 class _RidesScreenState extends State<RidesScreen> {
-  late Future<List<Ride>> _rides = widget.store.list();
+  late Future<List<Ride>> _rides = _load();
+
+  /// Leaves out what an app closed within the first minute left behind.
+  Future<List<Ride>> _load() async => [
+    for (final ride in await widget.store.list())
+      if (!ride.isTooShort) ride,
+  ];
 
   Future<void> _open(Ride ride) async {
     await Navigator.of(context).push(
@@ -32,7 +38,7 @@ class _RidesScreenState extends State<RidesScreen> {
     );
     if (mounted) {
       setState(() {
-        _rides = widget.store.list();
+        _rides = _load();
       });
     }
   }

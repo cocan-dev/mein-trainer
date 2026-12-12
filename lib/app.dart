@@ -13,9 +13,11 @@ class TrainerApp extends StatefulWidget {
     required this.store,
     required this.exporter,
     required this.keepAwake,
+    this.now = DateTime.now,
   });
 
   final BleTransport ble;
+  final DateTime Function() now;
   final RideStore store;
   final RideExporter exporter;
 
@@ -27,7 +29,7 @@ class TrainerApp extends StatefulWidget {
 }
 
 class _TrainerAppState extends State<TrainerApp> {
-  late final _trainer = TrainerController(widget.ble);
+  late final _trainer = TrainerController(widget.ble, now: widget.now);
 
   @override
   Widget build(BuildContext context) {

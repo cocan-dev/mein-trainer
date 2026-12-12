@@ -11,11 +11,10 @@ import 'ride_store.dart';
 /// Recording starts with the first pedal stroke. While the trainer is out of
 /// reach nothing is written, and the ride carries on after reconnecting.
 class RideRecorder {
-  RideRecorder(this._trainer, this._store, {this._now = DateTime.now});
+  RideRecorder(this._trainer, this._store);
 
   final TrainerController _trainer;
   final RideStore _store;
-  final DateTime Function() _now;
 
   /// Set when samples cannot be written.
   final problem = ValueNotifier<String?>(null);
@@ -42,7 +41,7 @@ class RideRecorder {
     if (_trainer.speed.value == null && _trainer.power.value == null) return;
 
     final sample = RideSample(
-      time: _now().toUtc(),
+      time: _trainer.now().toUtc(),
       powerW: _trainer.power.value,
       cadenceRpm: _trainer.cadence.value,
       speedKmh: _trainer.speed.value,
@@ -71,14 +70,20 @@ class RideRecorder {
         );
   }
 
-  /// Stops recording. Returns the ride, or null when nobody pedaled.
+  /// Stops recording. Returns the ride, or null when there was too little
+  /// pedaling to keep; what was written of it is removed again.
   Future<Ride?> finish() async {
     _timer?.cancel();
     _timer = null;
     await _writes;
     final id = _id;
     if (id == null) return null;
-    return Ride(id, _samples);
+    final ride = Ride(id, _samples);
+    if (!ride.isTooShort) return ride;
+    await _store.delete(id).catchError((Object error) {
+      debugPrint('Removing a short ride failed: $error');
+    });
+    return null;
   }
 
   void dispose() {
