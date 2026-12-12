@@ -166,11 +166,16 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      final fake = FakeTrainer();
+      final fake = FakeTrainer()..strapAround = true;
       // An overflow anywhere fails the test.
       await connect(
         tester,
-        app(fake, settings: MemorySettings(200), now: tester.binding.clock.now),
+        app(
+          fake,
+          settings: MemorySettings(200)
+            ..devices[DeviceRole.strap] = FakeTrainer.strap,
+          now: tester.binding.clock.now,
+        ),
       );
       await tap(tester, find.text('Record'));
       await pedal(tester, fake);
@@ -318,8 +323,29 @@ void main() {
     fake.beat(131);
     await pedal(tester, fake);
 
+    expect(find.text('131'), findsOneWidget);
     expect(store.samples.values.single.last.heartRateBpm, 131);
     // Lets the last values go stale, which ends their timers.
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a strap can be added, read and forgotten', (tester) async {
+    final fake = FakeTrainer()..strapAround = true;
+    final settings = MemorySettings();
+    await tester.pumpWidget(app(fake, settings: settings));
+    await tester.pumpAndSettle();
+
+    await tap(tester, find.text('Add heart rate strap'));
+    await tap(tester, find.text('HRM 123'));
+    expect(settings.devices[DeviceRole.strap]?.id, 'strap');
+    fake.beat(72);
+    await tester.pump();
+    expect(find.text('72 bpm'), findsOneWidget);
+
+    await tap(tester, find.byTooltip('Forget strap'));
+    expect(settings.devices[DeviceRole.strap], isNull);
+    expect(fake.strapConnected, isFalse);
+    expect(find.text('Add heart rate strap'), findsOneWidget);
     await tester.pump(const Duration(seconds: 6));
   });
 

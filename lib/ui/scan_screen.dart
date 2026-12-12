@@ -12,6 +12,7 @@ import '../trainer/trainer_controller.dart';
 import 'format.dart';
 import 'ride_library.dart';
 import 'ride_screen.dart';
+import 'strap_card.dart';
 import 'summary_screen.dart';
 
 /// The Ride tab: finds the trainer and connects to it.
@@ -199,24 +200,51 @@ class _ScanScreenState extends State<ScanScreen> {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Column(
-            children: [
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, box) => Center(
-                    child: SingleChildScrollView(
-                      // No artwork on a phone held sideways.
-                      child: _trainerState(context, art: box.maxHeight > 360),
-                    ),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final trainer = LayoutBuilder(
+                builder: (context, box) => Center(
+                  child: SingleChildScrollView(
+                    // No artwork where it would push Connect out of sight.
+                    child: _trainerState(context, art: box.maxHeight > 360),
                   ),
                 ),
-              ),
-              _LastRide(
-                library: widget.library,
-                onOpen: widget.onOpenRide,
-                now: widget.trainer.now,
-              ),
-            ],
+              );
+              final cards = [
+                StrapCard(
+                  ble: widget.ble,
+                  monitor: widget.heartRate,
+                  settings: widget.settings,
+                ),
+                _LastRide(
+                  library: widget.library,
+                  onOpen: widget.onOpenRide,
+                  now: widget.trainer.now,
+                ),
+              ];
+              // Sideways, the cards go beside the trainer instead of under it.
+              return box.maxWidth > box.maxHeight
+                  ? Row(
+                      spacing: 12,
+                      children: [
+                        Expanded(child: trainer),
+                        SizedBox(
+                          width: 320,
+                          child: Center(
+                            child: SingleChildScrollView(
+                              child: Column(children: cards),
+                            ),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        Expanded(child: trainer),
+                        ...cards,
+                      ],
+                    );
+            },
           ),
         ),
       ),

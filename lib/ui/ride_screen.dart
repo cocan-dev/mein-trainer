@@ -143,6 +143,7 @@ class _RideScreenState extends State<RideScreen> {
       averagePower: _trace.averagePower,
       ftp: _ftp,
       onSetFtp: _setFtp,
+      heartRate: widget.heartRate,
     );
     final numbers = _Numbers(trainer: trainer);
     final slope = SlopePanel(trainer: trainer, trace: _trace);

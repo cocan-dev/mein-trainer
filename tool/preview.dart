@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mein_trainer/app.dart';
 import 'package:mein_trainer/ble/ble_transport.dart';
 import 'package:mein_trainer/fec/fec.dart';
+import 'package:mein_trainer/heart_rate/heart_rate.dart';
 import 'package:mein_trainer/rides/ride.dart';
 import 'package:mein_trainer/rides/ride_exporter.dart';
 import 'package:mein_trainer/rides/ride_store.dart';
@@ -63,17 +64,33 @@ class _PretendTrainer implements BleTransport {
     yield const FoundDevice('preview', 'Tacx Neo 2T (pretend)');
   }
 
+  /// A strap whose heart beats faster the harder the riding gets.
+  final _beats = StreamController<Uint8List>.broadcast();
+  Timer? _heart;
+  double _bpm = 95;
+
   @override
-  Stream<FoundDevice> scanForHeartRate() => const Stream.empty();
+  Stream<FoundDevice> scanForHeartRate() async* {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    yield const FoundDevice('strap', 'Polar H10 (pretend)');
+  }
 
   @override
   Future<Set<String>> connect(String deviceId) async {
+    if (deviceId == 'strap') {
+      _heart = Timer.periodic(const Duration(seconds: 1), (_) {
+        _bpm += (70 + _power * 0.4 - _bpm) * 0.1;
+        _beats.add(Uint8List.fromList([0x06, _bpm.round()]));
+      });
+      return {heartRateService};
+    }
     _timer = Timer.periodic(const Duration(milliseconds: 500), (_) => _tick());
     return {fecService};
   }
 
   @override
-  Future<void> disconnect(String deviceId) async => _timer?.cancel();
+  Future<void> disconnect(String deviceId) async =>
+      (deviceId == 'strap' ? _heart : _timer)?.cancel();
 
   @override
   Stream<bool> connectionChanges(String deviceId) => const Stream.empty();
@@ -84,7 +101,7 @@ class _PretendTrainer implements BleTransport {
     String service,
     String characteristic, {
     bool indications = false,
-  }) async => _values.stream;
+  }) async => service == heartRateService ? _beats.stream : _values.stream;
 
   @override
   Future<void> write(
@@ -141,6 +158,7 @@ class _PreviewStore implements RideStore {
           time: start.add(Duration(seconds: i)),
           powerW: watts(i).round(),
           cadenceRpm: 88,
+          heartRateBpm: (70 + watts(i) * 0.4).round(),
           speedKmh: 27,
           distanceM: i * 7.5,
           slopePercent: 2,

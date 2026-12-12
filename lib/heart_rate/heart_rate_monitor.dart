@@ -23,8 +23,8 @@ class HeartRateMonitor {
   final link = ValueNotifier(LinkState.disconnected);
   final bpm = ValueNotifier<int?>(null);
 
-  FoundDevice? get strap => _strap;
-  FoundDevice? _strap;
+  /// The strap asked for, whether or not it is in reach.
+  final strap = ValueNotifier<FoundDevice?>(null);
 
   StreamSubscription<FoundDevice>? _scan;
   StreamSubscription<bool>? _connection;
@@ -37,34 +37,34 @@ class HeartRateMonitor {
   int _attempt = 0;
 
   /// Looks for this strap from now on. Asking again for the same one is fine.
-  Future<void> use(FoundDevice strap) async {
-    if (strap.id == _strap?.id) return;
-    _strap = strap;
+  Future<void> use(FoundDevice device) async {
+    if (device.id == strap.value?.id) return;
+    strap.value = device;
     await _release();
     _search();
   }
 
   Future<void> forget() async {
-    _strap = null;
+    strap.value = null;
     await _release();
     link.value = LinkState.disconnected;
   }
 
   void dispose() {
-    _strap = null;
+    strap.value = null;
     unawaited(_release());
   }
 
   void _search() {
-    final strap = _strap;
-    if (strap == null) return;
+    final wanted = strap.value;
+    if (wanted == null) return;
     var attempt = ++_attempt;
     link.value = LinkState.connecting;
     _scan = _ble.scanForHeartRate().listen(
       (found) {
-        if (found.id != strap.id || attempt != _attempt) return;
+        if (found.id != wanted.id || attempt != _attempt) return;
         attempt = -1; // Only the first sighting connects.
-        unawaited(_connect(strap.id, ++_attempt));
+        unawaited(_connect(wanted.id, ++_attempt));
       },
       onError: (Object error) {
         debugPrint('Looking for the strap failed: $error');
@@ -104,7 +104,7 @@ class HeartRateMonitor {
 
   Future<void> _again() async {
     await _release();
-    if (_strap == null) return;
+    if (strap.value == null) return;
     link.value = LinkState.connecting;
     _retry = Timer(retryAfter, _search);
   }
@@ -119,9 +119,10 @@ class HeartRateMonitor {
     final values = _values;
     _connection = null;
     _values = null;
-    await _stopScan();
-    await connection?.cancel();
-    await values?.cancel();
+    // Nothing waits for these: letting go of the strap must not hang on them.
+    unawaited(_stopScan());
+    unawaited(connection?.cancel());
+    unawaited(values?.cancel());
     await _disconnect();
   }
 
