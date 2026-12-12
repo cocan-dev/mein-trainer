@@ -1,13 +1,23 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'app.dart';
 import 'ble/universal_ble_transport.dart';
+import 'rides/phone_ride_exporter.dart';
+import 'rides/ride_store.dart';
 
 void main() {
   runApp(
     TrainerApp(
       ble: UniversalBleTransport(),
+      store: FileRideStore(() async {
+        final support = await getApplicationSupportDirectory();
+        return Directory('${support.path}/rides');
+      }),
+      exporter: PhoneRideExporter(),
       keepAwake: (on) => WakelockPlus.toggle(enable: on),
     ),
   );

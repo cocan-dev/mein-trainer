@@ -1,13 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'ble/ble_transport.dart';
+import 'rides/ride_exporter.dart';
+import 'rides/ride_store.dart';
 import 'trainer/trainer_controller.dart';
 import 'ui/scan_screen.dart';
 
 class TrainerApp extends StatefulWidget {
-  const TrainerApp({super.key, required this.ble, required this.keepAwake});
+  const TrainerApp({
+    super.key,
+    required this.ble,
+    required this.store,
+    required this.exporter,
+    required this.keepAwake,
+  });
 
   final BleTransport ble;
+  final RideStore store;
+  final RideExporter exporter;
 
   /// Stops the screen from turning off during a ride.
   final Future<void> Function(bool) keepAwake;
@@ -33,6 +43,8 @@ class _TrainerAppState extends State<TrainerApp> {
       home: ScanScreen(
         ble: widget.ble,
         trainer: _trainer,
+        store: widget.store,
+        exporter: widget.exporter,
         keepAwake: widget.keepAwake,
       ),
     );

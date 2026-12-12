@@ -3,8 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../ble/ble_transport.dart';
+import '../rides/ride.dart';
+import '../rides/ride_exporter.dart';
+import '../rides/ride_store.dart';
 import '../trainer/trainer_controller.dart';
 import 'ride_screen.dart';
+import 'rides_screen.dart';
+import 'summary_screen.dart';
 
 /// Finds the trainer and connects to it.
 class ScanScreen extends StatefulWidget {
@@ -12,11 +17,15 @@ class ScanScreen extends StatefulWidget {
     super.key,
     required this.ble,
     required this.trainer,
+    required this.store,
+    required this.exporter,
     required this.keepAwake,
   });
 
   final BleTransport ble;
   final TrainerController trainer;
+  final RideStore store;
+  final RideExporter exporter;
   final Future<void> Function(bool) keepAwake;
 
   @override
@@ -102,20 +111,53 @@ class _ScanScreenState extends State<ScanScreen> {
       setState(() => _problem = widget.trainer.problem.value);
       return;
     }
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            RideScreen(trainer: widget.trainer, keepAwake: widget.keepAwake),
+    final navigator = Navigator.of(context);
+    final ride = await navigator.push(
+      MaterialPageRoute<Ride>(
+        builder: (_) => RideScreen(
+          trainer: widget.trainer,
+          store: widget.store,
+          keepAwake: widget.keepAwake,
+        ),
       ),
     );
+    if (ride != null && mounted) {
+      await navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => SummaryScreen(
+            ride: ride,
+            store: widget.store,
+            exporter: widget.exporter,
+          ),
+        ),
+      );
+    }
     if (mounted) await _startScan();
+  }
+
+  void _showRides() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            RidesScreen(store: widget.store, exporter: widget.exporter),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final busy = _connectingTo != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Connect your trainer')),
+      appBar: AppBar(
+        title: const Text('Connect your trainer'),
+        actions: [
+          IconButton(
+            tooltip: 'Past rides',
+            icon: const Icon(Icons.history),
+            onPressed: busy ? null : _showRides,
+          ),
+        ],
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),

@@ -1,14 +1,24 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../rides/ride.dart';
+import '../rides/ride_recorder.dart';
+import '../rides/ride_store.dart';
 import '../trainer/trainer_controller.dart';
+import 'format.dart';
 import 'live_text.dart';
 
-/// Live numbers and the slope control.
+/// Live numbers and the slope control. Closes with the recorded [Ride].
 class RideScreen extends StatefulWidget {
-  const RideScreen({super.key, required this.trainer, required this.keepAwake});
+  const RideScreen({
+    super.key,
+    required this.trainer,
+    required this.store,
+    required this.keepAwake,
+  });
 
   final TrainerController trainer;
+  final RideStore store;
   final Future<void> Function(bool) keepAwake;
 
   @override
@@ -18,14 +28,19 @@ class RideScreen extends StatefulWidget {
 class _RideScreenState extends State<RideScreen> {
   TrainerController get trainer => widget.trainer;
 
+  late final _recorder = RideRecorder(trainer, widget.store);
+  bool _ending = false;
+
   @override
   void initState() {
     super.initState();
     widget.keepAwake(true);
+    _recorder.start();
   }
 
   @override
   void dispose() {
+    _recorder.dispose();
     widget.keepAwake(false);
     super.dispose();
   }
@@ -35,7 +50,7 @@ class _RideScreenState extends State<RideScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('End ride?'),
-        content: const Text('Version 1 does not save rides yet.'),
+        content: const Text('Your ride is saved on this phone.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -48,9 +63,12 @@ class _RideScreenState extends State<RideScreen> {
         ],
       ),
     );
-    if (end != true || !mounted) return;
+    if (end != true || !mounted || _ending) return;
+    _ending = true;
+    // Finish first: disconnecting clears the ride totals.
+    final ride = await _recorder.finish();
     await trainer.disconnect();
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop<Ride>(ride);
   }
 
   @override
@@ -62,17 +80,33 @@ class _RideScreenState extends State<RideScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Slope ride'),
+          title: ValueListenableBuilder(
+            valueListenable: trainer.paused,
+            builder: (_, paused, _) =>
+                Text(paused ? 'Slope ride · paused' : 'Slope ride'),
+          ),
           leading: IconButton(
             tooltip: 'End ride',
             icon: const Icon(Icons.close),
             onPressed: _confirmEnd,
           ),
+          actions: [
+            // In the title bar, where it cannot be hit while changing slope.
+            ValueListenableBuilder(
+              valueListenable: trainer.paused,
+              builder: (_, paused, _) => FilledButton.tonalIcon(
+                onPressed: () => trainer.paused.value = !paused,
+                icon: Icon(paused ? Icons.play_arrow : Icons.pause),
+                label: Text(paused ? 'Resume' : 'Pause'),
+              ),
+            ),
+            const SizedBox(width: 12),
+          ],
         ),
         body: SafeArea(
           child: Column(
             children: [
-              _Status(trainer: trainer),
+              _Status(trainer: trainer, recorder: _recorder),
               Expanded(
                 child: LayoutBuilder(
                   builder: (context, box) {
@@ -104,17 +138,22 @@ class _RideScreenState extends State<RideScreen> {
 
 /// Connection trouble and other messages, only when there are any.
 class _Status extends StatelessWidget {
-  const _Status({required this.trainer});
+  const _Status({required this.trainer, required this.recorder});
 
   final TrainerController trainer;
+  final RideRecorder recorder;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([trainer.link, trainer.problem]),
+      listenable: Listenable.merge([
+        trainer.link,
+        trainer.problem,
+        recorder.problem,
+      ]),
       builder: (context, _) {
         final link = trainer.link.value;
-        final problem = trainer.problem.value;
+        final problem = trainer.problem.value ?? recorder.problem.value;
         if (link == LinkState.connected && problem == null) {
           return const SizedBox.shrink();
         }
@@ -179,7 +218,7 @@ class _Numbers extends StatelessWidget {
                   'Distance',
                   'km',
                   trainer.distanceMeters,
-                  (m) => (m / 1000).toStringAsFixed(2),
+                  formatKm,
                 ),
               ),
               Expanded(
@@ -187,7 +226,7 @@ class _Numbers extends StatelessWidget {
                   'Time',
                   'moving',
                   trainer.movingTime,
-                  _clock,
+                  formatDuration,
                 ),
               ),
             ],
@@ -198,12 +237,6 @@ class _Numbers extends StatelessWidget {
   }
 
   static String _whole(int? value) => value?.toString() ?? '–';
-
-  static String _clock(Duration d) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    final rest = '${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
-    return d.inHours > 0 ? '${d.inHours}:$rest' : rest;
-  }
 }
 
 class _Metric<T> extends StatelessWidget {
