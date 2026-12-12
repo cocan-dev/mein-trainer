@@ -21,7 +21,7 @@ Connect the Neo 2T, see live numbers, ride with a slope.
 
 **Done when:** a real ride uploads to Strava with correct time, distance and power.
 
-## 3. Heart rate and remembered devices
+## 3. Heart rate and remembered devices (done)
 
 - Connect a Bluetooth heart rate strap.
 - Show heart rate on the ride screen and save it with the ride.
