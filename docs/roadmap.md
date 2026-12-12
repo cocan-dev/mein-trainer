@@ -89,6 +89,13 @@ Connect the Neo 2T, see live numbers, ride with a slope.
 
 **Needs:** a Mac or a hosted Mac build service, and a decision on the paid Apple developer account.
 
+## Tests on the bike, at the end
+
+Left until the whole app is built.
+
+- Chapter 4: a climb feels right at your weight, and clearly easier with a much lower one saved.
+- Chapter 2: a ride with a 30 second pause, to see whether Strava leaves it out of the moving time.
+
 ## Polish, at the end
 
 - Connection errors in plain words: short, say what to do, with the technical text tucked away. *(new)*
