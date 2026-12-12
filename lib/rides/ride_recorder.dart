@@ -6,15 +6,17 @@ import '../trainer/trainer_controller.dart';
 import 'ride.dart';
 import 'ride_store.dart';
 
-/// Writes down the current ride once per second.
+/// Writes down the ride once per second, from when the rider says so.
 ///
-/// Recording starts with the first pedal stroke. While the trainer is out of
-/// reach nothing is written, and the ride carries on after reconnecting.
+/// While the trainer is out of reach nothing is written, and the recording
+/// carries on after reconnecting.
 class RideRecorder {
   RideRecorder(this._trainer, this._store);
 
   final TrainerController _trainer;
   final RideStore _store;
+
+  final recording = ValueNotifier(false);
 
   /// Set when samples cannot be written.
   final problem = ValueNotifier<String?>(null);
@@ -25,13 +27,22 @@ class RideRecorder {
   Future<void> _writes = Future.value();
   bool _wasPaused = false;
 
+  /// Begins a new recording, with distance and time from zero.
   void start() {
-    _timer ??= Timer.periodic(const Duration(seconds: 1), (_) => record());
+    if (recording.value) return;
+    _trainer.resetTotals();
+    _id = null;
+    _samples.clear();
+    _wasPaused = false;
+    problem.value = null;
+    recording.value = true;
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => record());
   }
 
   /// Takes one sample, if there is anything to take.
   @visibleForTesting
   void record() {
+    if (!recording.value) return;
     if (_trainer.paused.value) {
       _wasPaused = _id != null;
       return;
@@ -70,24 +81,18 @@ class RideRecorder {
         );
   }
 
-  /// Stops recording. Returns the ride, or null when there was too little
-  /// pedaling to keep; what was written of it is removed again.
-  Future<Ride?> finish() async {
+  /// Stops recording. Returns the ride, still to be saved or discarded, or null
+  /// when nobody pedaled.
+  Future<Ride?> stop() async {
+    if (!recording.value) return null;
     _timer?.cancel();
-    _timer = null;
+    recording.value = false;
+    _trainer.paused.value = false;
     await _writes;
     final id = _id;
     if (id == null) return null;
-    final ride = Ride(id, _samples);
-    if (!ride.isTooShort) return ride;
-    await _store.delete(id).catchError((Object error) {
-      debugPrint('Removing a short ride failed: $error');
-    });
-    return null;
+    return Ride(id, _samples, saved: false);
   }
 
-  void dispose() {
-    _timer?.cancel();
-    _timer = null;
-  }
+  void dispose() => _timer?.cancel();
 }

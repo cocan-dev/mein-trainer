@@ -9,10 +9,11 @@ Connect the Neo 2T, see live numbers, ride with a slope.
 
 ## 2. Save rides
 
+- Recording starts when you press Record, not on connecting. *(new)*
 - Record the ride once per second: time, power, cadence, speed, distance, slope.
+- After stopping, choose Save or Discard. Only saved rides are kept. *(new)*
 - Keep recording through a dropout, and keep the data if the app or phone stops unexpectedly. *(new)*
 - Pause and resume. *(new)*
-- Do not keep rides with less than a minute of pedaling. *(new)*
 - Summary at the end: time, distance, average and highest power and cadence. *(new)*
 - List of past rides on the phone, with delete. *(new)*
 - Save each ride as a FIT file and hand it to another app, to move it to Strava or Garmin by hand.

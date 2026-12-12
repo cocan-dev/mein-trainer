@@ -29,20 +29,19 @@ class RideSample {
 class Ride {
   /// Standing still before the first and after the last pedal stroke is not
   /// part of the ride.
-  Ride(this.id, List<RideSample> samples) : samples = _trim(samples);
-
-  /// Less pedaling than this is a test of the connection, not a ride.
-  static const minimumMovingTime = Duration(minutes: 1);
+  Ride(this.id, List<RideSample> samples, {this.saved = true})
+    : samples = _trim(samples);
 
   /// Samples further apart than this had a dropout between them.
   static const _maxGap = Duration(milliseconds: 2500);
 
   final String id;
+
+  /// False until the rider chooses to keep the recording.
+  final bool saved;
   final List<RideSample> samples;
 
   bool get isEmpty => samples.isEmpty;
-
-  bool get isTooShort => movingTime < minimumMovingTime;
 
   DateTime get start => samples.first.time;
   DateTime get end => samples.last.time;

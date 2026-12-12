@@ -215,12 +215,17 @@ class TrainerController {
     _lastSpeedAt = null;
   }
 
-  void _resetRide() {
+  /// Starts distance and time again from zero.
+  void resetTotals() {
     distanceMeters.value = 0;
     _movingTime = Duration.zero;
     movingTime.value = Duration.zero;
-    slope.value = 0;
     paused.value = false;
+  }
+
+  void _resetRide() {
+    resetTotals();
+    slope.value = 0;
   }
 
   void _lost() {

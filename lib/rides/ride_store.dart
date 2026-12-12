@@ -1,7 +1,7 @@
 /// Rides on the phone: one text file each, one line per sample.
 ///
-/// Lines are only ever added, so a ride survives the app or phone stopping in
-/// the middle of it. There is no "finished" step that could be missed.
+/// Lines are only ever added, so a recording survives the app or phone stopping
+/// in the middle of it. It stays marked as not saved until the rider keeps it.
 library;
 
 import 'dart:io';
@@ -9,10 +9,13 @@ import 'dart:io';
 import 'ride.dart';
 
 abstract interface class RideStore {
-  /// Adds one sample to the ride, creating it if needed.
+  /// Adds one sample to a recording, creating it if needed.
   Future<void> append(String id, RideSample sample);
 
-  /// All rides with something in them, newest first.
+  /// Keeps a recording for good.
+  Future<void> save(String id);
+
+  /// Saved rides and interrupted recordings, newest first.
   Future<List<Ride>> list();
 
   Future<void> delete(String id);
@@ -21,14 +24,15 @@ abstract interface class RideStore {
 class FileRideStore implements RideStore {
   FileRideStore(this._directory);
 
-  static const _extension = '.ride';
+  static const _saved = '.ride';
+  static const _unsaved = '.part';
 
   /// Where the rides go, looked up only when first needed.
   final Future<Directory> Function() _directory;
 
   @override
   Future<void> append(String id, RideSample sample) async {
-    final file = await _file(id);
+    final file = await _file(id, _unsaved);
     await file.parent.create(recursive: true);
     await file.writeAsString(
       encodeSample(sample),
@@ -38,15 +42,25 @@ class FileRideStore implements RideStore {
   }
 
   @override
+  Future<void> save(String id) async {
+    final file = await _file(id, _unsaved);
+    await file.rename((await _file(id, _saved)).path);
+  }
+
+  @override
   Future<List<Ride>> list() async {
     final directory = await _directory();
     if (!await directory.exists()) return [];
     final rides = <Ride>[];
     await for (final entry in directory.list()) {
       final name = entry.uri.pathSegments.last;
-      if (entry is! File || !name.endsWith(_extension)) continue;
-      final id = name.substring(0, name.length - _extension.length);
-      final ride = Ride(id, decodeSamples(await entry.readAsString()));
+      final saved = name.endsWith(_saved);
+      if (entry is! File || !(saved || name.endsWith(_unsaved))) continue;
+      final ride = Ride(
+        name.substring(0, name.lastIndexOf('.')),
+        decodeSamples(await entry.readAsString()),
+        saved: saved,
+      );
       if (!ride.isEmpty) rides.add(ride);
     }
     return rides..sort((a, b) => b.start.compareTo(a.start));
@@ -54,12 +68,14 @@ class FileRideStore implements RideStore {
 
   @override
   Future<void> delete(String id) async {
-    final file = await _file(id);
-    if (await file.exists()) await file.delete();
+    for (final extension in [_saved, _unsaved]) {
+      final file = await _file(id, extension);
+      if (await file.exists()) await file.delete();
+    }
   }
 
-  Future<File> _file(String id) async =>
-      File('${(await _directory()).path}/$id$_extension');
+  Future<File> _file(String id, String extension) async =>
+      File('${(await _directory()).path}/$id$extension');
 }
 
 /// `time,power,cadence,speed,distance,slope,afterPause`, empty when unknown.

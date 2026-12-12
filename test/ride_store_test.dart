@@ -31,10 +31,21 @@ void main() {
     expect(ride.start, rideStart);
   });
 
+  test('marks a recording as not saved until it is kept', () async {
+    await store.append('a', sample(0));
+    expect((await store.list()).single.saved, isFalse);
+
+    await store.save('a');
+
+    final ride = (await store.list()).single;
+    expect(ride.saved, isTrue);
+    expect(ride.samples, hasLength(1));
+  });
+
   test('keeps the ride when the last line was cut off', () async {
     await store.append('a', sample(0));
     await store.append('a', sample(1));
-    File('${directory.path}/a.ride')
+    File('${directory.path}/a.part')
         .writeAsStringSync('1796', mode: FileMode.append);
 
     expect((await store.list()).single.samples, hasLength(2));

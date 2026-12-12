@@ -117,6 +117,7 @@ class _ScanScreenState extends State<ScanScreen> {
         builder: (_) => RideScreen(
           trainer: widget.trainer,
           store: widget.store,
+          exporter: widget.exporter,
           keepAwake: widget.keepAwake,
         ),
       ),
@@ -128,6 +129,7 @@ class _ScanScreenState extends State<ScanScreen> {
             ride: ride,
             store: widget.store,
             exporter: widget.exporter,
+            discardOnLeave: true,
           ),
         ),
       );

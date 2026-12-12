@@ -130,13 +130,21 @@ class _PreviewStore implements RideStore {
   };
 
   @override
-  Future<void> append(String id, RideSample sample) async =>
-      (_rides[id] ??= []).add(sample);
+  Future<void> append(String id, RideSample sample) async {
+    if (!_rides.containsKey(id)) _unsaved.add(id);
+    (_rides[id] ??= []).add(sample);
+  }
+
+  final _unsaved = <String>{};
 
   @override
-  Future<List<Ride>> list() async =>
-      [for (final entry in _rides.entries) Ride(entry.key, entry.value)]
-        ..sort((a, b) => b.start.compareTo(a.start));
+  Future<void> save(String id) async => _unsaved.remove(id);
+
+  @override
+  Future<List<Ride>> list() async => [
+    for (final entry in _rides.entries)
+      Ride(entry.key, entry.value, saved: !_unsaved.contains(entry.key)),
+  ]..sort((a, b) => b.start.compareTo(a.start));
 
   @override
   Future<void> delete(String id) async => _rides.remove(id);

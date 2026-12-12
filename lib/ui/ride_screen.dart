@@ -2,23 +2,28 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../rides/ride.dart';
+import '../rides/ride_exporter.dart';
 import '../rides/ride_recorder.dart';
 import '../rides/ride_store.dart';
 import '../trainer/trainer_controller.dart';
 import 'format.dart';
 import 'live_text.dart';
+import 'summary_screen.dart';
 
-/// Live numbers and the slope control. Closes with the recorded [Ride].
+/// Live numbers, the slope control and recording. Closes with the [Ride] that
+/// was still being recorded, if any.
 class RideScreen extends StatefulWidget {
   const RideScreen({
     super.key,
     required this.trainer,
     required this.store,
+    required this.exporter,
     required this.keepAwake,
   });
 
   final TrainerController trainer;
   final RideStore store;
+  final RideExporter exporter;
   final Future<void> Function(bool) keepAwake;
 
   @override
@@ -35,7 +40,6 @@ class _RideScreenState extends State<RideScreen> {
   void initState() {
     super.initState();
     widget.keepAwake(true);
-    _recorder.start();
   }
 
   @override
@@ -45,13 +49,31 @@ class _RideScreenState extends State<RideScreen> {
     super.dispose();
   }
 
+  /// Ends the recording and asks what to do with it; the ride goes on.
+  Future<void> _stopRecording() async {
+    final ride = await _recorder.stop();
+    if (ride == null || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SummaryScreen(
+          ride: ride,
+          store: widget.store,
+          exporter: widget.exporter,
+          discardOnLeave: true,
+        ),
+      ),
+    );
+  }
+
   Future<void> _confirmEnd() async {
     final end = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('End ride?'),
-        content: const Text(
-          'Rides with at least a minute of pedaling are saved on this phone.',
+        content: Text(
+          _recorder.recording.value
+              ? 'You will be asked whether to save the recording.'
+              : 'Nothing is being recorded.',
         ),
         actions: [
           TextButton(
@@ -67,8 +89,7 @@ class _RideScreenState extends State<RideScreen> {
     );
     if (end != true || !mounted || _ending) return;
     _ending = true;
-    // Finish first: disconnecting clears the ride totals.
-    final ride = await _recorder.finish();
+    final ride = await _recorder.stop();
     await trainer.disconnect();
     if (mounted) Navigator.of(context).pop<Ride>(ride);
   }
@@ -82,25 +103,27 @@ class _RideScreenState extends State<RideScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
-          title: ValueListenableBuilder(
-            valueListenable: trainer.paused,
-            builder: (_, paused, _) =>
-                Text(paused ? 'Slope ride · paused' : 'Slope ride'),
+          title: ListenableBuilder(
+            listenable: Listenable.merge([_recorder.recording, trainer.paused]),
+            builder: (_, _) => Text(
+              !_recorder.recording.value
+                  ? 'Slope ride'
+                  : trainer.paused.value
+                  ? 'Paused'
+                  : 'Recording',
+            ),
           ),
           leading: IconButton(
             tooltip: 'End ride',
             icon: const Icon(Icons.close),
             onPressed: _confirmEnd,
           ),
+          // In the title bar, where they cannot be hit while changing slope.
           actions: [
-            // In the title bar, where it cannot be hit while changing slope.
-            ValueListenableBuilder(
-              valueListenable: trainer.paused,
-              builder: (_, paused, _) => FilledButton.tonalIcon(
-                onPressed: () => trainer.paused.value = !paused,
-                icon: Icon(paused ? Icons.play_arrow : Icons.pause),
-                label: Text(paused ? 'Resume' : 'Pause'),
-              ),
+            _RecordButtons(
+              trainer: trainer,
+              recorder: _recorder,
+              onStop: _stopRecording,
             ),
             const SizedBox(width: 12),
           ],
@@ -134,6 +157,64 @@ class _RideScreenState extends State<RideScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Record; then Pause; then, while paused, Resume or Stop. Stopping takes two
+/// taps so that one stray touch cannot end a recording.
+class _RecordButtons extends StatelessWidget {
+  const _RecordButtons({
+    required this.trainer,
+    required this.recorder,
+    required this.onStop,
+  });
+
+  final TrainerController trainer;
+  final RideRecorder recorder;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        recorder.recording,
+        trainer.paused,
+        trainer.link,
+      ]),
+      builder: (context, _) {
+        if (!recorder.recording.value) {
+          return FilledButton.icon(
+            onPressed: trainer.link.value == LinkState.connected
+                ? recorder.start
+                : null,
+            icon: const Icon(Icons.fiber_manual_record),
+            label: const Text('Record'),
+          );
+        }
+        if (!trainer.paused.value) {
+          return FilledButton.tonalIcon(
+            onPressed: () => trainer.paused.value = true,
+            icon: const Icon(Icons.pause),
+            label: const Text('Pause'),
+          );
+        }
+        return Row(
+          children: [
+            IconButton.filledTonal(
+              tooltip: 'Resume',
+              icon: const Icon(Icons.play_arrow),
+              onPressed: () => trainer.paused.value = false,
+            ),
+            const SizedBox(width: 8),
+            FilledButton.icon(
+              onPressed: onStop,
+              icon: const Icon(Icons.stop),
+              label: const Text('Stop'),
+            ),
+          ],
+        );
+      },
     );
   }
 }

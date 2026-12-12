@@ -29,38 +29,57 @@ void main() {
     recorder.record();
   }
 
-  /// Enough pedaling for the ride to be kept.
-  void minute() {
-    for (var i = 0; i <= 60; i++) {
-      second();
-    }
-  }
+  test('records nothing until told to', () async {
+    second();
+    second();
 
-  test('throws away less than a minute of pedaling', () async {
-    for (var i = 0; i < 59; i++) {
-      second();
-    }
+    expect(recorder.recording.value, isFalse);
+    expect(store.samples, isEmpty);
+    expect(await recorder.stop(), isNull);
+  });
 
-    expect(await recorder.finish(), isNull);
+  test('starts distance and time again when recording begins', () async {
+    second();
+    second();
+    expect(trainer.distanceMeters.value, greaterThan(0));
+
+    recorder.start();
+    expect(trainer.distanceMeters.value, 0);
+    second();
+    second();
+    final ride = (await recorder.stop())!;
+
+    expect(ride.saved, isFalse);
+    expect(ride.samples, hasLength(2));
+    expect(ride.distanceM, closeTo(20, 0.001));
+    expect(store.samples[ride.id], hasLength(2));
+  });
+
+  test('gives nothing back when nobody pedaled', () async {
+    recorder.start();
+    second(kmh: 0, watts: 0);
+
+    expect(await recorder.stop(), isNull);
     expect(store.samples, isEmpty);
   });
 
-  test('starts with the first pedal stroke', () async {
-    second(kmh: 0, watts: 0);
-    second(kmh: 0, watts: 0);
-    expect(await recorder.finish(), isNull);
-    expect(store.samples, isEmpty);
+  test('can record a second ride', () async {
+    recorder.start();
+    second();
+    final first = (await recorder.stop())!;
+    recorder.start();
+    second();
+    second();
+    final next = (await recorder.stop())!;
 
-    minute();
-    final ride = (await recorder.finish())!;
-
-    expect(ride.samples, hasLength(61));
-    expect(ride.averagePowerW, 200);
-    expect(store.samples[ride.id], hasLength(61));
+    expect(next.id, isNot(first.id));
+    expect(next.samples, hasLength(2));
   });
 
   test('leaves out a pause and marks where it ended', () async {
-    minute();
+    recorder.start();
+    second();
+    second();
     trainer.paused.value = true;
     second();
     second();
@@ -68,17 +87,17 @@ void main() {
     second();
     second();
 
-    final ride = (await recorder.finish())!;
+    final ride = (await recorder.stop())!;
 
-    expect(ride.samples.where((s) => s.afterPause), hasLength(1));
-    expect(ride.samples[61].afterPause, isTrue);
+    expect(ride.samples.map((s) => s.afterPause), [false, false, true, false]);
     // Distance and time stood still during the pause.
-    expect(ride.distanceM, closeTo(620, 0.001));
-    expect(ride.movingTime, const Duration(seconds: 61));
+    expect(ride.distanceM, closeTo(30, 0.001));
+    expect(ride.movingTime, const Duration(seconds: 2));
   });
 
   test('carries on after a dropout', () async {
-    minute();
+    recorder.start();
+    second();
     fake.drop();
     await Future<void>.delayed(Duration.zero);
     now = now.add(const Duration(seconds: 1));
@@ -87,20 +106,22 @@ void main() {
     await trainer.reconnect();
     second();
 
-    expect((await recorder.finish())!.samples, hasLength(62));
+    expect((await recorder.stop())!.samples, hasLength(2));
   });
 
   test('records one sample per second at most', () async {
-    minute();
+    recorder.start();
+    second();
     recorder.record();
 
-    expect((await recorder.finish())!.samples, hasLength(61));
+    expect((await recorder.stop())!.samples, hasLength(1));
   });
 
   test('says when the ride cannot be written', () async {
     store.failure = StateError('disk full');
+    recorder.start();
     second();
-    await recorder.finish();
+    await recorder.stop();
 
     expect(recorder.problem.value, contains('cannot be saved'));
   });
