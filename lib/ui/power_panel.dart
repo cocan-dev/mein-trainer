@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../heart_rate/heart_rate_monitor.dart';
 import 'effort.dart';
+import 'heart_badge.dart';
 import 'live_text.dart';
 
 /// The big power number, on the color of the current effort zone.
@@ -115,41 +116,7 @@ class _Header extends StatelessWidget {
           spacing: 8,
           children: [
             Expanded(child: text),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.errorContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 6,
-                  children: [
-                    Icon(
-                      Icons.favorite,
-                      size: 22,
-                      color: theme.colorScheme.onErrorContainer,
-                      semanticLabel: 'Heart rate',
-                    ),
-                    ValueListenableBuilder(
-                      valueListenable: heartRate.bpm,
-                      builder: (context, bpm, _) => Text(
-                        bpm?.toString() ?? '–',
-                        style: theme.textTheme.headlineMedium?.copyWith(
-                          color: theme.colorScheme.onErrorContainer,
-                          fontWeight: FontWeight.w600,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            HeartBadge(bpm: heartRate.bpm),
           ],
         );
       },
