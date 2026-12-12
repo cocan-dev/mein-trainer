@@ -93,6 +93,8 @@ Connect the Neo 2T, see live numbers, ride with a slope.
 
 Left until the whole app is built.
 
+- Chapter 5: a full workout and the fitness test work on the Neo 2T: it holds the asked watts, and the test ends
+  when you stop.
 - Chapter 4: a climb feels right at your weight, and clearly easier with a much lower one saved.
 - Chapter 2: a ride with a 30 second pause, to see whether Strava leaves it out of the moving time.
 
