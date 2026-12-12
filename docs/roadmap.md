@@ -1,6 +1,6 @@
 # Roadmap
 
-**Draft for discussion.** It breaks the [requirements](requirements.md) into chapters. Each chapter ends with
+The order of the chapters was agreed on 2026-12-12. The list breaks the [requirements](requirements.md) into chapters. Each chapter ends with
 something that works on the bike. *(new)* marks an idea that is not in the original requirements.
 
 ## 1. Slope ride (done)
@@ -93,10 +93,9 @@ Connect the Neo 2T, see live numbers, ride with a slope.
 
 ## Open questions
 
-1. Is this the right order?
-2. Heat lowers power goals, but a workout has no route and so no weather. Should weather apply to workouts,
+1. Heat lowers power goals, but a workout has no route and so no weather. Should weather apply to workouts,
    for example using where you are now, or only to route rides?
-3. Too high heart rate lowers the target power. A slope or route ride has no target. Show only a warning there?
-4. Power meter: replace the trainer's reading, as proposed, or record both?
-5. Should a workout be able to run on top of a route, or are they separate ways to ride?
-6. What is the app called?
+2. Too high heart rate lowers the target power. A slope or route ride has no target. Show only a warning there?
+3. Power meter: replace the trainer's reading, as proposed, or record both?
+4. Should a workout be able to run on top of a route, or are they separate ways to ride?
+5. What is the app called?

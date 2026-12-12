@@ -60,7 +60,7 @@ Everything works without internet except live weather.
 ## Open questions
 
 - What does the separate power meter do: replace the trainer's power reading, or only get recorded next to it?
-- What is the order of work after version 1?
+- What is the order of work after version 1? (Decided: see [roadmap.md](roadmap.md).)
 - iPhone apps for friends need a paid Apple developer account. Who pays, or does Android come first?
   (Decided: Android first.)
 - Which open services give weather, elevation data and road finding?
