@@ -26,6 +26,15 @@ flutter test
 
 The tests use a simulated trainer (`test/fake_trainer.dart`); no hardware needed.
 
+## Preview without a bike
+
+The app in a browser, with a pretend trainer:
+
+```
+flutter build web -t tool/preview.dart --no-web-resources-cdn
+python -m http.server 8765 --bind 127.0.0.1 --directory build/web
+```
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).

@@ -1,0 +1,152 @@
+/// The real app in a browser, with a pretend trainer: for trying out screens
+/// without a phone or a bike. Nothing is kept after the page is closed.
+///
+///     flutter build web -t tool/preview.dart
+library;
+
+import 'dart:async';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:mein_trainer/app.dart';
+import 'package:mein_trainer/ble/ble_transport.dart';
+import 'package:mein_trainer/fec/fec.dart';
+import 'package:mein_trainer/rides/ride.dart';
+import 'package:mein_trainer/rides/ride_exporter.dart';
+import 'package:mein_trainer/rides/ride_store.dart';
+
+/// The size of a Pixel 10 screen in logical pixels.
+const _phone = Size(412, 915);
+
+void main() {
+  runApp(
+    ColoredBox(
+      color: const Color(0xff444444),
+      child: Center(
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: SizedBox.fromSize(
+            size: _phone,
+            child: ClipRect(
+              child: TrainerApp(
+                ble: _PretendTrainer(),
+                store: _PreviewStore(),
+                exporter: _PreviewExporter(),
+                keepAwake: (_) async {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Pedals steadily; a steeper slope means more power and less speed.
+class _PretendTrainer implements BleTransport {
+  final _values = StreamController<Uint8List>.broadcast();
+  final _random = Random();
+  Timer? _timer;
+  double _grade = 0;
+  double _power = 160;
+  double _speed = 28;
+
+  @override
+  Future<void> prepare() async {}
+
+  @override
+  Stream<FoundDevice> scanForTrainers() async* {
+    await Future<void>.delayed(const Duration(seconds: 1));
+    yield const FoundDevice('preview', 'Tacx Neo 2T (pretend)');
+  }
+
+  @override
+  Future<Set<String>> connect(String deviceId) async {
+    _timer = Timer.periodic(const Duration(milliseconds: 500), (_) => _tick());
+    return {fecService};
+  }
+
+  @override
+  Future<void> disconnect(String deviceId) async => _timer?.cancel();
+
+  @override
+  Stream<bool> connectionChanges(String deviceId) => const Stream.empty();
+
+  @override
+  Future<Stream<Uint8List>> subscribe(
+    String deviceId,
+    String service,
+    String characteristic, {
+    bool indications = false,
+  }) async => _values.stream;
+
+  @override
+  Future<void> write(
+    String deviceId,
+    String service,
+    String characteristic,
+    Uint8List value,
+  ) async => _grade = (value[9] | value[10] << 8) / 100 - 200;
+
+  void _tick() {
+    _power += (max(80, 160 + _grade * 18) - _power) * 0.3;
+    _speed += (max(6, 28 - _grade * 2.1) - _speed) * 0.2;
+    final watts = (_power + _random.nextInt(11) - 5).round();
+    final rpm = 86 + _random.nextInt(5);
+    final millimetresPerSecond = (_speed / 0.0036).round();
+    _send([
+      generalPage, 25, 0, 0, //
+      millimetresPerSecond & 0xff, millimetresPerSecond >> 8, 0xff, 0x30,
+    ]);
+    _send([trainerPage, 0, rpm, 0, 0, watts & 0xff, watts >> 8, 0x30]);
+  }
+
+  void _send(List<int> page) {
+    // The same frame as a command, marked as coming from the trainer.
+    final message = fecMessage(page);
+    message[2] = 0x4e;
+    message[12] ^= 0x4f ^ 0x4e;
+    _values.add(message);
+  }
+}
+
+class _PreviewStore implements RideStore {
+  /// One made-up ride, so the list of past rides is not empty.
+  final _rides = <String, List<RideSample>>{
+    'example': [
+      for (var i = 0; i <= 1800; i++)
+        RideSample(
+          time: DateTime.now()
+              .subtract(const Duration(days: 1, hours: 1))
+              .add(Duration(seconds: i)),
+          powerW: 180 + (40 * sin(i / 90)).round(),
+          cadenceRpm: 88,
+          speedKmh: 27,
+          distanceM: i * 7.5,
+          slopePercent: 2,
+        ),
+    ],
+  };
+
+  @override
+  Future<void> append(String id, RideSample sample) async =>
+      (_rides[id] ??= []).add(sample);
+
+  @override
+  Future<List<Ride>> list() async =>
+      [for (final entry in _rides.entries) Ride(entry.key, entry.value)]
+        ..sort((a, b) => b.start.compareTo(a.start));
+
+  @override
+  Future<void> delete(String id) async => _rides.remove(id);
+}
+
+/// A browser preview writes no files; the message on screen is the same.
+class _PreviewExporter implements RideExporter {
+  @override
+  Future<bool> save(String fileName, Uint8List bytes) async => true;
+
+  @override
+  Future<void> share(String fileName, Uint8List bytes) async {}
+}
