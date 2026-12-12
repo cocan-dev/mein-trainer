@@ -27,6 +27,16 @@ TrainerApp app(
 );
 
 void main() {
+  // With animations off the road stands still, so the screen can settle.
+  setUp(() {
+    final device =
+        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher;
+    device.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(device.clearAccessibilityFeaturesTestValue);
+  });
+
   testWidgets('connect, ride, change slope and end the ride', (tester) async {
     final fake = FakeTrainer();
     final awake = <bool>[];
@@ -76,7 +86,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.byType(Slider), findsOneWidget);
+      expect(find.byTooltip('Steeper'), findsOneWidget);
     });
   }
 
@@ -99,6 +109,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('the slope is set by holding, dragging and the road sign', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = FakeTrainer();
+    await connect(tester, app(fake));
+
+    final hold = await tester.startGesture(
+      tester.getCenter(find.byTooltip('Steeper')),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await hold.up();
+    await tester.pumpAndSettle();
+    expect(fake.sentGrades.last, greaterThan(1));
+
+    await tap(tester, find.byTooltip('Flat road'));
+    expect(find.text('0.0 %'), findsOneWidget);
+
+    await tester.dragFrom(const Offset(80, 660), const Offset(0, -100));
+    await tester.pumpAndSettle();
+    expect(fake.sentGrades.last, greaterThan(3));
+  });
+
   testWidgets('record, stop, save and export a ride', (tester) async {
     final fake = FakeTrainer();
     final store = MemoryRideStore();
@@ -115,14 +151,14 @@ void main() {
 
     await pedal(tester, fake);
     expect(store.samples, isEmpty);
-    await tap(tester, find.text('Record'));
+    await tap(tester, find.byTooltip('Record'));
     await pedal(tester, fake);
-    await tap(tester, find.text('Pause'));
+    await tap(tester, find.byTooltip('Pause'));
     expect(find.textContaining('Paused'), findsOneWidget);
-    await tap(tester, find.text('Resume'));
+    await tap(tester, find.byTooltip('Resume'));
     expect(find.textContaining('Recording 00:0'), findsOneWidget);
-    await tap(tester, find.text('Pause'));
-    await tap(tester, find.text('Stop'));
+    await tap(tester, find.byTooltip('Pause'));
+    await tap(tester, find.byTooltip('Stop'));
 
     expect(find.text('210 W'), findsNWidgets(2));
     expect(find.text('Save FIT file'), findsNothing);
@@ -134,8 +170,10 @@ void main() {
     // Back on the ride, still connected and ready to record again.
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.text('Record'), findsOneWidget);
+    expect(find.byTooltip('Record'), findsOneWidget);
     expect(fake.connected, isTrue);
+    // Lets the last values go stale, which ends their timer.
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('effort colors appear once the FTP is entered', (tester) async {
@@ -143,7 +181,7 @@ void main() {
     final settings = MemorySettings();
     await connect(tester, app(fake, settings: settings));
     await pedal(tester, fake);
-    expect(find.text('Power · W'), findsOneWidget);
+    expect(find.text('watts'), findsOneWidget);
 
     await tap(tester, find.text('Set your FTP for effort colors'));
     await tester.enterText(find.byType(TextField), '7');
@@ -154,7 +192,9 @@ void main() {
 
     expect(settings.ftp, 300);
     // 210 W of 300 W.
-    expect(find.text('Zone 2 · endurance'), findsOneWidget);
+    expect(find.text('watts · endurance'), findsOneWidget);
+    // Lets the last values go stale, which ends their timer.
+    await tester.pump(const Duration(seconds: 4));
   });
 
   for (final (name, size) in [
@@ -177,10 +217,10 @@ void main() {
           now: tester.binding.clock.now,
         ),
       );
-      await tap(tester, find.text('Record'));
+      await tap(tester, find.byTooltip('Record'));
       await pedal(tester, fake);
-      await tap(tester, find.text('Pause'));
-      expect(find.text('Stop'), findsOneWidget);
+      await tap(tester, find.byTooltip('Pause'));
+      expect(find.byTooltip('Stop'), findsOneWidget);
       // Lets the trainer's values go stale, which ends its timer.
       await tester.pump(const Duration(seconds: 4));
     });
@@ -193,7 +233,7 @@ void main() {
       tester,
       app(fake, store: store, now: tester.binding.clock.now),
     );
-    await tap(tester, find.text('Record'));
+    await tap(tester, find.byTooltip('Record'));
     await pedal(tester, fake);
     await tap(tester, find.byTooltip('End ride'));
     await tap(tester, find.widgetWithText(FilledButton, 'End ride'));
@@ -319,7 +359,7 @@ void main() {
         now: tester.binding.clock.now,
       ),
     );
-    await tap(tester, find.text('Record'));
+    await tap(tester, find.byTooltip('Record'));
     fake.beat(131);
     await pedal(tester, fake);
 

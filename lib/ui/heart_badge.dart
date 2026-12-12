@@ -70,8 +70,7 @@ class _HeartBadgeState extends State<HeartBadge>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = theme.colorScheme.onErrorContainer;
+    const color = Colors.white;
     return ValueListenableBuilder(
       valueListenable: widget.bpm,
       builder: (context, bpm, _) => Row(
@@ -98,10 +97,11 @@ class _HeartBadgeState extends State<HeartBadge>
           ),
           Text(
             bpm?.toString() ?? '–',
-            style: theme.textTheme.headlineMedium?.copyWith(
+            style: const TextStyle(
               color: color,
-              fontWeight: FontWeight.w600,
-              fontFeatures: const [FontFeature.tabularFigures()],
+              fontSize: 28,
+              fontWeight: FontWeight.w700,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
         ],

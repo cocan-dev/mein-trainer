@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,15 +10,16 @@ import '../rides/ride_recorder.dart';
 import '../rides/ride_store.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
+import 'average_power.dart';
 import 'format.dart';
 import 'ftp_dialog.dart';
 import 'live_text.dart';
-import 'power_panel.dart';
-import 'ride_trace.dart';
-import 'slope_panel.dart';
+import 'power_gauge.dart';
+import 'ride_controls.dart';
+import 'road_scene.dart';
 import 'summary_screen.dart';
 
-/// Live numbers, the slope control and recording. Closes with the [Ride] that
+/// The road ahead with the live numbers, the slope and recording. Closes with the [Ride] that
 /// was still being recorded, if any.
 class RideScreen extends StatefulWidget {
   const RideScreen({
@@ -48,7 +51,7 @@ class _RideScreenState extends State<RideScreen> {
     widget.store,
     heartRate: widget.heartRate.bpm,
   );
-  late final _trace = RideTrace(trainer);
+  late final _averagePower = AveragePower(trainer);
   final _ftp = ValueNotifier<int?>(null);
   bool _ending = false;
 
@@ -62,7 +65,7 @@ class _RideScreenState extends State<RideScreen> {
   @override
   void dispose() {
     _recorder.dispose();
-    _trace.dispose();
+    _averagePower.dispose();
     _ftp.dispose();
     widget.keepAwake(false);
     super.dispose();
@@ -138,28 +141,18 @@ class _RideScreenState extends State<RideScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final power = PowerPanel(
-      power: trainer.power,
-      averagePower: _trace.averagePower,
-      ftp: _ftp,
-      onSetFtp: _setFtp,
-      heartRate: widget.heartRate,
-    );
-    final numbers = _Numbers(trainer: trainer);
-    final slope = SlopePanel(trainer: trainer, trace: _trace);
-    // At the bottom, within reach of a thumb, and apart from the slider.
-    final buttons = _RecordButtons(
-      trainer: trainer,
-      recorder: _recorder,
-      onStop: _stopRecording,
-    );
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _confirmEnd();
       },
       child: Scaffold(
+        // The scenery reaches to the top; the content starts below the bar.
+        extendBodyBehindAppBar: true,
         appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          scrolledUnderElevation: 0,
           centerTitle: true,
           // Shrinks rather than overflows with large system fonts.
           title: FittedBox(
@@ -190,56 +183,149 @@ class _RideScreenState extends State<RideScreen> {
             ),
           ],
         ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              _Status(trainer: trainer, recorder: _recorder),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: LayoutBuilder(
-                    builder: (context, box) => box.maxWidth > box.maxHeight
-                        ? Row(
-                            spacing: 12,
-                            children: [
-                              Expanded(
-                                flex: 3,
-                                child: Column(
-                                  spacing: 8,
-                                  children: [
-                                    Expanded(flex: 3, child: power),
-                                    Expanded(child: numbers),
-                                  ],
-                                ),
-                              ),
-                              Expanded(
-                                flex: 2,
-                                child: Column(
-                                  spacing: 8,
-                                  children: [
-                                    Expanded(child: slope),
-                                    buttons,
-                                  ],
-                                ),
-                              ),
-                            ],
-                          )
-                        : Column(
-                            spacing: 12,
-                            children: [
-                              Expanded(flex: 4, child: power),
-                              Expanded(child: numbers),
-                              Expanded(flex: 5, child: slope),
-                              buttons,
-                            ],
-                          ),
+        body: LayoutBuilder(
+          builder: (context, screen) {
+            final wide = screen.maxWidth > screen.maxHeight;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                _DragToSlope(
+                  trainer: trainer,
+                  child: RoadScene(
+                    slope: trainer.slope,
+                    speed: trainer.speed,
+                    roadCenter: wide ? 0.74 : 0.5,
                   ),
                 ),
-              ),
-            ],
-          ),
+                SafeArea(
+                  child: Column(
+                    children: [
+                      _Status(trainer: trainer, recorder: _recorder),
+                      Expanded(child: wide ? _sideways() : _upright()),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
+    );
+  }
+
+  Widget get _gauge => PowerGauge(
+    power: trainer.power,
+    averagePower: _averagePower,
+    ftp: _ftp,
+    onSetFtp: _setFtp,
+    heartRate: widget.heartRate,
+  );
+
+  Widget get _offerFtp => ValueListenableBuilder(
+    valueListenable: _ftp,
+    builder: (context, ftp, _) => ftp != null
+        ? const SizedBox.shrink()
+        : TextButton(
+            onPressed: _setFtp,
+            child: const Text('Set your FTP for effort colors'),
+          ),
+  );
+
+  /// The sign stands beside the road, above the controls.
+  Widget get _sign => Align(
+    alignment: Alignment.bottomRight,
+    child: Padding(
+      padding: const EdgeInsets.only(right: 20, bottom: 4),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SlopeSign(trainer: trainer),
+      ),
+    ),
+  );
+
+  Widget get _controls => RideControls(
+    trainer: trainer,
+    recorder: _recorder,
+    onStop: _stopRecording,
+  );
+
+  Widget _upright() => LayoutBuilder(
+    builder: (context, box) => Column(
+      children: [
+        SizedBox(
+          width: box.maxWidth - 24,
+          height: min(
+            (box.maxWidth - 24) / PowerGauge.size.aspectRatio,
+            box.maxHeight * 0.48,
+          ),
+          child: _gauge,
+        ),
+        _offerFtp,
+        _Numbers(trainer: trainer),
+        Expanded(child: _sign),
+        _controls,
+      ],
+    ),
+  );
+
+  Widget _sideways() => Row(
+    children: [
+      Expanded(
+        child: Column(
+          children: [
+            Expanded(child: SizedBox.expand(child: _gauge)),
+            _offerFtp,
+            _Numbers(trainer: trainer),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+      Expanded(
+        child: Column(
+          children: [
+            Expanded(child: _sign),
+            _controls,
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+/// Dragging the scenery up makes the road steeper, down flatter.
+class _DragToSlope extends StatefulWidget {
+  const _DragToSlope({required this.trainer, required this.child});
+
+  final TrainerController trainer;
+  final Widget child;
+
+  @override
+  State<_DragToSlope> createState() => _DragToSlopeState();
+}
+
+class _DragToSlopeState extends State<_DragToSlope> {
+  /// A finger's travel for one percent.
+  static const _perPercent = 16.0;
+
+  double _from = 0;
+  double _travel = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final trainer = widget.trainer;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onVerticalDragStart: (_) {
+        _from = trainer.slope.value;
+        _travel = 0;
+      },
+      onVerticalDragUpdate: (drag) {
+        if (trainer.link.value != LinkState.connected) return;
+        _travel -= drag.delta.dy;
+        trainer.setSlope(_from + _travel / _perPercent);
+      },
+      child: widget.child,
     );
   }
 }
@@ -280,71 +366,6 @@ class _Title extends StatelessWidget {
             ),
           ],
         );
-      },
-    );
-  }
-}
-
-/// Record; then Pause; then, while paused, Resume or Stop. Stopping takes two
-/// taps so that one stray touch cannot end a recording.
-class _RecordButtons extends StatelessWidget {
-  const _RecordButtons({
-    required this.trainer,
-    required this.recorder,
-    required this.onStop,
-  });
-
-  final TrainerController trainer;
-  final RideRecorder recorder;
-  final VoidCallback onStop;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        recorder.recording,
-        trainer.paused,
-        trainer.link,
-      ]),
-      builder: (context, _) {
-        final Widget child;
-        if (!recorder.recording.value) {
-          child = FilledButton.icon(
-            onPressed: trainer.link.value == LinkState.connected
-                ? recorder.start
-                : null,
-            icon: const Icon(Icons.fiber_manual_record),
-            label: const Text('Record'),
-          );
-        } else if (!trainer.paused.value) {
-          child = FilledButton.tonalIcon(
-            onPressed: () => trainer.paused.value = true,
-            icon: const Icon(Icons.pause),
-            label: const Text('Pause'),
-          );
-        } else {
-          child = Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 12,
-            children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: () => trainer.paused.value = false,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text('Resume'),
-                ),
-              ),
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: onStop,
-                  icon: const Icon(Icons.stop),
-                  label: const Text('Stop'),
-                ),
-              ),
-            ],
-          );
-        }
-        return SizedBox(height: 56, width: double.infinity, child: child);
       },
     );
   }
@@ -399,35 +420,41 @@ class _Numbers extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 8,
-      children: [
-        Expanded(
-          child: _Metric<int?>(
-            'Cadence',
-            'rpm',
-            trainer.cadence,
-            (v) => v?.toString() ?? '–',
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xff080b26).withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(32),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: _Metric<int?>(
+              'Cadence',
+              'rpm',
+              trainer.cadence,
+              (v) => v?.toString() ?? '–',
+            ),
           ),
-        ),
-        Expanded(
-          child: _Metric<double?>(
-            'Speed',
-            'km/h',
-            trainer.speed,
-            (v) => v == null ? '–' : v.toStringAsFixed(1),
+          Expanded(
+            child: _Metric<double?>(
+              'Speed',
+              'km/h',
+              trainer.speed,
+              (v) => v == null ? '–' : v.toStringAsFixed(1),
+            ),
           ),
-        ),
-        Expanded(
-          child: _Metric<double>(
-            'Distance',
-            'km',
-            trainer.distanceMeters,
-            formatKm,
+          Expanded(
+            child: _Metric<double>(
+              'Distance',
+              'km',
+              trainer.distanceMeters,
+              formatKm,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -442,27 +469,32 @@ class _Metric<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Semantics(
       container: true,
       label: name,
       child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: FittedBox(
-              child: RepaintBoundary(
-                child: LiveText<T>(
-                  value,
-                  format,
-                  style: theme.textTheme.displaySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: RepaintBoundary(
+              child: LiveText<T>(
+                value,
+                format,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 30,
+                  height: 1.1,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
             ),
           ),
-          Text(unit, style: theme.textTheme.bodyMedium),
+          Text(
+            unit,
+            style: const TextStyle(color: Color(0xffc9c6e8), fontSize: 13),
+          ),
         ],
       ),
     );

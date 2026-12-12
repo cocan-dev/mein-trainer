@@ -5,29 +5,37 @@ import 'package:material_ui/material_ui.dart';
 
 /// A range of power relative to FTP, the usual way cyclists describe effort.
 class PowerZone {
-  const PowerZone(this.number, this.name, this.upTo, this.color, this.back);
+  const PowerZone(this.number, this.name, this.upTo, this.color);
 
   final int number;
   final String name;
 
   /// Highest share of FTP still in this zone.
   final double upTo;
-
-  /// For the zone bar, and a darker one to put numbers on.
   final Color color;
-  final Color back;
 }
 
 const powerZones = [
-  PowerZone(1, 'recovery', 0.55, Color(0xff8ba0aa), Color(0xff232c30)),
-  PowerZone(2, 'endurance', 0.75, Color(0xff6fd08a), Color(0xff1d3a26)),
-  PowerZone(3, 'tempo', 0.90, Color(0xffd9c65a), Color(0xff3a3519)),
-  PowerZone(4, 'threshold', 1.05, Color(0xffe2914a), Color(0xff40291a)),
-  PowerZone(5, 'hard', double.infinity, Color(0xffdd5f55), Color(0xff421f1d)),
+  PowerZone(1, 'recovery', 0.55, Color(0xff8ba0aa)),
+  PowerZone(2, 'endurance', 0.75, Color(0xff53e08a)),
+  PowerZone(3, 'tempo', 0.90, Color(0xffe8d45c)),
+  PowerZone(4, 'threshold', 1.05, Color(0xfff09a45)),
+  PowerZone(5, 'hard', double.infinity, Color(0xffff5a50)),
 ];
 
 PowerZone powerZone(int watts, int ftp) =>
     powerZones.firstWhere((zone) => watts <= zone.upTo * ftp);
+
+/// Where the power sits on a gauge that gives every zone the same room,
+/// from 0 to 1.
+double gaugePosition(int watts, int ftp) {
+  final zone = powerZone(watts, ftp);
+  final from = zone.number == 1 ? 0.0 : powerZones[zone.number - 2].upTo;
+  // The hardest zone has no end; the gauge is full at 160 % of FTP.
+  final to = zone.upTo.isFinite ? zone.upTo : 1.6;
+  final within = ((watts / ftp - from) / (to - from)).clamp(0.0, 1.0);
+  return (zone.number - 1 + within) / powerZones.length;
+}
 
 Color slopeColor(double percent) => switch (percent) {
   < 0 => const Color(0xff6fb4f0),
