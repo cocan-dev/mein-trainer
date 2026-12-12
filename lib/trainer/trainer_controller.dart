@@ -54,6 +54,8 @@ class TrainerController {
   Future<void> _queue = Future.value();
   double? _sentSlope;
   bool _slopeQueued = false;
+  double? _riderKg;
+  double? _sentRiderKg;
   DateTime? _lastSpeedAt;
   Timer? _staleTimer;
   Duration _movingTime = Duration.zero;
@@ -81,6 +83,9 @@ class TrainerController {
       step = 'setting the slope';
       _sentSlope = null;
       await _enqueue(_sendSlope);
+      step = 'sending your weight';
+      _sentRiderKg = null;
+      await _enqueue(_sendRiderWeight);
       link.value = LinkState.connected;
     } catch (error) {
       if (step == 'opening the Bluetooth link' && protocol != null) {
@@ -135,6 +140,17 @@ class TrainerController {
     if (id != null) await connect(id);
   }
 
+  /// Kept for every connection from here on. Null leaves the trainer's own.
+  void setRiderWeight(double? kg) {
+    _riderKg = kg;
+    // While disconnected there is nothing to send to; connecting sends it.
+    if (_protocol == null) return;
+    _enqueue(_sendRiderWeight).catchError((_) {
+      if (link.value != LinkState.connected) return;
+      problem.value = 'The trainer did not accept your weight.';
+    });
+  }
+
   void setSlope(double percent) {
     final stepped = (percent / slopeStep).round() * slopeStep;
     slope.value = stepped.clamp(minSlope, maxSlope).toDouble();
@@ -168,6 +184,14 @@ class TrainerController {
     if (wanted == _sentSlope) return;
     await _protocol!.setSlope(wanted);
     _sentSlope = wanted;
+  }
+
+  Future<void> _sendRiderWeight() async {
+    final kg = _riderKg;
+    final protocol = _protocol;
+    if (kg == null || protocol == null || kg == _sentRiderKg) return;
+    await protocol.setRiderWeight(kg);
+    _sentRiderKg = kg;
   }
 
   void _onControlLost() {

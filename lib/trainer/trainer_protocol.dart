@@ -36,6 +36,9 @@ abstract class TrainerProtocol {
   /// Throws if the trainer does not take the slope.
   Future<void> setSlope(double percent);
 
+  /// Does nothing for trainers that cannot be told; FTMS has no such command.
+  Future<void> setRiderWeight(double kg) async {}
+
   Future<void> listen(
     String service,
     String characteristic,

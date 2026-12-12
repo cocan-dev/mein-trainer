@@ -24,6 +24,7 @@ const _channel = 0x05;
 const generalPage = 0x10;
 const trainerPage = 0x19;
 const trackResistancePage = 0x33;
+const userConfigurationPage = 0x37;
 
 int _checksum(Iterable<int> bytes) => bytes.fold(0, (a, b) => a ^ b);
 
@@ -45,6 +46,18 @@ Uint8List trackResistance({
     0xff, 0xff, 0xff, 0xff, //
     grade & 0xff, grade >> 8,
     (rollingResistance / 0.00005).round(),
+  ]);
+}
+
+/// Data page 55: tells the trainer the rider's weight, in steps of 10 g. The
+/// bike's weight, the wheel and the gear are marked as not given, so the
+/// trainer keeps its own.
+Uint8List userConfiguration({required double riderKg}) {
+  final weight = (riderKg * 100).round();
+  return fecMessage([
+    userConfigurationPage,
+    weight & 0xff, weight >> 8, 0xff, //
+    0xff, 0xff, 0xff, 0x00,
   ]);
 }
 

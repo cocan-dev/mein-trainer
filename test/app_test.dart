@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mein_trainer/app.dart';
 import 'package:mein_trainer/ble/ble_transport.dart';
+import 'package:mein_trainer/fec/fec.dart';
+import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 
 import 'fake_exporter.dart';
@@ -336,6 +338,15 @@ void main() {
 
     expect(find.text('Connect'), findsOneWidget);
     expect(fake.connected, isFalse);
+  });
+
+  testWidgets('the trainer is told the saved weight', (tester) async {
+    final fake = FakeTrainer()..services = {fecService};
+    final settings = MemorySettings()
+      ..profile = const RiderProfile(weightKg: 82);
+    await connect(tester, app(fake, settings: settings));
+
+    expect(fake.written, contains(equals(userConfiguration(riderKg: 82))));
   });
 
   testWidgets('a connected trainer is remembered', (tester) async {

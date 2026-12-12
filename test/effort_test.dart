@@ -17,4 +17,12 @@ void main() {
     expect(gaugePosition(130, 200), closeTo(0.3, 0.001)); // middle of zone 2
     expect(gaugePosition(900, 200), 1);
   });
+
+  test('sorts heart rate into zones of the maximum', () {
+    final zones = [
+      for (final bpm in [80, 119, 120, 140, 160, 180, 210]) heartZone(bpm, 200),
+    ];
+
+    expect(zones, [1, 1, 2, 3, 4, 5, 5]);
+  });
 }

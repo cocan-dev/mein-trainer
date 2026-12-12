@@ -4,6 +4,7 @@ library;
 import 'dart:io';
 
 import '../ble/ble_transport.dart';
+import 'rider_profile.dart';
 
 /// The devices the app connects to by itself.
 enum DeviceRole { trainer, strap }
@@ -13,6 +14,11 @@ abstract interface class SettingsStore {
   Future<int?> readFtp();
 
   Future<void> writeFtp(int watts);
+
+  /// Empty when never entered.
+  Future<RiderProfile> readProfile();
+
+  Future<void> writeProfile(RiderProfile profile);
 
   Future<FoundDevice?> readDevice(DeviceRole role);
 
@@ -30,6 +36,31 @@ class FileSettingsStore implements SettingsStore {
 
   @override
   Future<void> writeFtp(int watts) => _write('ftp', '$watts');
+
+  /// One `name=value` line for each part that is known.
+  @override
+  Future<RiderProfile> readProfile() async {
+    final values = <String, String>{};
+    for (final line in ((await _read('profile')) ?? '').split('\n')) {
+      final at = line.indexOf('=');
+      if (at > 0) values[line.substring(0, at)] = line.substring(at + 1).trim();
+    }
+    return RiderProfile(
+      weightKg: double.tryParse(values['weight'] ?? ''),
+      age: int.tryParse(values['age'] ?? ''),
+      maxHeartRate: int.tryParse(values['maxHeartRate'] ?? ''),
+    );
+  }
+
+  @override
+  Future<void> writeProfile(RiderProfile profile) => _write(
+    'profile',
+    [
+      if (profile.weightKg != null) 'weight=${profile.weightKg}',
+      if (profile.age != null) 'age=${profile.age}',
+      if (profile.maxHeartRate != null) 'maxHeartRate=${profile.maxHeartRate}',
+    ].join('\n'),
+  );
 
   /// The id on the first line, the name on the second.
   @override

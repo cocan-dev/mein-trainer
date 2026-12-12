@@ -44,3 +44,8 @@ Color slopeColor(double percent) => switch (percent) {
   < 10 => const Color(0xfff0a04b),
   _ => const Color(0xfff0665c),
 };
+
+/// The heart rate zone, 1 to 5, in the usual steps of a tenth of the maximum
+/// from 60 % up.
+int heartZone(int bpm, int maxHeartRate) =>
+    ((bpm * 10 / maxHeartRate).floor() - 4).clamp(1, 5);

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mein_trainer/ble/ble_transport.dart';
+import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 
 void main() {
@@ -32,5 +33,26 @@ void main() {
 
     await store.writeDevice(DeviceRole.strap, null);
     expect(await store.readDevice(DeviceRole.strap), isNull);
+  });
+
+  test('remembers the rider profile, whichever parts are known', () async {
+    final directory = await Directory.systemTemp.createTemp('settings');
+    addTearDown(() => directory.delete(recursive: true));
+    final store = FileSettingsStore(() async => directory);
+
+    expect((await store.readProfile()).weightKg, isNull);
+    await store.writeProfile(const RiderProfile(age: 40));
+    var profile = await store.readProfile();
+    expect(
+      (profile.weightKg, profile.age, profile.maxHeartRate),
+      (null, 40, null),
+    );
+    expect(profile.zoneMaxHeartRate, 180);
+
+    await store.writeProfile(
+      const RiderProfile(weightKg: 72.5, age: 40, maxHeartRate: 191),
+    );
+    profile = await store.readProfile();
+    expect((profile.weightKg, profile.zoneMaxHeartRate), (72.5, 191));
   });
 }

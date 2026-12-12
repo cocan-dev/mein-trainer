@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../trainer/trainer_protocol.dart';
 import 'fec.dart';
 
@@ -24,10 +26,13 @@ class FecProtocol extends TrainerProtocol {
   }
 
   @override
-  Future<void> setSlope(double percent) => ble.write(
-    deviceId,
-    fecService,
-    fecWriteChar,
-    trackResistance(gradePercent: percent),
-  );
+  Future<void> setSlope(double percent) =>
+      _send(trackResistance(gradePercent: percent));
+
+  @override
+  Future<void> setRiderWeight(double kg) =>
+      _send(userConfiguration(riderKg: kg));
+
+  Future<void> _send(Uint8List message) =>
+      ble.write(deviceId, fecService, fecWriteChar, message);
 }

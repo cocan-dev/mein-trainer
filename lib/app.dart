@@ -37,6 +37,21 @@ class _TrainerAppState extends State<TrainerApp> {
   late final _heartRate = HeartRateMonitor(widget.ble);
 
   @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    try {
+      final profile = await widget.settings.readProfile();
+      _trainer.setRiderWeight(profile.weightKg);
+    } catch (error) {
+      debugPrint('Reading the profile failed: $error');
+    }
+  }
+
+  @override
   void dispose() {
     _heartRate.dispose();
     super.dispose();

@@ -16,6 +16,7 @@ import 'package:mein_trainer/heart_rate/heart_rate.dart';
 import 'package:mein_trainer/rides/ride.dart';
 import 'package:mein_trainer/rides/ride_exporter.dart';
 import 'package:mein_trainer/rides/ride_store.dart';
+import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 
 /// The size of a Pixel 10 screen in logical pixels.
@@ -109,7 +110,10 @@ class _PretendTrainer implements BleTransport {
     String service,
     String characteristic,
     Uint8List value,
-  ) async => _grade = (value[9] | value[10] << 8) / 100 - 200;
+  ) async {
+    if (value[4] != trackResistancePage) return;
+    _grade = (value[9] | value[10] << 8) / 100 - 200;
+  }
 
   void _tick() {
     _power += (max(80, 160 + _grade * 18) - _power) * 0.3;
@@ -205,6 +209,14 @@ class _PreviewSettings implements SettingsStore {
 
   @override
   Future<void> writeFtp(int watts) async => _ftp = watts;
+
+  var _profile = const RiderProfile(weightKg: 75, age: 35);
+
+  @override
+  Future<RiderProfile> readProfile() async => _profile;
+
+  @override
+  Future<void> writeProfile(RiderProfile profile) async => _profile = profile;
 
   final _devices = <DeviceRole, FoundDevice?>{};
 

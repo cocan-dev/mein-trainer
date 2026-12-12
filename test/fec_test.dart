@@ -49,6 +49,14 @@ void main() {
     });
   });
 
+  test('encodes the rider weight and leaves the rest to the trainer', () {
+    // 75 kg is 7500 steps of 10 g.
+    expect(
+      userConfiguration(riderKg: 75),
+      hex('a4 09 4f 05 37 4c 1d ff ff ff ff 00 81'),
+    );
+  });
+
   group('a trainer without FTMS', () {
     late FakeTrainer fake;
     late TrainerController trainer;
@@ -76,6 +84,20 @@ void main() {
         trackResistance(gradePercent: 5),
       ]);
       expect(trainer.problem.value, isNull);
+    });
+
+    test('tells the trainer the weight on connecting and on change', () async {
+      trainer.setRiderWeight(75);
+      await trainer.connect('neo');
+      expect(fake.written, [
+        trackResistance(gradePercent: 0),
+        userConfiguration(riderKg: 75),
+      ]);
+
+      fake.written.clear();
+      trainer.setRiderWeight(80);
+      await Future<void>.delayed(Duration.zero);
+      expect(fake.written, [userConfiguration(riderKg: 80)]);
     });
 
     test('flattens the road before letting go', () async {
