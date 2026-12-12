@@ -48,6 +48,7 @@ class _TrainerAppState extends State<TrainerApp> {
       title: 'Mein Trainer',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        fontFamily: 'Outfit',
         colorScheme: ColorScheme.fromSeed(
           seedColor: Colors.teal,
           brightness: Brightness.dark,
