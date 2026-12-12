@@ -1,7 +1,7 @@
 # Mein Trainer
 
 Controls a Tacx Neo 2T smart trainer from Android (and later iPhone/iPad) over
-Bluetooth (FTMS, or Tacx FE-C for trainers without it). Requirements: [docs/requirements.md](docs/requirements.md).
+Bluetooth (FTMS, or Tacx FE-C for trainers without it). Requirements: [docs/requirements.md](docs/requirements.md). Plan: [docs/roadmap.md](docs/roadmap.md).
 
 Version 1: connect the trainer, see power, cadence, speed, distance and moving
 time, and ride with a slope you set.

@@ -1,0 +1,102 @@
+# Roadmap
+
+**Draft for discussion.** It breaks the [requirements](requirements.md) into chapters. Each chapter ends with
+something that works on the bike. *(new)* marks an idea that is not in the original requirements.
+
+## 1. Slope ride (done)
+
+Connect the Neo 2T, see live numbers, ride with a slope.
+
+## 2. Save rides
+
+- Record the ride once per second: time, power, cadence, speed, distance, slope.
+- Keep recording through a dropout, and keep the data if the app or phone stops unexpectedly. *(new)*
+- Pause and resume. *(new)*
+- Summary at the end: time, distance, average and highest power and cadence. *(new)*
+- List of past rides on the phone, with delete. *(new)*
+- Save each ride as a FIT file and hand it to another app, to move it to Strava or Garmin by hand.
+
+**Done when:** a real ride uploads to Strava with correct time, distance and power.
+
+## 3. Heart rate and remembered devices
+
+- Connect a Bluetooth heart rate strap.
+- Show heart rate on the ride screen and save it with the ride.
+- Remember the trainer and strap, and connect to them when the app opens. *(new)*
+
+**Done when:** opening the app and pedaling is enough to start riding with both.
+
+## 4. Rider profile
+
+- Enter weight, FTP, and age or maximum heart rate.
+- Show the heart rate zone while riding.
+- A heavier rider feels a climb as harder.
+
+**Done when:** the same slope feels right at your weight.
+
+## 5. Workouts and fitness test
+
+- Fixed power mode: the trainer holds the target watts.
+- A ready-made library of workouts, with targets as a percent of FTP. No builder, no file import.
+- Workout screen: current and next step, time left, target and actual power.
+- Skip a step, or make the whole workout a bit easier or harder. *(new)*
+- When heart rate runs too high, lower the target in small steps and say why.
+- A fitness test that finds your FTP and offers to save it.
+
+**Needs:** chapters 3 and 4. **Done when:** a full workout and a test work on the Neo 2T.
+
+## 6. GPX routes
+
+- Import a GPX file and keep it on the phone.
+- The trainer slope follows the route as you ride it.
+- Smooth noisy elevation data, so the resistance does not jump. *(new)*
+- Show the height profile and your position on it.
+
+**Done when:** a route you know from outdoors feels like itself, with no internet.
+
+## 7. Maps
+
+- OpenStreetMap maps, saved on the phone ahead of time.
+- Draw a route by tapping points; the app finds the roads and hills.
+- Pick a famous climb or road by name.
+- Record an outdoor ride and replay it on the trainer.
+
+**Needs:** chapter 6. This is the largest chapter and may be split.
+
+## 8. Weather
+
+- Live weather for the route's real location.
+- Headwind is harder, tailwind is easier.
+- Heat lowers power goals.
+- Rain and sun are shown only.
+- Without internet, the ride goes on unchanged.
+
+**Needs:** chapter 6.
+
+## 9. Power meter
+
+- Connect a separate Bluetooth power meter.
+- Proposal: its reading replaces the trainer's on screen and in the saved file.
+
+## 10. iPhone and iPad
+
+- The same app on iOS.
+
+**Needs:** a Mac or a hosted Mac build service, and a decision on the paid Apple developer account.
+
+## For every chapter
+
+- Only open source libraries and open data.
+- All data stays on the phone. No account, no server.
+- Automated tests, then a check on the real trainer.
+- Smooth and lightweight on the phone.
+
+## Open questions
+
+1. Is this the right order?
+2. Heat lowers power goals, but a workout has no route and so no weather. Should weather apply to workouts,
+   for example using where you are now, or only to route rides?
+3. Too high heart rate lowers the target power. A slope or route ride has no target. Show only a warning there?
+4. Power meter: replace the trainer's reading, as proposed, or record both?
+5. Should a workout be able to run on top of a route, or are they separate ways to ride?
+6. What is the app called?
