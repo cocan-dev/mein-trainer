@@ -9,6 +9,7 @@ import '../rides/ride_exporter.dart';
 import '../rides/ride_store.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
+import '../workouts/workout.dart';
 import 'format.dart';
 import 'profile_card.dart';
 import 'ride_library.dart';
@@ -30,6 +31,8 @@ class ScanScreen extends StatefulWidget {
     required this.library,
     required this.onOpenRide,
     required this.visible,
+    required this.workout,
+    required this.onWorkoutOver,
   });
 
   final BleTransport ble;
@@ -44,6 +47,12 @@ class ScanScreen extends StatefulWidget {
   final Future<void> Function(bool) keepAwake;
   final RideLibrary library;
   final void Function(Ride) onOpenRide;
+
+  /// To be done on the next ride, or null for riding freely.
+  final Workout? workout;
+
+  /// The workout was ridden, or the rider changed their mind.
+  final VoidCallback onWorkoutOver;
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -67,6 +76,20 @@ class _ScanScreenState extends State<ScanScreen> {
   void initState() {
     super.initState();
     _startScan();
+  }
+
+  /// Picking a workout asks to get going, so connect without another tap.
+  @override
+  void didUpdateWidget(ScanScreen old) {
+    super.didUpdateWidget(old);
+    if (widget.workout == null || widget.workout == old.workout) return;
+    if (_connectingTo != null) return;
+    _mayAutoConnect = true;
+    if (_found.length == 1) {
+      _connect(_found.values.single);
+    } else if (_found.isEmpty && !_scanning) {
+      _startScan();
+    }
   }
 
   @override
@@ -96,7 +119,8 @@ class _ScanScreenState extends State<ScanScreen> {
         // Not while something else is in front of this screen.
         if (mounted &&
             _mayAutoConnect &&
-            device.id == remembered?.id &&
+            (device.id == remembered?.id ||
+                (widget.workout != null && remembered == null)) &&
             widget.visible &&
             (ModalRoute.of(context)?.isCurrent ?? false)) {
           _connect(device);
@@ -173,9 +197,11 @@ class _ScanScreenState extends State<ScanScreen> {
           exporter: widget.exporter,
           settings: widget.settings,
           keepAwake: widget.keepAwake,
+          workout: widget.workout,
         ),
       ),
     );
+    if (mounted && widget.workout != null) widget.onWorkoutOver();
     if (ride != null && mounted) {
       await navigator.push(
         MaterialPageRoute<void>(
@@ -215,6 +241,19 @@ class _ScanScreenState extends State<ScanScreen> {
                 ),
               );
               final cards = [
+                if (widget.workout case final workout?)
+                  Card(
+                    color: Theme.of(context).colorScheme.secondaryContainer,
+                    child: ListTile(
+                      leading: const Icon(Icons.fitness_center),
+                      title: Text('Next: ${workout.name}'),
+                      trailing: IconButton(
+                        tooltip: 'Ride freely instead',
+                        icon: const Icon(Icons.close),
+                        onPressed: widget.onWorkoutOver,
+                      ),
+                    ),
+                  ),
                 StrapCard(
                   ble: widget.ble,
                   monitor: widget.heartRate,
@@ -312,7 +351,11 @@ class _ScanScreenState extends State<ScanScreen> {
                           Text('Connecting…'),
                         ],
                       )
-                    : const Text('Connect'),
+                    : Text(
+                        widget.workout == null
+                            ? 'Connect'
+                            : 'Connect and start',
+                      ),
               ),
             ),
           ],

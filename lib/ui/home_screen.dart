@@ -7,12 +7,14 @@ import '../rides/ride_exporter.dart';
 import '../rides/ride_store.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
+import '../workouts/workout.dart';
 import 'ride_library.dart';
 import 'rides_screen.dart';
 import 'scan_screen.dart';
 import 'summary_screen.dart';
+import 'workouts_screen.dart';
 
-/// The two tabs shown while not riding. The ride screen covers them.
+/// The tabs shown while not riding. The ride screen covers them.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -41,6 +43,9 @@ class _HomeScreenState extends State<HomeScreen> {
   late final _library = RideLibrary(widget.store, widget.settings);
   int _tab = 0;
 
+  /// Picked on the Workouts tab, waiting for the trainer.
+  Workout? _workout;
+
   @override
   void initState() {
     super.initState();
@@ -54,6 +59,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _show(int tab) => setState(() => _tab = tab);
+
+  void _start(Workout workout) => setState(() {
+    _workout = workout;
+    _tab = 0;
+  });
+
+  void _forgetWorkout() => setState(() => _workout = null);
 
   Future<void> _openRide(Ride ride) async {
     await Navigator.of(context).push(
@@ -93,7 +105,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 keepAwake: widget.keepAwake,
                 library: _library,
                 onOpenRide: _openRide,
+                workout: _workout,
+                onWorkoutOver: _forgetWorkout,
               ),
+            ),
+            WorkoutsScreen(
+              library: _library,
+              settings: widget.settings,
+              onStart: _start,
             ),
             RidesScreen(
               library: _library,
@@ -109,6 +128,10 @@ class _HomeScreenState extends State<HomeScreen> {
             NavigationDestination(
               icon: Icon(Icons.directions_bike),
               label: 'Ride',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.fitness_center),
+              label: 'Workouts',
             ),
             NavigationDestination(icon: Icon(Icons.history), label: 'History'),
           ],

@@ -20,6 +20,7 @@ class PowerGauge extends StatelessWidget {
     required this.onSetFtp,
     required this.heartRate,
     required this.maxHeartRate,
+    required this.target,
   });
 
   /// The gauge is laid out at this size and scaled to the room there is.
@@ -30,11 +31,14 @@ class PowerGauge extends StatelessWidget {
   /// Decides the zone; steadier than [power].
   final ValueListenable<int?> averagePower;
   final ValueListenable<int?> ftp;
-  final VoidCallback onSetFtp;
+  final VoidCallback? onSetFtp;
   final HeartRateMonitor heartRate;
 
   /// Decides the heart rate zone; null when the rider has not said.
   final ValueListenable<int?> maxHeartRate;
+
+  /// The power to hold in a workout; null while riding freely.
+  final ValueListenable<int?> target;
 
   @override
   Widget build(BuildContext context) {
@@ -127,13 +131,17 @@ class PowerGauge extends StatelessWidget {
         child: SizedBox.fromSize(
           size: size,
           child: ListenableBuilder(
-            listenable: Listenable.merge([averagePower, ftp]),
+            listenable: Listenable.merge([averagePower, ftp, target]),
             builder: (context, _) {
               final limit = ftp.value;
               final watts = averagePower.value;
               final zone = limit == null || watts == null
                   ? null
                   : powerZone(watts, limit);
+              final goal = target.value;
+              final goalZone = limit == null || goal == null
+                  ? null
+                  : powerZone(goal, limit);
               final dial = Stack(
                 children: [
                   Positioned.fill(
@@ -144,6 +152,9 @@ class PowerGauge extends StatelessWidget {
                             ? null
                             : gaugePosition(watts!, limit!),
                         plain: limit == null,
+                        target: limit == null || goal == null
+                            ? null
+                            : gaugePosition(goal, limit),
                       ),
                     ),
                   ),
@@ -153,11 +164,17 @@ class PowerGauge extends StatelessWidget {
                     right: 0,
                     top: 132,
                     child: Text(
-                      zone == null ? 'watts' : 'watts · ${zone.name}',
+                      goal != null
+                          ? 'of $goal W'
+                          : zone == null
+                          ? 'watts'
+                          : 'watts · ${zone.name}',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        color: zone?.color ?? Colors.white70,
-                        fontSize: 11,
+                        color:
+                            (goal != null ? goalZone : zone)?.color ??
+                            Colors.white70,
+                        fontSize: goal != null ? 13 : 11,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -166,7 +183,7 @@ class PowerGauge extends StatelessWidget {
                   heartZoneName,
                 ],
               );
-              if (limit == null) return dial;
+              if (limit == null || onSetFtp == null) return dial;
               return Semantics(
                 button: true,
                 label: 'Change FTP, now $limit watts',
@@ -190,7 +207,11 @@ class _DialPainter extends CustomPainter {
     required this.zone,
     required this.position,
     required this.plain,
+    required this.target,
   });
+
+  /// Where the target sits on the ring, from 0 to 1.
+  final double? target;
 
   final int? zone;
   final double? position;
@@ -233,6 +254,20 @@ class _DialPainter extends CustomPainter {
           ..color = current ? z.color : z.color.withValues(alpha: 0.32),
       );
     }
+    final aim = target;
+    if (aim != null) {
+      // A mark across the ring, for the needle to be brought to.
+      final angle = _start + _sweep * aim;
+      final way = Offset(cos(angle), sin(angle));
+      canvas.drawLine(
+        _center + way * (_radius - 11),
+        _center + way * (_radius + 9),
+        Paint()
+          ..strokeWidth = 3.5
+          ..strokeCap = StrokeCap.round
+          ..color = Colors.white,
+      );
+    }
     final at = position;
     if (at == null) return;
     final angle = _start + _sweep * at;
@@ -244,5 +279,8 @@ class _DialPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DialPainter old) =>
-      old.zone != zone || old.position != position || old.plain != plain;
+      old.zone != zone ||
+      old.position != position ||
+      old.plain != plain ||
+      old.target != target;
 }

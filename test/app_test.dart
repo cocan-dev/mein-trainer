@@ -391,6 +391,132 @@ void main() {
     expect(find.text('Z3 · moderate'), findsNothing);
   });
 
+  /// Picks a workout and starts it, which connects by itself.
+  Future<void> startWorkout(
+    WidgetTester tester,
+    Widget trainerApp,
+    String name,
+  ) async {
+    await tester.pumpWidget(trainerApp);
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Workouts'));
+    await tester.scrollUntilVisible(
+      find.text(name),
+      100,
+      scrollable: find.byType(Scrollable).hitTestable().first,
+    );
+    await tap(tester, find.text(name));
+    await tap(tester, find.text('Start'));
+  }
+
+  testWidgets('a workout sets the power and can be skipped through', (
+    tester,
+  ) async {
+    final fake = FakeTrainer()..services = {fecService};
+    await startWorkout(
+      tester,
+      app(fake, settings: MemorySettings(200)),
+      'Easy spin',
+    );
+
+    // Half of 200 W to warm up, and no slope to set.
+    expect(find.text('of 100 W'), findsOneWidget);
+    expect(fake.written.last, targetPower(100));
+    expect(find.text('Warm up'), findsOneWidget);
+    expect(find.byTooltip('Steeper'), findsNothing);
+
+    await tap(tester, find.byTooltip('Harder'));
+    expect(fake.written.last, targetPower(105));
+    await tap(tester, find.byTooltip('Skip step'));
+    expect(find.text('Ride'), findsOneWidget);
+    expect(fake.written.last, targetPower(126));
+
+    await tap(tester, find.byTooltip('Skip step'));
+    await tap(tester, find.byTooltip('Finish'));
+    expect(find.textContaining('Workout complete'), findsOneWidget);
+    expect(find.byTooltip('Steeper'), findsOneWidget);
+    expect(fake.written.last, trackResistance(gradePercent: 0));
+
+    await tap(tester, find.byTooltip('End ride'));
+    await tap(tester, find.widgetWithText(FilledButton, 'End ride'));
+    // The workout is over; the next connection rides freely.
+    expect(find.textContaining('Next:'), findsNothing);
+    expect(find.text('Connect'), findsOneWidget);
+  });
+
+  testWidgets('a workout needs the FTP first', (tester) async {
+    final settings = MemorySettings();
+    await tester.pumpWidget(app(FakeTrainer(), settings: settings));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Workouts'));
+    await tap(tester, find.text('Easy spin'));
+
+    final start = find.widgetWithText(FilledButton, 'Start');
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+    await tap(tester, find.text('Enter my FTP'));
+    await tester.enterText(find.byType(TextField), '210');
+    await tap(tester, find.text('Save'));
+
+    expect(settings.ftp, 210);
+    expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+  });
+
+  testWidgets('the fitness test offers to save the FTP it finds', (
+    tester,
+  ) async {
+    final fake = FakeTrainer();
+    final settings = MemorySettings();
+    await startWorkout(
+      tester,
+      app(fake, settings: settings, now: tester.binding.clock.now),
+      'Fitness test',
+    );
+
+    Future<void> pedalFor(int seconds, {int rpm = 90}) async {
+      for (var i = 0; i < seconds; i++) {
+        fake.ride(kmh: 30, rpm: rpm, watts: 200);
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+
+    await pedalFor(375);
+    await pedalFor(10, rpm: 20);
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('about 150 W'), findsOneWidget);
+    await tap(tester, find.text('Save 150 W'));
+    expect(settings.ftp, 150);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  for (final (name, size) in [
+    ('a small upright phone', const Size(360, 640)),
+    ('a phone on its side', const Size(915, 412)),
+  ]) {
+    testWidgets('a workout fits $name', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final fake = FakeTrainer()..strapAround = true;
+      // An overflow anywhere fails the test.
+      await startWorkout(
+        tester,
+        app(
+          fake,
+          settings: MemorySettings(200)
+            ..devices[DeviceRole.strap] = FakeTrainer.strap
+            ..profile = const RiderProfile(age: 40),
+        ),
+        'Sweet spot',
+      );
+      fake.beat(150);
+      await tester.pump();
+
+      expect(find.byTooltip('Easier'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+    });
+  }
+
   testWidgets('a connected trainer is remembered', (tester) async {
     final settings = MemorySettings();
     await connect(tester, app(FakeTrainer(), settings: settings));

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../rides/ride_recorder.dart';
 import '../trainer/trainer_controller.dart';
+import '../workouts/workout_runner.dart';
 import 'effort.dart';
 
 const _red = Color(0xffff5a5f);
@@ -15,7 +16,11 @@ class RideControls extends StatelessWidget {
     required this.trainer,
     required this.recorder,
     required this.onStop,
+    this.runner,
   });
+
+  /// The workout in progress; its buttons take the place of the slope ones.
+  final WorkoutRunner? runner;
 
   final TrainerController trainer;
   final RideRecorder recorder;
@@ -29,36 +34,58 @@ class RideControls extends StatelessWidget {
         trainer.paused,
         trainer.slope,
         trainer.link,
+        ?runner,
       ]),
       builder: (context, _) {
         final ready = trainer.link.value == LinkState.connected;
+        final workout = runner == null || runner!.done ? null : runner;
         final slope = trainer.slope.value;
         return Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              _RoundButton(
-                label: 'Less steep',
-                repeats: true,
-                onPressed: ready && slope > TrainerController.minSlope
-                    ? () => trainer.changeSlope(-TrainerController.slopeStep)
-                    : null,
-                child: const Icon(Icons.remove, size: 34),
-              ),
+              if (workout == null)
+                _RoundButton(
+                  label: 'Less steep',
+                  repeats: true,
+                  onPressed: ready && slope > TrainerController.minSlope
+                      ? () => trainer.changeSlope(-TrainerController.slopeStep)
+                      : null,
+                  child: const Icon(Icons.remove, size: 34),
+                )
+              else
+                _adjust('Easier', -1, workout),
               Row(spacing: 12, children: _recording(ready)),
-              _RoundButton(
-                label: 'Steeper',
-                repeats: true,
-                onPressed: ready && slope < TrainerController.maxSlope
-                    ? () => trainer.changeSlope(TrainerController.slopeStep)
-                    : null,
-                child: const Icon(Icons.add, size: 34),
-              ),
+              if (workout == null)
+                _RoundButton(
+                  label: 'Steeper',
+                  repeats: true,
+                  onPressed: ready && slope < TrainerController.maxSlope
+                      ? () => trainer.changeSlope(TrainerController.slopeStep)
+                      : null,
+                  child: const Icon(Icons.add, size: 34),
+                )
+              else
+                _adjust('Harder', 1, workout),
             ],
           ),
         );
       },
+    );
+  }
+
+  /// Five percent at a time. The fitness test cannot be bent.
+  Widget _adjust(String label, int by, WorkoutRunner workout) {
+    if (workout.workout.isTest) return const SizedBox.square(dimension: 64);
+    return _RoundButton(
+      label: label,
+      onPressed: () => workout.adjust(by),
+      child: Text(
+        label,
+        textScaler: TextScaler.noScaling,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+      ),
     );
   }
 

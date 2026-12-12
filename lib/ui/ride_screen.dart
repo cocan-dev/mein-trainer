@@ -10,6 +10,8 @@ import '../rides/ride_recorder.dart';
 import '../rides/ride_store.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
+import '../workouts/workout.dart';
+import '../workouts/workout_runner.dart';
 import 'average_power.dart';
 import 'format.dart';
 import 'ftp_dialog.dart';
@@ -18,6 +20,7 @@ import 'power_gauge.dart';
 import 'ride_controls.dart';
 import 'road_scene.dart';
 import 'summary_screen.dart';
+import 'workout_panel.dart';
 
 /// The road ahead with the live numbers, the slope and recording. Closes with the [Ride] that
 /// was still being recorded, if any.
@@ -30,6 +33,7 @@ class RideScreen extends StatefulWidget {
     required this.exporter,
     required this.settings,
     required this.keepAwake,
+    this.workout,
   });
 
   final TrainerController trainer;
@@ -38,6 +42,9 @@ class RideScreen extends StatefulWidget {
   final RideExporter exporter;
   final SettingsStore settings;
   final Future<void> Function(bool) keepAwake;
+
+  /// Null to ride freely, setting the slope.
+  final Workout? workout;
 
   @override
   State<RideScreen> createState() => _RideScreenState();
@@ -55,6 +62,11 @@ class _RideScreenState extends State<RideScreen> {
   final _ftp = ValueNotifier<int?>(null);
   final _maxHeartRate = ValueNotifier<int?>(null);
   bool _ending = false;
+  WorkoutRunner? _runner;
+  bool _resultShown = false;
+
+  /// Whether a workout, not the rider, is deciding the resistance.
+  bool get _led => widget.workout != null && !(_runner?.done ?? false);
 
   @override
   void initState() {
@@ -65,6 +77,7 @@ class _RideScreenState extends State<RideScreen> {
 
   @override
   void dispose() {
+    _runner?.dispose();
     _recorder.dispose();
     _averagePower.dispose();
     _ftp.dispose();
@@ -73,7 +86,7 @@ class _RideScreenState extends State<RideScreen> {
     super.dispose();
   }
 
-  /// The numbers the zones come from.
+  /// The numbers the zones and the workout targets come from.
   Future<void> _loadRider() async {
     try {
       final watts = await widget.settings.readFtp();
@@ -83,6 +96,66 @@ class _RideScreenState extends State<RideScreen> {
       _maxHeartRate.value = profile.zoneMaxHeartRate;
     } catch (error) {
       debugPrint('Reading the rider settings failed: $error');
+    }
+    if (mounted) _startWorkout();
+  }
+
+  void _startWorkout() {
+    final workout = widget.workout;
+    final ftp = _ftp.value;
+    // Without an FTP there are no targets; only the test does not need one.
+    if (workout == null || (ftp == null && !workout.isTest)) return;
+    final runner = WorkoutRunner(
+      workout,
+      trainer,
+      ftp: ftp ?? 0,
+      heartRate: widget.heartRate.bpm,
+      maxHeartRate: _maxHeartRate.value,
+    )..addListener(_onWorkout);
+    setState(() => _runner = runner);
+    runner.start();
+  }
+
+  void _onWorkout() {
+    final runner = _runner!;
+    if (!runner.done || _resultShown) return;
+    _resultShown = true;
+    // The slope controls come back.
+    setState(() {});
+    if (runner.workout.isTest && !_ending) _offerResult(runner.measuredFtp);
+  }
+
+  Future<void> _offerResult(int? watts) async {
+    final old = _ftp.value;
+    final save = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Test finished'),
+        content: Text(
+          watts == null
+              ? 'The ramp was too short to measure your FTP.'
+              : 'Your FTP is about $watts W.'
+                    '${old == null ? '' : ' Before, it was $old W.'}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(watts == null ? 'Close' : 'Not now'),
+          ),
+          if (watts != null)
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text('Save $watts W'),
+            ),
+        ],
+      ),
+    );
+    if (save != true || !mounted) return;
+    _ftp.value = watts;
+    try {
+      await widget.settings.writeFtp(watts);
+    } catch (error) {
+      debugPrint('Saving the FTP failed: $error');
     }
   }
 
@@ -122,9 +195,8 @@ class _RideScreenState extends State<RideScreen> {
       builder: (context) => AlertDialog(
         title: const Text('End ride?'),
         content: Text(
-          _recorder.recording.value
-              ? 'You will be asked whether to save the recording.'
-              : 'Nothing is being recorded.',
+          '${_recorder.recording.value ? 'You will be asked whether to save the recording.' : 'Nothing is being recorded.'}'
+          '${_led && widget.workout!.isTest ? '\n\nFor a test result, press “I’m done” instead.' : ''}',
         ),
         actions: [
           TextButton(
@@ -163,7 +235,11 @@ class _RideScreenState extends State<RideScreen> {
           // Shrinks rather than overflows with large system fonts.
           title: FittedBox(
             fit: BoxFit.scaleDown,
-            child: _Title(trainer: trainer, recorder: _recorder),
+            child: _Title(
+              trainer: trainer,
+              recorder: _recorder,
+              name: widget.workout?.name ?? 'Slope ride',
+            ),
           ),
           leading: IconButton(
             tooltip: 'End ride',
@@ -197,6 +273,7 @@ class _RideScreenState extends State<RideScreen> {
               children: [
                 _DragToSlope(
                   trainer: trainer,
+                  enabled: !_led,
                   child: RoadScene(
                     slope: trainer.slope,
                     speed: trainer.speed,
@@ -223,14 +300,16 @@ class _RideScreenState extends State<RideScreen> {
     power: trainer.power,
     averagePower: _averagePower,
     ftp: _ftp,
-    onSetFtp: _setFtp,
+    // A workout under way keeps the FTP it started with.
+    onSetFtp: _led ? null : _setFtp,
+    target: trainer.targetPower,
     heartRate: widget.heartRate,
     maxHeartRate: _maxHeartRate,
   );
 
   Widget get _offerFtp => ValueListenableBuilder(
     valueListenable: _ftp,
-    builder: (context, ftp, _) => ftp != null
+    builder: (context, ftp, _) => ftp != null || _led
         ? const SizedBox.shrink()
         : TextButton(
             onPressed: _setFtp,
@@ -250,10 +329,38 @@ class _RideScreenState extends State<RideScreen> {
     ),
   );
 
+  /// The workout panel, shrunk if need be, or else the slope sign.
+  Widget get _middle {
+    final runner = _runner;
+    if (runner == null) return _sign;
+    return Column(
+      children: [
+        Expanded(
+          flex: 3,
+          child: LayoutBuilder(
+            builder: (context, box) => FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: box.maxWidth,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: WorkoutPanel(runner),
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (runner.done) Expanded(flex: 2, child: _sign),
+      ],
+    );
+  }
+
   Widget get _controls => RideControls(
     trainer: trainer,
     recorder: _recorder,
     onStop: _stopRecording,
+    runner: _runner,
   );
 
   Widget _upright() => LayoutBuilder(
@@ -263,13 +370,13 @@ class _RideScreenState extends State<RideScreen> {
           width: box.maxWidth - 24,
           height: min(
             (box.maxWidth - 24) / PowerGauge.size.aspectRatio,
-            box.maxHeight * 0.48,
+            box.maxHeight * (_led ? 0.42 : 0.48),
           ),
           child: _gauge,
         ),
         _offerFtp,
         _Numbers(trainer: trainer),
-        Expanded(child: _sign),
+        Expanded(child: _middle),
         _controls,
       ],
     ),
@@ -290,7 +397,7 @@ class _RideScreenState extends State<RideScreen> {
       Expanded(
         child: Column(
           children: [
-            Expanded(child: _sign),
+            Expanded(child: _middle),
             _controls,
           ],
         ),
@@ -301,9 +408,16 @@ class _RideScreenState extends State<RideScreen> {
 
 /// Dragging the scenery up makes the road steeper, down flatter.
 class _DragToSlope extends StatefulWidget {
-  const _DragToSlope({required this.trainer, required this.child});
+  const _DragToSlope({
+    required this.trainer,
+    required this.enabled,
+    required this.child,
+  });
 
   final TrainerController trainer;
+
+  /// Not while a workout holds the power.
+  final bool enabled;
   final Widget child;
 
   @override
@@ -328,7 +442,9 @@ class _DragToSlopeState extends State<_DragToSlope> {
         _travel = 0;
       },
       onVerticalDragUpdate: (drag) {
-        if (trainer.link.value != LinkState.connected) return;
+        if (!widget.enabled || trainer.link.value != LinkState.connected) {
+          return;
+        }
         _travel -= drag.delta.dy;
         trainer.setSlope(_from + _travel / _perPercent);
       },
@@ -339,7 +455,14 @@ class _DragToSlopeState extends State<_DragToSlope> {
 
 /// What is going on, and for how long while recording.
 class _Title extends StatelessWidget {
-  const _Title({required this.trainer, required this.recorder});
+  const _Title({
+    required this.trainer,
+    required this.recorder,
+    required this.name,
+  });
+
+  /// Shown while not recording.
+  final String name;
 
   final TrainerController trainer;
   final RideRecorder recorder;
@@ -353,7 +476,7 @@ class _Title extends StatelessWidget {
         trainer.movingTime,
       ]),
       builder: (context, _) {
-        if (!recorder.recording.value) return const Text('Slope ride');
+        if (!recorder.recording.value) return Text(name);
         final time = formatDuration(trainer.movingTime.value);
         if (trainer.paused.value) return Text('Paused $time');
         return Row(
