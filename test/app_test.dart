@@ -349,6 +349,29 @@ void main() {
     await tester.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('Connect stays in sight under an error', (tester) async {
+    tester.view.physicalSize = const Size(412, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // As on the phone: a long error, with a strap card and a last ride.
+    final fake = FakeTrainer()
+      ..strapAround = true
+      ..connectError = StateError(
+        'UniversalBleException: Code: UniversalBleErrorCode.unknownError, '
+        'Message: Unknown Error 147, Details: Unknown Error 147',
+      );
+    final store = MemoryRideStore();
+    await store.append('a', sample(0));
+    await store.append('a', sample(1));
+    await store.save('a');
+    final settings = MemorySettings()
+      ..devices[DeviceRole.strap] = FakeTrainer.strap;
+    await connect(tester, app(fake, store: store, settings: settings));
+
+    expect(find.textContaining('Could not connect'), findsOneWidget);
+    expect(find.text('Connect').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('shows why Bluetooth cannot be used', (tester) async {
     final fake = FakeTrainer()..prepareProblem = 'Turn Bluetooth on.';
     await tester.pumpWidget(app(fake));

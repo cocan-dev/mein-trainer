@@ -206,7 +206,10 @@ class _ScanScreenState extends State<ScanScreen> {
                 builder: (context, box) => Center(
                   child: SingleChildScrollView(
                     // No artwork where it would push Connect out of sight.
-                    child: _trainerState(context, art: box.maxHeight > 360),
+                    child: _trainerState(
+                      context,
+                      art: box.maxHeight > 360 && _problem == null,
+                    ),
                   ),
                 ),
               );
