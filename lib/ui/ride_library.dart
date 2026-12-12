@@ -2,9 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import '../rides/ride.dart';
 import '../rides/ride_store.dart';
+import '../settings/rider_profile.dart';
 import '../settings/settings_store.dart';
 
-/// The rides on this phone, read once and shared by both tabs.
+/// The rides on this phone and what the rider has said about themselves, read
+/// once and shared by both tabs.
 class RideLibrary extends ChangeNotifier {
   RideLibrary(this.store, this._settings);
 
@@ -16,6 +18,7 @@ class RideLibrary extends ChangeNotifier {
 
   /// Colors the power graphs; null when never entered.
   int? ftp;
+  RiderProfile profile = const RiderProfile();
 
   bool failed = false;
   bool _disposed = false;
@@ -26,8 +29,10 @@ class RideLibrary extends ChangeNotifier {
     try {
       final found = await store.list();
       final watts = await _settings.readFtp();
+      final rider = await _settings.readProfile();
       rides = found;
       ftp = watts;
+      profile = rider;
       failed = false;
     } catch (error) {
       debugPrint('Reading the rides failed: $error');

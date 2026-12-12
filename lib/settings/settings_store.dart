@@ -13,7 +13,8 @@ abstract interface class SettingsStore {
   /// Functional threshold power in watts, or null when never entered.
   Future<int?> readFtp();
 
-  Future<void> writeFtp(int watts);
+  /// Null clears it.
+  Future<void> writeFtp(int? watts);
 
   /// Empty when never entered.
   Future<RiderProfile> readProfile();
@@ -35,7 +36,8 @@ class FileSettingsStore implements SettingsStore {
   Future<int?> readFtp() async => int.tryParse((await _read('ftp')) ?? '');
 
   @override
-  Future<void> writeFtp(int watts) => _write('ftp', '$watts');
+  Future<void> writeFtp(int? watts) =>
+      watts == null ? _delete('ftp') : _write('ftp', '$watts');
 
   /// One `name=value` line for each part that is known.
   @override
@@ -72,10 +74,12 @@ class FileSettingsStore implements SettingsStore {
 
   @override
   Future<void> writeDevice(DeviceRole role, FoundDevice? device) async {
-    if (device != null) {
-      return _write(role.name, '${device.id}\n${device.name}');
-    }
-    final file = await _file(role.name);
+    if (device == null) return _delete(role.name);
+    await _write(role.name, '${device.id}\n${device.name}');
+  }
+
+  Future<void> _delete(String name) async {
+    final file = await _file(name);
     if (await file.exists()) await file.delete();
   }
 

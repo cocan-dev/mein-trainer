@@ -10,6 +10,7 @@ import '../rides/ride_store.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
 import 'format.dart';
+import 'profile_card.dart';
 import 'ride_library.dart';
 import 'ride_screen.dart';
 import 'strap_card.dart';
@@ -219,6 +220,11 @@ class _ScanScreenState extends State<ScanScreen> {
                   monitor: widget.heartRate,
                   settings: widget.settings,
                 ),
+                ProfileCard(
+                  library: widget.library,
+                  settings: widget.settings,
+                  trainer: widget.trainer,
+                ),
                 _LastRide(
                   library: widget.library,
                   onOpen: widget.onOpenRide,
@@ -261,17 +267,21 @@ class _ScanScreenState extends State<ScanScreen> {
     final problem = _problem;
     final devices = _found.values.toList();
     final searching = _scanning && devices.isEmpty && problem == null;
-    return Column(
-      spacing: 16,
-      children: [
-        if (problem != null)
-          Card(
+    final message = problem == null
+        ? null
+        : Card(
             color: theme.colorScheme.errorContainer,
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Text(problem),
             ),
-          ),
+          );
+    return Column(
+      spacing: 16,
+      children: [
+        // Above everything, except under Connect: however long the message,
+        // it must not push the button out of sight.
+        if (devices.isEmpty) ?message,
         if (searching) ...[
           if (art) const _Searching(),
           Text('Looking for your trainer', style: theme.textTheme.titleLarge),
@@ -307,6 +317,7 @@ class _ScanScreenState extends State<ScanScreen> {
             ),
           ],
         ],
+        if (devices.isNotEmpty) ?message,
         if (!_scanning && !busy)
           TextButton.icon(
             onPressed: _startScan,

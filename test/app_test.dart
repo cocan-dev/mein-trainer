@@ -215,7 +215,8 @@ void main() {
         app(
           fake,
           settings: MemorySettings(200)
-            ..devices[DeviceRole.strap] = FakeTrainer.strap,
+            ..devices[DeviceRole.strap] = FakeTrainer.strap
+            ..profile = const RiderProfile(age: 40),
           now: tester.binding.clock.now,
         ),
       );
@@ -347,6 +348,47 @@ void main() {
     await connect(tester, app(fake, settings: settings));
 
     expect(fake.written, contains(equals(userConfiguration(riderKg: 82))));
+  });
+
+  testWidgets('the profile is entered on the Ride tab', (tester) async {
+    final fake = FakeTrainer()..services = {fecService};
+    final settings = MemorySettings(250);
+    await tester.pumpWidget(app(fake, settings: settings));
+    await tester.pumpAndSettle();
+
+    await tap(tester, find.text('FTP 250'));
+    Finder field(String label) => find.widgetWithText(TextField, label);
+    await tester.enterText(field('Weight'), '7');
+    await tester.enterText(field('Age'), '40');
+    await tester.enterText(field('FTP'), '');
+    await tap(tester, find.text('Save'));
+    expect(find.text('30 to 200'), findsOneWidget);
+    expect(settings.profile.age, isNull);
+
+    await tester.enterText(field('Weight'), '72,5');
+    await tap(tester, find.text('Save'));
+    expect(settings.profile.weightKg, 72.5);
+    expect(settings.profile.zoneMaxHeartRate, 180);
+    expect(settings.ftp, isNull);
+    expect(find.text('72.5 kg · 40 yr'), findsOneWidget);
+
+    await tap(tester, find.text('Connect'));
+    expect(fake.written, contains(equals(userConfiguration(riderKg: 72.5))));
+  });
+
+  testWidgets('the heart rate zone shows while riding', (tester) async {
+    final fake = FakeTrainer()..strapAround = true;
+    final settings = MemorySettings()
+      ..devices[DeviceRole.strap] = FakeTrainer.strap
+      ..profile = const RiderProfile(maxHeartRate: 190);
+    await connect(tester, app(fake, settings: settings));
+
+    fake.beat(140); // 74 % of 190
+    await tester.pump();
+    expect(find.text('Z3 · moderate'), findsOneWidget);
+    // Lets the reading go stale, which ends its timer.
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('Z3 · moderate'), findsNothing);
   });
 
   testWidgets('a connected trainer is remembered', (tester) async {

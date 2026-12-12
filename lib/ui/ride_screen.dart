@@ -53,13 +53,14 @@ class _RideScreenState extends State<RideScreen> {
   );
   late final _averagePower = AveragePower(trainer);
   final _ftp = ValueNotifier<int?>(null);
+  final _maxHeartRate = ValueNotifier<int?>(null);
   bool _ending = false;
 
   @override
   void initState() {
     super.initState();
     widget.keepAwake(true);
-    _loadFtp();
+    _loadRider();
   }
 
   @override
@@ -67,16 +68,21 @@ class _RideScreenState extends State<RideScreen> {
     _recorder.dispose();
     _averagePower.dispose();
     _ftp.dispose();
+    _maxHeartRate.dispose();
     widget.keepAwake(false);
     super.dispose();
   }
 
-  Future<void> _loadFtp() async {
+  /// The numbers the zones come from.
+  Future<void> _loadRider() async {
     try {
       final watts = await widget.settings.readFtp();
-      if (mounted) _ftp.value = watts;
+      final profile = await widget.settings.readProfile();
+      if (!mounted) return;
+      _ftp.value = watts;
+      _maxHeartRate.value = profile.zoneMaxHeartRate;
     } catch (error) {
-      debugPrint('Reading the FTP failed: $error');
+      debugPrint('Reading the rider settings failed: $error');
     }
   }
 
@@ -219,6 +225,7 @@ class _RideScreenState extends State<RideScreen> {
     ftp: _ftp,
     onSetFtp: _setFtp,
     heartRate: widget.heartRate,
+    maxHeartRate: _maxHeartRate,
   );
 
   Widget get _offerFtp => ValueListenableBuilder(

@@ -20,7 +20,8 @@ void main() {
 
   test('sorts heart rate into zones of the maximum', () {
     final zones = [
-      for (final bpm in [80, 119, 120, 140, 160, 180, 210]) heartZone(bpm, 200),
+      for (final bpm in [80, 119, 120, 140, 160, 180, 210])
+        heartZone(bpm, 200).number,
     ];
 
     expect(zones, [1, 1, 2, 3, 4, 5, 5]);

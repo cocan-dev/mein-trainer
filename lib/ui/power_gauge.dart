@@ -19,10 +19,11 @@ class PowerGauge extends StatelessWidget {
     required this.ftp,
     required this.onSetFtp,
     required this.heartRate,
+    required this.maxHeartRate,
   });
 
   /// The gauge is laid out at this size and scaled to the room there is.
-  static const size = Size(200, 188);
+  static const size = Size(200, 204);
 
   final ValueListenable<int?> power;
 
@@ -31,6 +32,9 @@ class PowerGauge extends StatelessWidget {
   final ValueListenable<int?> ftp;
   final VoidCallback onSetFtp;
   final HeartRateMonitor heartRate;
+
+  /// Decides the heart rate zone; null when the rider has not said.
+  final ValueListenable<int?> maxHeartRate;
 
   @override
   Widget build(BuildContext context) {
@@ -60,13 +64,60 @@ class PowerGauge extends StatelessWidget {
     final heart = Positioned(
       left: 0,
       right: 0,
-      top: 150,
-      height: 32,
-      child: ValueListenableBuilder(
-        valueListenable: heartRate.strap,
-        builder: (context, strap, _) => strap == null
+      top: 147,
+      height: 30,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([heartRate.strap, maxHeartRate]),
+        builder: (context, _) => heartRate.strap.value == null
             ? const SizedBox.shrink()
-            : FittedBox(child: HeartBadge(bpm: heartRate.bpm)),
+            : FittedBox(
+                child: HeartBadge(
+                  bpm: heartRate.bpm,
+                  maxHeartRate: maxHeartRate.value,
+                ),
+              ),
+      ),
+    );
+    final heartZoneName = Positioned(
+      left: 0,
+      right: 0,
+      top: 182,
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          heartRate.strap,
+          heartRate.bpm,
+          maxHeartRate,
+        ]),
+        builder: (context, _) {
+          final bpm = heartRate.bpm.value;
+          final max = maxHeartRate.value;
+          if (heartRate.strap.value == null || bpm == null || max == null) {
+            return const SizedBox.shrink();
+          }
+          final zone = heartZone(bpm, max);
+          return Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: zone.color,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 1,
+                ),
+                child: Text(
+                  'Z${zone.number} · ${zone.name}',
+                  style: const TextStyle(
+                    color: Color(0xff101418),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
     return FittedBox(
@@ -112,6 +163,7 @@ class PowerGauge extends StatelessWidget {
                     ),
                   ),
                   heart,
+                  heartZoneName,
                 ],
               );
               if (limit == null) return dial;

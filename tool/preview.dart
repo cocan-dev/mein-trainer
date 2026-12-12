@@ -202,13 +202,13 @@ class _PreviewExporter implements RideExporter {
 
 /// Starts with a made-up FTP, so the effort colors show.
 class _PreviewSettings implements SettingsStore {
-  int _ftp = 220;
+  int? _ftp = 220;
 
   @override
   Future<int?> readFtp() async => _ftp;
 
   @override
-  Future<void> writeFtp(int watts) async => _ftp = watts;
+  Future<void> writeFtp(int? watts) async => _ftp = watts;
 
   var _profile = const RiderProfile(weightKg: 75, age: 35);
 

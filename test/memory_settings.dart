@@ -13,7 +13,7 @@ class MemorySettings implements SettingsStore {
   Future<int?> readFtp() async => ftp;
 
   @override
-  Future<void> writeFtp(int watts) async => ftp = watts;
+  Future<void> writeFtp(int? watts) async => ftp = watts;
 
   @override
   Future<RiderProfile> readProfile() async => profile;

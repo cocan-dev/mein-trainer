@@ -45,7 +45,23 @@ Color slopeColor(double percent) => switch (percent) {
   _ => const Color(0xfff0665c),
 };
 
-/// The heart rate zone, 1 to 5, in the usual steps of a tenth of the maximum
-/// from 60 % up.
-int heartZone(int bpm, int maxHeartRate) =>
-    ((bpm * 10 / maxHeartRate).floor() - 4).clamp(1, 5);
+/// A range of heart rate relative to the maximum.
+class HeartZone {
+  const HeartZone(this.number, this.name, this.color);
+
+  final int number;
+  final String name;
+  final Color color;
+}
+
+const heartZones = [
+  HeartZone(1, 'very easy', Color(0xff8ba0aa)),
+  HeartZone(2, 'easy', Color(0xff6fb4f0)),
+  HeartZone(3, 'moderate', Color(0xff53e08a)),
+  HeartZone(4, 'hard', Color(0xfff09a45)),
+  HeartZone(5, 'maximum', Color(0xffff5a50)),
+];
+
+/// In the usual steps of a tenth of the maximum, from 60 % up.
+HeartZone heartZone(int bpm, int maxHeartRate) =>
+    heartZones[((bpm * 10 / maxHeartRate).floor() - 5).clamp(0, 4)];
