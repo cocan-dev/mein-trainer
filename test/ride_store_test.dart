@@ -61,4 +61,13 @@ void main() {
     await store.delete('new');
     expect((await store.list()).map((r) => r.id), ['old']);
   });
+
+  test('keeps the heart rate and still reads rides without it', () {
+    final withRate = decodeSamples(encodeSample(sample(0, bpm: 142)));
+    final old = decodeSamples('1000,200,90,30.00,5.00,0.0,0\n');
+
+    expect(withRate.single.heartRateBpm, 142);
+    expect(old.single.heartRateBpm, isNull);
+    expect(old.single.powerW, 200);
+  });
 }

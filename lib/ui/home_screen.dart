@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../ble/ble_transport.dart';
+import '../heart_rate/heart_rate_monitor.dart';
 import '../rides/ride.dart';
 import '../rides/ride_exporter.dart';
 import '../rides/ride_store.dart';
@@ -17,6 +18,7 @@ class HomeScreen extends StatefulWidget {
     super.key,
     required this.ble,
     required this.trainer,
+    required this.heartRate,
     required this.store,
     required this.exporter,
     required this.settings,
@@ -25,6 +27,7 @@ class HomeScreen extends StatefulWidget {
 
   final BleTransport ble;
   final TrainerController trainer;
+  final HeartRateMonitor heartRate;
   final RideStore store;
   final RideExporter exporter;
   final SettingsStore settings;
@@ -82,6 +85,8 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ScanScreen(
                 ble: widget.ble,
                 trainer: widget.trainer,
+                heartRate: widget.heartRate,
+                visible: _tab == 0,
                 store: widget.store,
                 exporter: widget.exporter,
                 settings: widget.settings,

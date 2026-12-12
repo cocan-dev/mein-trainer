@@ -10,6 +10,7 @@ RideSample sample(
   double? meters,
   double slope = 2.5,
   bool afterPause = false,
+  int? bpm,
 }) => RideSample(
   time: rideStart.add(Duration(seconds: second)),
   powerW: watts,
@@ -18,6 +19,7 @@ RideSample sample(
   distanceM: meters ?? second * 10,
   slopePercent: slope,
   afterPause: afterPause,
+  heartRateBpm: bpm,
 );
 
 RideSample still(int second, {double meters = 0}) =>

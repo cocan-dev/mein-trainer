@@ -98,6 +98,10 @@ class _SummaryScreenState extends State<SummaryScreen> {
       ('Average cadence', value(ride.averageCadenceRpm, 'rpm')),
       ('Highest cadence', value(ride.maxCadenceRpm, 'rpm')),
       ('Average speed', '${ride.averageSpeedKmh.toStringAsFixed(1)} km/h'),
+      if (ride.averageHeartRate != null) ...[
+        ('Average heart rate', value(ride.averageHeartRate, 'bpm')),
+        ('Highest heart rate', value(ride.maxHeartRate, 'bpm')),
+      ],
     ];
     return PopScope(
       canPop: _saved || !widget.discardOnLeave,

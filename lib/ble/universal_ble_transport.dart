@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:universal_ble/universal_ble.dart';
 
 import '../ftms/ftms.dart';
+import '../heart_rate/heart_rate.dart';
 import 'ble_transport.dart';
 
 /// The phone's real Bluetooth.
@@ -12,6 +13,9 @@ class UniversalBleTransport implements BleTransport {
 
   /// Characteristics that only take writes without a response.
   final _unanswered = <String>{};
+
+  /// The radio scans for as long as anybody is listening.
+  int _scanners = 0;
 
   @override
   Future<void> prepare() async {
@@ -51,23 +55,35 @@ class UniversalBleTransport implements BleTransport {
     }
   }
 
+  // Filtered here, not by the radio: not every trainer advertises the fitness
+  // machine service.
   @override
-  Stream<FoundDevice> scanForTrainers() {
+  Stream<FoundDevice> scanForTrainers() => _scan(
+    'Trainer',
+    (device) =>
+        device.services.contains(ftmsService) ||
+        (device.name ?? '').toLowerCase().startsWith('tacx'),
+  );
+
+  @override
+  Stream<FoundDevice> scanForHeartRate() => _scan(
+    'Heart rate strap',
+    (device) => device.services.contains(heartRateService),
+  );
+
+  Stream<FoundDevice> _scan(String unnamed, bool Function(BleDevice) wanted) {
     late final StreamController<FoundDevice> found;
     StreamSubscription<BleDevice>? results;
     found = StreamController<FoundDevice>(
       onListen: () async {
         results = UniversalBle.scanStream.listen((device) {
-          // Filtered here, not by the radio: not every trainer advertises
-          // the fitness machine service.
+          if (!wanted(device)) return;
           final name = device.name ?? '';
-          if (device.services.contains(ftmsService) ||
-              name.toLowerCase().startsWith('tacx')) {
-            found.add(
-              FoundDevice(device.deviceId, name.isEmpty ? 'Trainer' : name),
-            );
-          }
+          found.add(
+            FoundDevice(device.deviceId, name.isEmpty ? unnamed : name),
+          );
         });
+        if (++_scanners > 1) return;
         try {
           await UniversalBle.startScan();
         } catch (error) {
@@ -76,6 +92,7 @@ class UniversalBleTransport implements BleTransport {
       },
       onCancel: () async {
         await results?.cancel();
+        if (--_scanners > 0) return;
         await UniversalBle.stopScan().catchError((_) {});
       },
     );

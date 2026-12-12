@@ -78,12 +78,13 @@ class FileRideStore implements RideStore {
       File('${(await _directory()).path}/$id$extension');
 }
 
-/// `time,power,cadence,speed,distance,slope,afterPause`, empty when unknown.
+/// `time,power,cadence,speed,distance,slope,afterPause,heartRate`, empty when
+/// unknown.
 String encodeSample(RideSample s) =>
     '${s.time.millisecondsSinceEpoch},${s.powerW ?? ''},'
     '${s.cadenceRpm ?? ''},${s.speedKmh?.toStringAsFixed(2) ?? ''},'
     '${s.distanceM.toStringAsFixed(2)},${s.slopePercent},'
-    '${s.afterPause ? 1 : 0}\n';
+    '${s.afterPause ? 1 : 0},${s.heartRateBpm ?? ''}\n';
 
 /// Skips a line that was cut off or damaged.
 List<RideSample> decodeSamples(String text) {
@@ -91,7 +92,8 @@ List<RideSample> decodeSamples(String text) {
   final samples = <RideSample>[];
   for (final line in lines) {
     final parts = line.split(',');
-    if (parts.length != 7) continue;
+    // Rides from before heart rate have one value less.
+    if (parts.length != 7 && parts.length != 8) continue;
     final time = int.tryParse(parts[0]);
     final distance = double.tryParse(parts[4]);
     final slope = double.tryParse(parts[5]);
@@ -105,6 +107,7 @@ List<RideSample> decodeSamples(String text) {
         distanceM: distance,
         slopePercent: slope,
         afterPause: parts[6] == '1',
+        heartRateBpm: parts.length > 7 ? int.tryParse(parts[7]) : null,
       ),
     );
   }

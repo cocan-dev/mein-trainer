@@ -119,6 +119,7 @@ Uint8List encodeFit(Ride ride) {
       (7, _Type.uint16, sample.powerW?.clamp(0, 0xfffe)),
       (4, _Type.uint8, sample.cadenceRpm?.clamp(0, 0xfe)),
       (9, _Type.sint16, _scaled(sample.slopePercent, 100)),
+      (3, _Type.uint8, sample.heartRateBpm?.clamp(0, 0xfe)),
     ]);
   }
   timerEvent(end, eventStopAll);
@@ -138,6 +139,8 @@ Uint8List encodeFit(Ride ride) {
     (9, _Type.uint32, distanceCm),
     (13, _Type.uint16, averageSpeed),
     (14, _Type.uint16, maxSpeed),
+    (15, _Type.uint8, ride.averageHeartRate?.clamp(0, 0xfe)),
+    (16, _Type.uint8, ride.maxHeartRate?.clamp(0, 0xfe)),
     (17, _Type.uint8, ride.averageCadenceRpm),
     (18, _Type.uint8, ride.maxCadenceRpm),
     (19, _Type.uint16, ride.averagePowerW),
@@ -159,6 +162,8 @@ Uint8List encodeFit(Ride ride) {
     (9, _Type.uint32, distanceCm),
     (14, _Type.uint16, averageSpeed),
     (15, _Type.uint16, maxSpeed),
+    (16, _Type.uint8, ride.averageHeartRate?.clamp(0, 0xfe)),
+    (17, _Type.uint8, ride.maxHeartRate?.clamp(0, 0xfe)),
     (18, _Type.uint8, ride.averageCadenceRpm),
     (19, _Type.uint8, ride.maxCadenceRpm),
     (20, _Type.uint16, ride.averagePowerW),

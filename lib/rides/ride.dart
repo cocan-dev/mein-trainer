@@ -11,6 +11,7 @@ class RideSample {
     required this.distanceM,
     required this.slopePercent,
     this.afterPause = false,
+    this.heartRateBpm,
   });
 
   final DateTime time;
@@ -19,6 +20,9 @@ class RideSample {
   final double? speedKmh;
   final double distanceM;
   final double slopePercent;
+
+  /// Null without a strap.
+  final int? heartRateBpm;
 
   /// The first sample recorded after the rider paused.
   final bool afterPause;
@@ -76,6 +80,11 @@ class Ride {
   ]);
 
   int? get maxCadenceRpm => _max([for (final s in samples) ?s.cadenceRpm]);
+
+  int? get averageHeartRate =>
+      _average([for (final s in samples) ?s.heartRateBpm]);
+
+  int? get maxHeartRate => _max([for (final s in samples) ?s.heartRateBpm]);
 
   double get maxSpeedKmh =>
       samples.fold(0, (max, s) => (s.speedKmh ?? 0) > max ? s.speedKmh! : max);

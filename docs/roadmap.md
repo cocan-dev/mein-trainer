@@ -25,7 +25,8 @@ Connect the Neo 2T, see live numbers, ride with a slope.
 
 - Connect a Bluetooth heart rate strap.
 - Show heart rate on the ride screen and save it with the ride.
-- Remember the trainer and strap, and connect to them when the app opens. *(new)*
+- Remember the trainer and strap, and connect to them when the app opens. The trainer is connected once per
+  launch, so ending a ride does not start another. *(new)*
 
 **Done when:** opening the app and pedaling is enough to start riding with both.
 

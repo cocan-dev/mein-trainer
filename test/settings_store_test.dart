@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mein_trainer/ble/ble_transport.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 
 void main() {
@@ -13,5 +14,23 @@ void main() {
     await store.writeFtp(230);
 
     expect(await FileSettingsStore(() async => directory).readFtp(), 230);
+  });
+
+  test('remembers and forgets devices', () async {
+    final directory = await Directory.systemTemp.createTemp('settings');
+    addTearDown(() => directory.delete(recursive: true));
+    final store = FileSettingsStore(() async => directory);
+
+    expect(await store.readDevice(DeviceRole.strap), isNull);
+    await store.writeDevice(
+      DeviceRole.strap,
+      const FoundDevice('AA:BB', 'HRM 123'),
+    );
+    final strap = await store.readDevice(DeviceRole.strap);
+    expect((strap!.id, strap.name), ('AA:BB', 'HRM 123'));
+    expect(await store.readDevice(DeviceRole.trainer), isNull);
+
+    await store.writeDevice(DeviceRole.strap, null);
+    expect(await store.readDevice(DeviceRole.strap), isNull);
   });
 }

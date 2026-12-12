@@ -64,6 +64,9 @@ class _PretendTrainer implements BleTransport {
   }
 
   @override
+  Stream<FoundDevice> scanForHeartRate() => const Stream.empty();
+
+  @override
   Future<Set<String>> connect(String deviceId) async {
     _timer = Timer.periodic(const Duration(milliseconds: 500), (_) => _tick());
     return {fecService};
@@ -184,4 +187,13 @@ class _PreviewSettings implements SettingsStore {
 
   @override
   Future<void> writeFtp(int watts) async => _ftp = watts;
+
+  final _devices = <DeviceRole, FoundDevice?>{};
+
+  @override
+  Future<FoundDevice?> readDevice(DeviceRole role) async => _devices[role];
+
+  @override
+  Future<void> writeDevice(DeviceRole role, FoundDevice? device) async =>
+      _devices[role] = device;
 }

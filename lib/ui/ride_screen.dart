@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../heart_rate/heart_rate_monitor.dart';
 import '../rides/ride.dart';
 import '../rides/ride_exporter.dart';
 import '../rides/ride_recorder.dart';
@@ -21,6 +22,7 @@ class RideScreen extends StatefulWidget {
   const RideScreen({
     super.key,
     required this.trainer,
+    required this.heartRate,
     required this.store,
     required this.exporter,
     required this.settings,
@@ -28,6 +30,7 @@ class RideScreen extends StatefulWidget {
   });
 
   final TrainerController trainer;
+  final HeartRateMonitor heartRate;
   final RideStore store;
   final RideExporter exporter;
   final SettingsStore settings;
@@ -40,7 +43,11 @@ class RideScreen extends StatefulWidget {
 class _RideScreenState extends State<RideScreen> {
   TrainerController get trainer => widget.trainer;
 
-  late final _recorder = RideRecorder(trainer, widget.store);
+  late final _recorder = RideRecorder(
+    trainer,
+    widget.store,
+    heartRate: widget.heartRate.bpm,
+  );
   late final _trace = RideTrace(trainer);
   final _ftp = ValueNotifier<int?>(null);
   bool _ending = false;

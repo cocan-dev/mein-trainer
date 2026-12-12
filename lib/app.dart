@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'ble/ble_transport.dart';
+import 'heart_rate/heart_rate_monitor.dart';
 import 'rides/ride_exporter.dart';
 import 'rides/ride_store.dart';
 import 'settings/settings_store.dart';
@@ -33,6 +34,13 @@ class TrainerApp extends StatefulWidget {
 
 class _TrainerAppState extends State<TrainerApp> {
   late final _trainer = TrainerController(widget.ble, now: widget.now);
+  late final _heartRate = HeartRateMonitor(widget.ble);
+
+  @override
+  void dispose() {
+    _heartRate.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +56,7 @@ class _TrainerAppState extends State<TrainerApp> {
       home: HomeScreen(
         ble: widget.ble,
         trainer: _trainer,
+        heartRate: _heartRate,
         store: widget.store,
         exporter: widget.exporter,
         settings: widget.settings,

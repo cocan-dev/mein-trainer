@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../ble/ble_transport.dart';
+import '../heart_rate/heart_rate_monitor.dart';
 import '../rides/ride.dart';
 import '../rides/ride_exporter.dart';
 import '../rides/ride_store.dart';
@@ -19,16 +20,22 @@ class ScanScreen extends StatefulWidget {
     super.key,
     required this.ble,
     required this.trainer,
+    required this.heartRate,
     required this.store,
     required this.exporter,
     required this.settings,
     required this.keepAwake,
     required this.library,
     required this.onOpenRide,
+    required this.visible,
   });
 
   final BleTransport ble;
   final TrainerController trainer;
+  final HeartRateMonitor heartRate;
+
+  /// False while another tab is in front.
+  final bool visible;
   final RideStore store;
   final RideExporter exporter;
   final SettingsStore settings;
@@ -49,6 +56,10 @@ class _ScanScreenState extends State<ScanScreen> {
   bool _scanning = false;
   String? _connectingTo;
   String? _problem;
+
+  /// The remembered trainer is connected to by itself once, when the app opens.
+  /// Never again after that, or ending a ride would start the next one.
+  bool _mayAutoConnect = true;
 
   @override
   void initState() {
@@ -73,11 +84,22 @@ class _ScanScreenState extends State<ScanScreen> {
     });
     try {
       await widget.ble.prepare();
+      final remembered = await _remembered(DeviceRole.trainer);
+      final strap = await _remembered(DeviceRole.strap);
       if (!mounted || !_scanning) return;
-      _scan = widget.ble.scanForTrainers().listen(
-        (device) => setState(() => _found[device.id] = device),
-        onError: _scanFailed,
-      );
+      // The strap has its own search, which carries on during a ride.
+      if (strap != null) unawaited(widget.heartRate.use(strap));
+      _scan = widget.ble.scanForTrainers().listen((device) {
+        setState(() => _found[device.id] = device);
+        // Not while something else is in front of this screen.
+        if (mounted &&
+            _mayAutoConnect &&
+            device.id == remembered?.id &&
+            widget.visible &&
+            (ModalRoute.of(context)?.isCurrent ?? false)) {
+          _connect(device);
+        }
+      }, onError: _scanFailed);
       _scanTimer = Timer(_scanTime, () async {
         await _stopScan();
         if (mounted) setState(() {});
@@ -105,7 +127,25 @@ class _ScanScreenState extends State<ScanScreen> {
     await scan?.cancel();
   }
 
+  Future<FoundDevice?> _remembered(DeviceRole role) async {
+    try {
+      return await widget.settings.readDevice(role);
+    } catch (error) {
+      debugPrint('Reading the remembered device failed: $error');
+      return null;
+    }
+  }
+
+  Future<void> _remember(FoundDevice device) async {
+    try {
+      await widget.settings.writeDevice(DeviceRole.trainer, device);
+    } catch (error) {
+      debugPrint('Remembering the trainer failed: $error');
+    }
+  }
+
   Future<void> _connect(FoundDevice device) async {
+    _mayAutoConnect = false;
     await _stopScan();
     if (!mounted) return;
     setState(() {
@@ -119,11 +159,14 @@ class _ScanScreenState extends State<ScanScreen> {
       setState(() => _problem = widget.trainer.problem.value);
       return;
     }
+    await _remember(device);
+    if (!mounted) return;
     final navigator = Navigator.of(context);
     final ride = await navigator.push(
       MaterialPageRoute<Ride>(
         builder: (_) => RideScreen(
           trainer: widget.trainer,
+          heartRate: widget.heartRate,
           store: widget.store,
           exporter: widget.exporter,
           settings: widget.settings,

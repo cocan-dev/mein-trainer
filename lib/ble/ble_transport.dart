@@ -28,6 +28,9 @@ abstract interface class BleTransport {
   /// Smart trainers nearby. Scanning stops when the subscription is cancelled.
   Stream<FoundDevice> scanForTrainers();
 
+  /// Heart rate straps nearby. Both kinds of scan can run at the same time.
+  Stream<FoundDevice> scanForHeartRate();
+
   /// Connects and returns the ids of the services the device offers.
   Future<Set<String>> connect(String deviceId);
 

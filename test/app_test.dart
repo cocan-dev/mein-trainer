@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mein_trainer/app.dart';
+import 'package:mein_trainer/ble/ble_transport.dart';
+import 'package:mein_trainer/settings/settings_store.dart';
 
 import 'fake_exporter.dart';
 import 'fake_trainer.dart';
@@ -271,6 +273,54 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Last ride · Today'), findsOneWidget);
+  });
+
+  testWidgets('connects to the remembered trainer once, by itself', (
+    tester,
+  ) async {
+    final fake = FakeTrainer();
+    final settings = MemorySettings()
+      ..devices[DeviceRole.trainer] = const FoundDevice('neo', 'Tacx');
+    await tester.pumpWidget(app(fake, settings: settings));
+    await tester.pumpAndSettle();
+    expect(find.text('Slope ride'), findsOneWidget);
+
+    // Ending the ride must not start the next one.
+    await tap(tester, find.byTooltip('End ride'));
+    await tap(tester, find.widgetWithText(FilledButton, 'End ride'));
+
+    expect(find.text('Connect'), findsOneWidget);
+    expect(fake.connected, isFalse);
+  });
+
+  testWidgets('a connected trainer is remembered', (tester) async {
+    final settings = MemorySettings();
+    await connect(tester, app(FakeTrainer(), settings: settings));
+
+    expect(settings.devices[DeviceRole.trainer]?.id, 'neo');
+  });
+
+  testWidgets('the remembered strap is recorded with the ride', (tester) async {
+    final fake = FakeTrainer()..strapAround = true;
+    final store = MemoryRideStore();
+    final settings = MemorySettings()
+      ..devices[DeviceRole.strap] = FakeTrainer.strap;
+    await connect(
+      tester,
+      app(
+        fake,
+        store: store,
+        settings: settings,
+        now: tester.binding.clock.now,
+      ),
+    );
+    await tap(tester, find.text('Record'));
+    fake.beat(131);
+    await pedal(tester, fake);
+
+    expect(store.samples.values.single.last.heartRateBpm, 131);
+    // Lets the last values go stale, which ends their timers.
+    await tester.pump(const Duration(seconds: 6));
   });
 
   testWidgets('shows why Bluetooth cannot be used', (tester) async {

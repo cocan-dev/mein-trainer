@@ -11,10 +11,11 @@ import 'ride_store.dart';
 /// While the trainer is out of reach nothing is written, and the recording
 /// carries on after reconnecting.
 class RideRecorder {
-  RideRecorder(this._trainer, this._store);
+  RideRecorder(this._trainer, this._store, {this._heartRate});
 
   final TrainerController _trainer;
   final RideStore _store;
+  final ValueListenable<int?>? _heartRate;
 
   final recording = ValueNotifier(false);
 
@@ -59,6 +60,7 @@ class RideRecorder {
       distanceM: _trainer.distanceMeters.value,
       slopePercent: _trainer.slope.value,
       afterPause: _wasPaused,
+      heartRateBpm: _heartRate?.value,
     );
     if (_id == null && !sample.moving) return;
     // FIT counts whole seconds; an early timer tick must not double one.

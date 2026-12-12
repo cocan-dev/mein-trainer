@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:mein_trainer/ble/ble_transport.dart';
 import 'package:mein_trainer/fec/fec.dart';
 import 'package:mein_trainer/ftms/ftms.dart';
+import 'package:mein_trainer/heart_rate/heart_rate.dart';
 
 /// A pretend smart trainer that answers like an FTMS device.
 class FakeTrainer implements BleTransport {
@@ -27,6 +28,22 @@ class FakeTrainer implements BleTransport {
 
   /// Set to hold back the next connection until it completes.
   Completer<void>? connectGate;
+
+  /// A heart rate strap nearby, once set.
+  bool strapAround = false;
+  bool strapConnected = false;
+  int strapConnects = 0;
+  StreamController<bool> _strapConnection = StreamController<bool>.broadcast();
+
+  static const strap = FoundDevice('strap', 'HRM 123');
+
+  /// Sends a heart rate measurement.
+  void beat(int bpm) => _emit(heartRateChar, Uint8List.fromList([0x06, bpm]));
+
+  void dropStrap() {
+    strapConnected = false;
+    _strapConnection.add(false);
+  }
 
   /// Set to leave commands unanswered.
   bool silent = false;
@@ -81,7 +98,25 @@ class FakeTrainer implements BleTransport {
   }
 
   @override
+  Stream<FoundDevice> scanForHeartRate() {
+    late final StreamController<FoundDevice> found;
+    found = StreamController<FoundDevice>(
+      onListen: () {
+        if (strapAround) found.add(strap);
+      },
+      onCancel: () async {},
+    );
+    return found.stream;
+  }
+
+  @override
   Future<Set<String>> connect(String deviceId) async {
+    if (deviceId == strap.id) {
+      strapConnects++;
+      strapConnected = true;
+      _strapConnection = StreamController<bool>.broadcast();
+      return {heartRateService};
+    }
     await connectGate?.future;
     if (connectError != null) throw connectError!;
     connected = true;
@@ -90,10 +125,17 @@ class FakeTrainer implements BleTransport {
   }
 
   @override
-  Future<void> disconnect(String deviceId) async => connected = false;
+  Future<void> disconnect(String deviceId) async {
+    if (deviceId == strap.id) {
+      strapConnected = false;
+    } else {
+      connected = false;
+    }
+  }
 
   @override
-  Stream<bool> connectionChanges(String deviceId) => _connection.stream;
+  Stream<bool> connectionChanges(String deviceId) =>
+      deviceId == strap.id ? _strapConnection.stream : _connection.stream;
 
   @override
   Future<Stream<Uint8List>> subscribe(
