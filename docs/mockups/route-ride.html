@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Route riding mockup</title>
+<style>
+@font-face{font-family:Outfit;src:url('assets/assets/fonts/Outfit.ttf'),url('../../assets/fonts/Outfit.ttf')}
+*{box-sizing:border-box;margin:0;padding:0;font-family:Outfit,system-ui,sans-serif}
+body{background:#05060f;color:#fff;display:flex;flex-direction:column;align-items:center;height:100vh;overflow:hidden}
+#app{position:relative;flex:1;width:100%;max-width:430px;background:#0b0d1f;overflow:hidden;min-height:0}
+.screen{position:absolute;inset:0;display:none;flex-direction:column}
+.screen.on{display:flex}
+h1{font-size:24px;font-weight:600;padding:18px 16px 10px}
+.pad{padding:0 16px;display:flex;flex-direction:column;gap:10px;overflow:auto;flex:1}
+.card{background:#181b38;border-radius:18px;padding:14px;border:0;color:#fff;text-align:left;width:100%}
+button{cursor:pointer;font-size:16px;color:#fff;border:0;background:#2c2f55;border-radius:28px;min-height:52px;padding:0 20px}
+button.go{background:#5dcaa5;color:#04342c;font-weight:600}
+.dim{color:#aeb0d4;font-size:14px}
+.big{font-size:19px;font-weight:600}
+canvas{display:block}
+.profile{width:100%;height:80px}
+.foot{padding:12px 16px 14px;display:flex;gap:10px}
+.foot button{flex:1}
+nav{display:flex;justify-content:space-around;padding:12px 0;background:#12142c;font-size:12px;color:#aeb0d4}
+nav b{color:#5dcaa5}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.ok{color:#5dcaa5}.warn{color:#ffc857}
+#view{position:relative;flex:1;overflow:hidden;background:#33502f;min-height:0}
+#view>*{position:absolute}
+#roadView,#mountView,#climbView{inset:0;display:none}
+#world{left:0;top:0;transform-origin:0 0;will-change:transform}
+#world>*{position:absolute}
+#ghost{width:22px;height:22px;border-radius:50%;border:4px solid #fff;background:#0b0d1f99}
+#sky{position:absolute;left:0;top:0;width:100%;height:26%}
+#me{position:absolute;left:50%;top:74%;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:#1d9e75;border:5px solid #fff}
+#mountView{background:#10132e;width:100%;height:100%}
+#top{background:#11132a;padding:10px 16px}
+#grade{font-size:52px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.right{text-align:right}
+#dock{background:#11132a;display:flex;align-items:center;justify-content:space-between;padding:8px 12px 12px;gap:8px}
+.num{text-align:center;min-width:74px;font-variant-numeric:tabular-nums}
+.num b{display:block;font-size:36px;font-weight:600;line-height:1.05}
+.num span{font-size:12px;color:#aeb0d4}
+#dock button{width:64px;height:64px;padding:0;border-radius:50%;font-size:13px}
+#strip{left:8px;right:8px;bottom:8px;background:#11132a;border-radius:16px;padding:8px 10px;display:none}
+.bars{display:flex;align-items:flex-end;gap:3px}
+.bar{flex:1;border-radius:6px 6px 0 0;text-align:center;font-weight:600;padding-top:4px;color:#1b0e00}
+#climbView{background:#0b0d1f;flex-direction:column;justify-content:center;gap:16px;padding:16px}
+.segs{display:flex;gap:4px}
+.segs i{flex:1;height:10px;border-radius:3px;background:#383b60}
+.sheet{position:absolute;inset:0;background:#000a;display:none;align-items:flex-end}
+.sheet.on{display:flex}
+.sheet>div{background:#181b38;width:100%;border-radius:24px 24px 0 0;padding:20px;display:flex;flex-direction:column;gap:10px}
+#demo{width:100%;max-width:430px;padding:8px 12px;background:#000;border-top:1px dashed #666;font-size:12px;color:#aaa;display:none;gap:8px;align-items:center}
+#demo button{min-height:36px;font-size:13px;padding:0 14px}
+#demo input{flex:1}
+</style>
+<body>
+<div id="app">
+  <section class="screen on" id="routes">
+    <h1>Routes</h1>
+    <div class="pad">
+      <button class="card" data-go="detail">
+        <div class="row"><span class="big">Alpe d'Huez</span><span class="dim">best 1:04:12</span></div>
+        <div class="dim">13.8 km · 1,135 m of climbing</div>
+        <canvas class="profile"></canvas>
+      </button>
+      <div class="card"><div class="big">Lake loop</div><div class="dim">32.4 km · 210 m of climbing</div></div>
+    </div>
+    <div class="foot"><button class="go" data-go="import">Import GPX file</button></div>
+    <nav><span>Ride</span><span>Workouts</span><b>Routes</b><span>History</span></nav>
+  </section>
+
+  <section class="screen" id="import">
+    <h1>Check the route</h1>
+    <div class="pad">
+      <div class="card"><div class="big">alpe-dhuez.gpx</div><div class="dim">13.8 km · 1,135 m of climbing</div><canvas class="profile" id="check"></canvas>
+        <div class="row" style="margin-top:8px"><button id="smooth">Smoothed</button><button id="raw">As recorded</button></div></div>
+      <div class="card"><div class="ok">Jumpy heights smoothed</div><div class="dim">Your trainer will not jerk between slopes.</div></div>
+      <div class="card"><div class="warn">Tunnel at 4.2 km</div><div class="dim">Height filled in from the road on both sides.</div></div>
+      <div class="card"><div class="ok">Map saved for offline use</div><div class="dim">Pictures for this route, 38 MB.</div></div>
+    </div>
+    <div class="foot"><button data-go="routes">Cancel</button><button class="go" data-go="detail">Save route</button></div>
+  </section>
+
+  <section class="screen" id="detail">
+    <h1>Alpe d'Huez</h1>
+    <div class="pad">
+      <canvas id="hero" style="width:100%;height:100%;min-height:0;flex:1;border-radius:18px;background:#10132e"></canvas>
+      <div class="row"><div class="num"><b>13.8</b><span>km</span></div><div class="num"><b>1135</b><span>m up</span></div><div class="num"><b>8.2</b><span>% average</span></div></div>
+      <canvas class="profile" style="flex:none"></canvas>
+    </div>
+    <div class="foot"><button data-go="routes">Back</button><button class="go" data-go="ride">Ride it</button></div>
+  </section>
+
+  <section class="screen" id="ride">
+    <div id="top">
+      <div class="row">
+        <div id="grade">8%</div>
+        <div class="right"><div class="big" id="left"></div><div class="dim" id="up"></div><div class="ok" style="font-size:14px" id="vs"></div></div>
+      </div>
+    </div>
+    <div id="view">
+      <div id="roadView">
+        <div id="world"><canvas id="photo"></canvas><div id="ghost"></div></div>
+        <canvas id="sky"></canvas>
+        <div id="me"></div>
+      </div>
+      <canvas id="mountView"></canvas>
+      <div id="climbView">
+        <div class="row"><span class="dim">The next kilometre</span><span class="big" id="bend"></span></div>
+        <div class="bars" id="bigBars" style="height:52%"></div>
+        <div><div class="row dim"><span id="section"></span><span id="split"></span></div><div class="segs" id="segs"></div></div>
+        <div class="dim" id="advice"></div>
+      </div>
+      <div id="strip"><div class="row dim"><span>Steep: next 1 km</span><span id="stripBend"></span></div><div class="bars" id="stripBars" style="height:64px"></div></div>
+    </div>
+    <div id="dock">
+      <div class="num"><b id="watts">214</b><span>watts</span></div>
+      <div class="num"><b id="hr" style="color:#ff8a80">150</b><span>bpm</span></div>
+      <div class="num"><b id="rpm">78</b><span>rpm</span></div>
+      <button id="mode">Auto</button>
+      <button id="pause" aria-label="Pause">Pause</button>
+    </div>
+    <div class="sheet" id="sheet"><div>
+      <div class="big">Paused</div>
+      <button class="go" id="resume">Resume</button>
+      <button id="end">End ride</button>
+    </div></div>
+  </section>
+
+  <section class="screen" id="done">
+    <h1>Ride finished</h1>
+    <div class="pad">
+      <div class="card"><div class="big" id="doneDist"></div><div class="dim" id="doneTime"></div></div>
+      <div class="card"><div class="ok">Your ghost is updated</div><div class="dim">Next time you race this ride.</div></div>
+    </div>
+    <div class="foot"><button class="go" data-go="routes">Save ride</button></div>
+  </section>
+</div>
+<div id="demo"><span>Mockup only</span><button id="play">Stop time</button><input id="seek" type="range" min="0" max="13800" value="0" aria-label="Jump along the route"><span>jump</span></div>
+<script>
+const $ = id => document.getElementById(id);
+const LENGTH = 13800;
+const grades = [2,6,9,10,11,9,10,8,9,11,12,9,8,7,9,10,8,6,9,11,9,8,10,7,6,9,5,3];
+const gradeAt = d => grades[Math.min(grades.length - 1, Math.max(0, Math.floor(d / 500)))];
+const climbed = d => grades.reduce((s, g, i) => s + g / 100 * Math.min(500, Math.max(0, d - i * 500)), 0);
+const color = g => g >= 11 ? '#c9342b' : g >= 9 ? '#f0622f' : g >= 6 ? '#f59a3c' : '#f5d042';
+let seed = 7;
+const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// The route, in map units: hairpins from the valley (bottom) to the top.
+const knots = [[520,1330],[430,1230],[640,1160],[690,1090],[360,1040],[330,975],[650,920],[660,850],[340,800],[350,735],[630,690],[610,625],[370,580],[400,515],[640,470],[600,400],[420,370],[470,300],[610,270],[540,210],[470,150],[500,90]];
+const path = [];
+for (let i = 0; i < knots.length - 1; i++) {
+  const [a, b, c, d] = [knots[Math.max(0, i - 1)], knots[i], knots[i + 1], knots[Math.min(knots.length - 1, i + 2)]];
+  for (let t = 0; t < 1; t += 0.05) {
+    path.push([0, 1].map(k => 0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t * t * t)));
+  }
+}
+path.push(knots.at(-1));
+const reach = [0];
+for (let i = 1; i < path.length; i++) reach.push(reach[i - 1] + Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1]));
+const scale = reach.at(-1) / LENGTH;
+function at(d) {
+  const want = Math.min(LENGTH, Math.max(0, d)) * scale;
+  let i = reach.findIndex(r => r >= want);
+  if (i <= 0) return path[0];
+  const f = (want - reach[i - 1]) / (reach[i] - reach[i - 1] || 1);
+  return [0, 1].map(k => path[i - 1][k] + (path[i][k] - path[i - 1][k]) * f);
+}
+
+// The mountain: a made-up height field, drawn once and then reused.
+const bump = (x, y, cx, cy, r, h) => h * Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / (r * r));
+const height = (x, y) => Math.max(0, (1400 - y) * 0.2) + bump(x, y, 130, 260, 230, 190) + bump(x, y, 880, 170, 270, 240) + bump(x, y, 900, 800, 200, 90) + bump(x, y, 90, 900, 220, 80) + 14 * Math.sin(x / 55) * Math.sin(y / 70) + 8 * Math.sin((x + y) / 29);
+const flat = (x, y) => [500 + (x - 500) * (0.86 + y / 5000), 780 + (y - 700) * 0.5 - height(x, y) * 1.1];
+const mountain = document.createElement('canvas');
+mountain.width = 1000; mountain.height = 1150;
+(function bake() {
+  const g = mountain.getContext('2d'), n = 16;
+  for (let y = 0; y < 1400; y += n) for (let x = 0; x < 1000; x += n) {
+    const h = height(x, y), slope = height(x + n, y) - h;
+    const base = h > 390 ? [232,238,244] : h > 300 ? [128,120,112] : h > 170 ? [120,130,70] : [62,98,52];
+    const light = Math.max(0.55, Math.min(1.35, 1 - slope / 29 + (random() - 0.5) * 0.14));
+    g.fillStyle = g.strokeStyle = `rgb(${base.map(v => Math.min(255, v * light) | 0)})`;
+    g.beginPath();
+    [[x, y], [x + n, y], [x + n, y + n], [x, y + n]].forEach(([px, py], i) => g[i ? 'lineTo' : 'moveTo'](...flat(px, py)));
+    g.closePath(); g.fill(); g.stroke();
+  }
+})();
+
+// The aerial picture for the road view, also drawn once.
+const PAD = 500, photo = $('photo');
+photo.width = 1000 + PAD * 2; photo.height = 1400 + PAD * 2;
+(function paint() {
+  const g = photo.getContext('2d');
+  g.fillStyle = '#4c6b3c'; g.fillRect(0, 0, photo.width, photo.height);
+  const fields = ['#62803f','#3c5a34','#8a8a52','#557838','#6c7a44','#9a8a58'];
+  for (let y = 0; y < photo.height; y += 90) for (let x = 0; x < photo.width; x += 100) {
+    g.fillStyle = y < PAD + 350 ? ['#7a756c','#8c877c','#66705a'][random() * 3 | 0] : fields[random() * fields.length | 0];
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + 100 + random() * 30, y + random() * 30); g.lineTo(x + 80 + random() * 40, y + 90 + random() * 20); g.lineTo(x - random() * 20, y + 80); g.fill();
+  }
+  for (let i = 0; i < 2600; i++) {
+    const x = random() * photo.width, y = PAD + 250 + random() * (photo.height - PAD - 250);
+    if (Math.sin(x / 130) * Math.sin(y / 170) < 0.25) continue;
+    g.fillStyle = random() > 0.5 ? '#24391f' : '#2f4a28';
+    g.beginPath(); g.arc(x, y, 5 + random() * 6, 0, 7); g.fill();
+  }
+  g.strokeStyle = '#6f93b8'; g.lineWidth = 16; g.beginPath(); g.moveTo(PAD + 900, 0); g.bezierCurveTo(PAD + 700, 700, PAD + 1000, 1300, PAD + 760, photo.height); g.stroke();
+  for (const [vx, vy] of [[560,1340],[300,1010],[710,720],[520,80]]) for (let i = 0; i < 14; i++) {
+    g.fillStyle = random() > 0.5 ? '#e8ddd0' : '#a8503c';
+    g.fillRect(PAD + vx + random() * 90 - 45, PAD + vy + random() * 70 - 35, 14, 11);
+  }
+  g.lineCap = g.lineJoin = 'round';
+  g.strokeStyle = '#1d1d22'; g.lineWidth = 30; line(g, 0, LENGTH);
+  for (let d = 0; d < LENGTH; d += 500) { g.strokeStyle = color(gradeAt(d)); g.lineWidth = 13; line(g, d, d + 500); }
+  function line(g, from, to) {
+    g.beginPath();
+    for (let d = from; d <= to; d += 20) { const [x, y] = at(d); g[d === from ? 'moveTo' : 'lineTo'](x + PAD, y + PAD); }
+    g.stroke();
+  }
+})();
+
+function size(canvas) {
+  const r = canvas.getBoundingClientRect(), k = Math.min(devicePixelRatio, 2);
+  canvas.width = r.width * k; canvas.height = r.height * k;
+  const g = canvas.getContext('2d'); g.scale(k, k);
+  return [g, r.width, r.height];
+}
+function drawMountain(canvas, d, ghost) {
+  const [g, w, h] = size(canvas);
+  const s = Math.min(w / 1000, h / 930);
+  g.translate((w - 1000 * s) / 2, (h - 930 * s) / 2 - 90 * s); g.scale(s, s);
+  g.drawImage(mountain, 0, 0);
+  g.lineCap = g.lineJoin = 'round';
+  const stretch = (from, to, c, width) => {
+    g.strokeStyle = c; g.lineWidth = width; g.beginPath();
+    for (let p = from; p <= to; p += 40) g[p === from ? 'moveTo' : 'lineTo'](...flat(...at(p)));
+    g.stroke();
+  };
+  stretch(0, LENGTH, '#16161c', 17);
+  for (let p = 0; p < LENGTH; p += 500) stretch(p, Math.min(LENGTH, p + 500), p + 500 <= d ? '#5dcaa5' : color(gradeAt(p)), 9);
+  const dot = (p, fill, edge, r) => {
+    g.beginPath(); g.arc(...flat(...at(p)), r, 0, 7); g.fillStyle = fill; g.fill(); g.lineWidth = 8; g.strokeStyle = edge; g.stroke();
+  };
+  if (ghost !== undefined) dot(ghost, '#10132e', '#fff', 15);
+  dot(d, '#1d9e75', '#fff', 22);
+}
+function drawProfile(canvas, d, rough) {
+  const [g, w, h] = size(canvas);
+  const top = climbed(LENGTH);
+  let jitter = 3;
+  for (let x = 0; x < w; x += 3) {
+    const p = x / w * LENGTH;
+    jitter = (jitter * 31 + 7) % 97;
+    const y = h - 6 - climbed(p) / top * (h - 14) + (rough ? (jitter / 97 - 0.5) * 14 : 0);
+    g.fillStyle = d !== undefined && p < d ? '#1d9e75' : color(gradeAt(p));
+    g.fillRect(x, y, 3, h - y);
+  }
+  if (d !== undefined) { g.fillStyle = '#fff'; g.fillRect(d / LENGTH * w - 1, 0, 2, h); }
+}
+function drawSky() {
+  const box = $('sky').getBoundingClientRect(), drawn = `${box.width}x${box.height}`;
+  if ($('sky').dataset.drawn === drawn) return;
+  $('sky').dataset.drawn = drawn;
+  const [g, w, h] = size($('sky'));
+  g.fillStyle = '#7fa6cf'; g.fillRect(0, 0, w, h * 0.82);
+  const ridge = (c, ys) => { g.fillStyle = c; g.beginPath(); g.moveTo(0, h); ys.forEach((y, i) => g.lineTo(i * w / (ys.length - 1), h * y)); g.lineTo(w, h); g.fill(); };
+  ridge('#7a7488', [0.7, 0.4, 0.55, 0.2, 0.6, 0.35, 0.65]);
+  ridge('#3f5a3a', [0.82, 0.72, 0.9, 0.78, 0.86, 0.74, 0.84]);
+}
+
+const state = { d: 0, time: 0, playing: true, mode: 0, screen: 'routes', heading: 0, smooth: true, last: 0 };
+const modes = ['Auto', 'Road', 'Hill', 'Climb'];
+const ghostAt = () => state.d - 70 * Math.sin(state.d / 1900);
+
+function view() {
+  if (state.mode) return ['road', 'mount', 'climb'][state.mode - 1];
+  return state.d < 250 || state.d > LENGTH - 250 ? 'mount' : 'road';
+}
+function bars(box, tall) {
+  box.innerHTML = [0, 1, 2, 3, 4].map(i => {
+    const g = gradeAt(state.d + i * 200);
+    return `<div class="bar" style="height:${g * tall}%;background:${color(g)};color:${g >= 9 ? '#fff' : '#1b0e00'}">${g}</div>`;
+  }).join('');
+}
+function render(jumped) {
+  const g = gradeAt(state.d), lead = state.d - ghostAt();
+  const seconds = Math.round(lead / (Math.max(7, 28 - 1.9 * g) / 3.6));
+  $('grade').textContent = g + '%'; $('grade').style.color = color(g);
+  $('left').textContent = ((LENGTH - state.d) / 1000).toFixed(1) + ' km left';
+  $('up').textContent = Math.round(climbed(LENGTH) - climbed(state.d)) + ' m to climb';
+  $('vs').textContent = Math.abs(seconds) + (seconds >= 0 ? ' s ahead of your best' : ' s behind your best');
+  $('vs').className = seconds >= 0 ? 'ok' : 'warn';
+  const wobble = Math.sin(state.time / 3);
+  $('watts').textContent = Math.round(205 + g * 2 + wobble * 9);
+  $('hr').textContent = Math.round(136 + g * 1.7 + wobble * 2);
+  $('rpm').textContent = Math.round(86 - g + wobble * 3);
+  $('mode').textContent = modes[state.mode];
+  const v = view(), bend = 'bend ' + Math.max(1, 21 - Math.floor(state.d / LENGTH * 21));
+  $('roadView').style.display = v === 'road' ? 'block' : 'none';
+  $('mountView').style.display = v === 'mount' ? 'block' : 'none';
+  $('climbView').style.display = v === 'climb' ? 'flex' : 'none';
+  const steep = v === 'road' && state.mode === 0 && g >= 10;
+  $('strip').style.display = steep ? 'block' : 'none';
+  if (steep) { bars($('stripBars'), 8); $('stripBend').textContent = bend; }
+  if (v === 'mount') drawMountain($('mountView'), state.d, ghostAt());
+  if (v === 'climb') {
+    bars($('bigBars'), 7.5); $('bend').textContent = bend;
+    const part = Math.min(9, Math.floor(state.d / (LENGTH / 10)));
+    $('section').textContent = `Section ${part + 1} of 10`; $('split').textContent = $('vs').textContent;
+    $('segs').innerHTML = Array.from({ length: 10 }, (_, i) => `<i style="background:${i < part ? '#5dcaa5' : i === part ? '#fff' : ''}"></i>`).join('');
+    $('advice').textContent = g >= 10 ? 'Hold 215 to 235 watts over this ramp.' : 'Settle at 200 to 220 watts.';
+  }
+  if (v === 'road') {
+    drawSky();
+    const [x, y] = at(state.d), [bx, by] = at(state.d - 500), [fx, fy] = at(state.d + 900);
+    let turn = Math.atan2(fx - bx, -(fy - by)) - state.heading;
+    state.heading += jumped ? turn : turn * 0.04;
+    const box = $('view').getBoundingClientRect();
+    $('world').style.transform = `translate(${box.width / 2}px,${box.height * 0.74}px) perspective(520px) rotateX(58deg) scale(1.5) rotate(${-state.heading}rad) translate(${-x - PAD}px,${-y - PAD}px)`;
+    const [gx, gy] = at(ghostAt());
+    $('ghost').style.left = gx + PAD - 11 + 'px'; $('ghost').style.top = gy + PAD - 11 + 'px';
+  }
+}
+
+function go(name) {
+  state.screen = name;
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === name));
+  $('demo').style.display = name === 'ride' ? 'flex' : 'none';
+  $('sheet').classList.remove('on');
+  if (name === 'ride') { Object.assign(state, { d: 0, time: 0, playing: true, mode: 0, last: 0 }); $('seek').value = 0; $('play').textContent = 'Stop time'; render(true); requestAnimationFrame(tick); }
+  if (name === 'routes') document.querySelectorAll('#routes .profile').forEach(c => drawProfile(c));
+  if (name === 'import') drawProfile($('check'), undefined, !state.smooth);
+  if (name === 'detail') { drawMountain($('hero'), 0); drawProfile(document.querySelector('#detail .profile')); }
+}
+// Time runs twelve times faster than real, so there is something to see.
+function tick(now) {
+  if (state.screen !== 'ride') return;
+  const dt = state.last ? Math.min(0.1, (now - state.last) / 1000) : 0;
+  state.last = now;
+  if (state.playing && !$('sheet').classList.contains('on')) {
+    state.time += dt * 12;
+    state.d = Math.min(LENGTH, state.d + Math.max(7, 28 - 1.9 * gradeAt(state.d)) / 3.6 * dt * 12);
+    $('seek').value = state.d;
+    render();
+    if (state.d >= LENGTH) return finish();
+  }
+  requestAnimationFrame(tick);
+}
+function finish() {
+  $('doneDist').textContent = (state.d / 1000).toFixed(1) + ' km, ' + Math.round(climbed(state.d)) + ' m climbed';
+  const m = Math.round(state.time / 60);
+  $('doneTime').textContent = m + ' min';
+  go('done');
+}
+
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+$('smooth').onclick = () => { state.smooth = true; drawProfile($('check')); };
+$('raw').onclick = () => { state.smooth = false; drawProfile($('check'), undefined, true); };
+$('mode').onclick = () => { state.mode = (state.mode + 1) % 4; render(true); };
+$('pause').onclick = () => $('sheet').classList.add('on');
+$('resume').onclick = () => { $('sheet').classList.remove('on'); state.last = 0; };
+$('end').onclick = finish;
+$('play').onclick = () => { state.playing = !state.playing; $('play').textContent = state.playing ? 'Stop time' : 'Run time'; };
+$('seek').oninput = e => { state.d = +e.target.value; render(true); };
+addEventListener('resize', () => state.screen === 'ride' ? render(true) : go(state.screen));
+document.fonts.ready.then(() => go('routes'));
+</script>
+</body>
+</html>
