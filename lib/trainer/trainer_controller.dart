@@ -1,0 +1,236 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../ble/ble_transport.dart';
+import '../fec/fec.dart';
+import '../fec/fec_protocol.dart';
+import '../ftms/ftms.dart';
+import '../ftms/ftms_protocol.dart';
+import 'trainer_protocol.dart';
+
+enum LinkState { disconnected, connecting, connected }
+
+/// Talks to one trainer and keeps the numbers of the current ride.
+///
+/// Every value has its own notifier, so the screen only redraws what changed.
+class TrainerController {
+  TrainerController(
+    this._ble, {
+    this._now = DateTime.now,
+    this.responseTimeout = const Duration(seconds: 3),
+    this.staleAfter = const Duration(seconds: 3),
+  });
+
+  static const minSlope = -10.0;
+  static const maxSlope = 20.0;
+  static const slopeStep = 0.5;
+
+  /// Longer gaps between two packets are dropouts and are not counted.
+  static const _maxGap = Duration(seconds: 2);
+
+  final BleTransport _ble;
+  final DateTime Function() _now;
+  final Duration responseTimeout;
+  final Duration staleAfter;
+
+  final link = ValueNotifier(LinkState.disconnected);
+  final power = ValueNotifier<int?>(null);
+  final cadence = ValueNotifier<int?>(null);
+  final speed = ValueNotifier<double?>(null);
+  final distanceMeters = ValueNotifier<double>(0);
+  final movingTime = ValueNotifier(Duration.zero);
+  final slope = ValueNotifier<double>(0);
+
+  /// Something the rider should know, or null.
+  final problem = ValueNotifier<String?>(null);
+
+  String? _deviceId;
+  TrainerProtocol? _protocol;
+  StreamSubscription<bool>? _connection;
+  Future<void> _queue = Future.value();
+  double? _sentSlope;
+  bool _slopeQueued = false;
+  DateTime? _lastSpeedAt;
+  Timer? _staleTimer;
+  Duration _movingTime = Duration.zero;
+
+  Future<void> connect(String deviceId) async {
+    if (link.value != LinkState.disconnected) return;
+    if (deviceId != _deviceId) _resetRide();
+    _deviceId = deviceId;
+    link.value = LinkState.connecting;
+    problem.value = null;
+    // Named in the error message, so a failed attempt says how far it got.
+    var step = 'opening the Bluetooth link';
+    TrainerProtocol? protocol;
+    try {
+      final services = await _ble.connect(deviceId);
+      if (_deviceId != deviceId) {
+        await _ble.disconnect(deviceId).catchError((_) {});
+        return;
+      }
+      _connection = _ble.connectionChanges(deviceId).listen((connected) {
+        if (!connected) _lost();
+      });
+      protocol = _protocol = _protocolFor(deviceId, services);
+      await protocol.open();
+      step = 'setting the slope';
+      _sentSlope = null;
+      await _enqueue(_sendSlope);
+      link.value = LinkState.connected;
+    } catch (error) {
+      if (step == 'opening the Bluetooth link' && protocol != null) {
+        step = protocol.step;
+      }
+      debugPrint('Connecting failed while $step: $error');
+      await _close();
+      link.value = LinkState.disconnected;
+      problem.value = error is BleProblem
+          ? error.message
+          : 'Could not connect to the trainer. Is another app using it?\n\n'
+                'Failed while $step:\n$error';
+    }
+  }
+
+  /// The standard service is preferred; Tacx trainers may only have their own.
+  TrainerProtocol _protocolFor(String deviceId, Set<String> services) {
+    if (services.contains(ftmsService)) {
+      return FtmsProtocol(
+        ble: _ble,
+        deviceId: deviceId,
+        onData: _onBikeData,
+        onControlLost: _onControlLost,
+        responseTimeout: responseTimeout,
+      );
+    }
+    if (services.contains(fecService)) {
+      return FecProtocol(ble: _ble, deviceId: deviceId, onData: _onBikeData);
+    }
+    throw BleProblem(
+      'This device offers no trainer control the app knows.\n\n'
+      'Services found:\n${services.join('\n')}',
+    );
+  }
+
+  /// Ends the ride: flattens the road, then lets go of the trainer.
+  Future<void> disconnect() async {
+    if (link.value == LinkState.connected) {
+      slope.value = 0;
+      await _enqueue(_sendSlope).catchError((_) {});
+    }
+    await _close();
+    link.value = LinkState.disconnected;
+    problem.value = null;
+    _deviceId = null;
+    _resetRide();
+  }
+
+  /// Connects again after a dropout, keeping the ride totals and slope.
+  Future<void> reconnect() async {
+    final id = _deviceId;
+    if (id != null) await connect(id);
+  }
+
+  void setSlope(double percent) {
+    final stepped = (percent / slopeStep).round() * slopeStep;
+    slope.value = stepped.clamp(minSlope, maxSlope).toDouble();
+    if (link.value != LinkState.connected || _slopeQueued) return;
+    // Quick taps collapse into one command carrying the newest value.
+    _slopeQueued = true;
+    _enqueue(() {
+      _slopeQueued = false;
+      return _sendSlope();
+    }).then(
+      (_) => problem.value = null,
+      onError: (Object _) {
+        _slopeQueued = false;
+        if (link.value != LinkState.connected) return;
+        problem.value = 'The trainer did not accept the slope. Try again.';
+      },
+    );
+  }
+
+  void changeSlope(double delta) => setSlope(slope.value + delta);
+
+  /// Sends one command at a time, as trainers require.
+  Future<void> _enqueue(Future<void> Function() work) {
+    final done = _queue.then((_) => work());
+    _queue = done.catchError((_) {});
+    return done;
+  }
+
+  Future<void> _sendSlope() async {
+    final wanted = slope.value;
+    if (wanted == _sentSlope) return;
+    await _protocol!.setSlope(wanted);
+    _sentSlope = wanted;
+  }
+
+  void _onControlLost() {
+    _sentSlope = null;
+    problem.value =
+        'Control of the trainer was lost. Change the slope '
+        'to take it back.';
+  }
+
+  void _onBikeData(BikeData data) {
+    if (data.powerW != null) power.value = data.powerW;
+    if (data.cadenceRpm != null) cadence.value = data.cadenceRpm!.round();
+    if (data.speedKmh != null) _addSpeed(data.speedKmh!);
+    _staleTimer?.cancel();
+    _staleTimer = Timer(staleAfter, _blankLiveValues);
+  }
+
+  void _addSpeed(double kmh) {
+    final now = _now();
+    final previousAt = _lastSpeedAt;
+    final previous = speed.value;
+    if (previousAt != null && previous != null && previous > 0) {
+      final gap = now.difference(previousAt);
+      if (gap <= _maxGap) {
+        _movingTime += gap;
+        distanceMeters.value +=
+            previous /
+            3.6 *
+            gap.inMicroseconds /
+            Duration.microsecondsPerSecond;
+        movingTime.value = Duration(seconds: _movingTime.inSeconds);
+      }
+    }
+    _lastSpeedAt = now;
+    speed.value = kmh;
+  }
+
+  void _blankLiveValues() {
+    power.value = null;
+    cadence.value = null;
+    speed.value = null;
+    _lastSpeedAt = null;
+  }
+
+  void _resetRide() {
+    distanceMeters.value = 0;
+    _movingTime = Duration.zero;
+    movingTime.value = Duration.zero;
+    slope.value = 0;
+  }
+
+  void _lost() {
+    if (link.value != LinkState.connected) return;
+    _close();
+    link.value = LinkState.disconnected;
+    problem.value = 'Connection to the trainer was lost.';
+  }
+
+  Future<void> _close() async {
+    final id = _deviceId;
+    _connection?.cancel();
+    _connection = null;
+    _protocol?.close();
+    _protocol = null;
+    _staleTimer?.cancel();
+    _blankLiveValues();
+    if (id != null) await _ble.disconnect(id).catchError((_) {});
+  }
+}
