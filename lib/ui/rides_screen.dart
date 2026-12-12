@@ -1,75 +1,113 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../rides/ride.dart';
-import '../rides/ride_exporter.dart';
-import '../rides/ride_store.dart';
 import 'format.dart';
-import 'summary_screen.dart';
+import 'ride_card.dart';
+import 'ride_library.dart';
 
-/// The rides recorded on this phone, newest first.
-class RidesScreen extends StatefulWidget {
-  const RidesScreen({super.key, required this.store, required this.exporter});
+/// The History tab: the rides recorded on this phone, month by month.
+class RidesScreen extends StatelessWidget {
+  const RidesScreen({
+    super.key,
+    required this.library,
+    required this.now,
+    required this.onOpen,
+  });
 
-  final RideStore store;
-  final RideExporter exporter;
-
-  @override
-  State<RidesScreen> createState() => _RidesScreenState();
-}
-
-class _RidesScreenState extends State<RidesScreen> {
-  late Future<List<Ride>> _rides = widget.store.list();
-
-  Future<void> _open(Ride ride) async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SummaryScreen(
-          ride: ride,
-          store: widget.store,
-          exporter: widget.exporter,
-        ),
-      ),
-    );
-    if (mounted) {
-      setState(() {
-        _rides = widget.store.list();
-      });
-    }
-  }
+  final RideLibrary library;
+  final DateTime Function() now;
+  final void Function(Ride) onOpen;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Past rides')),
-      body: SafeArea(
-        child: FutureBuilder<List<Ride>>(
-          future: _rides,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return const Center(child: Text('The rides cannot be read.'));
-            }
-            final rides = snapshot.data;
-            if (rides == null) return const SizedBox.shrink();
-            if (rides.isEmpty) {
-              return const Center(child: Text('No rides yet.'));
-            }
-            return ListView.builder(
-              itemCount: rides.length,
-              itemBuilder: (context, i) {
-                final ride = rides[i];
-                return ListTile(
-                  title: Text(formatDate(ride.start)),
-                  subtitle: Text(
-                    '${formatDuration(ride.movingTime)} · '
-                    '${formatKm(ride.distanceM)} km'
-                    '${ride.saved ? '' : '\nNot saved: recording was interrupted'}',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _open(ride),
-                );
-              },
-            );
-          },
+      appBar: AppBar(title: const Text('History')),
+      body: ListenableBuilder(
+        listenable: library,
+        builder: (context, _) {
+          if (library.failed) {
+            return const Center(child: Text('The rides cannot be read.'));
+          }
+          final rides = library.rides;
+          if (rides == null) return const SizedBox.shrink();
+          if (rides.isEmpty) return const _NoRides();
+          final today = now();
+          // Month headings and rides in one list, so only visible ones build.
+          final items = <Object>[];
+          for (final month in _byMonth(rides)) {
+            items
+              ..add(_heading(month, today))
+              ..addAll(month);
+          }
+          return ListView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            itemCount: items.length,
+            itemBuilder: (context, i) => switch (items[i]) {
+              final Ride ride => RideCard(
+                key: ValueKey(ride.id),
+                ride: ride,
+                ftp: library.ftp,
+                now: today,
+                onTap: () => onOpen(ride),
+              ),
+              final heading => Padding(
+                padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                child: Text(
+                  heading as String,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  /// [rides] are newest first, so each month is one stretch of them.
+  static List<List<Ride>> _byMonth(List<Ride> rides) {
+    final months = <List<Ride>>[];
+    int? current;
+    for (final ride in rides) {
+      final start = ride.start.toLocal();
+      final month = start.year * 12 + start.month;
+      if (month != current) months.add([]);
+      current = month;
+      months.last.add(ride);
+    }
+    return months;
+  }
+
+  static String _heading(List<Ride> month, DateTime today) {
+    final total = month.fold(Duration.zero, (sum, r) => sum + r.movingTime);
+    final count = month.length == 1 ? '1 ride' : '${month.length} rides';
+    return '${formatMonth(month.first.start, today)} · $count · '
+        '${formatTotal(total)}';
+  }
+}
+
+class _NoRides extends StatelessWidget {
+  const _NoRides();
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            const Icon(Icons.history, size: 48),
+            Text(
+              'No rides yet.',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const Text(
+              'Press Record during a ride, then save it.',
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
       ),
     );

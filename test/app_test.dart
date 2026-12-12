@@ -31,7 +31,7 @@ void main() {
     await tester.pumpWidget(app(fake, keepAwake: (on) async => awake.add(on)));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Tacx Neo 2T 12345'));
+    await tester.tap(find.text('Connect'));
     await tester.pumpAndSettle();
     expect(find.text('Slope ride'), findsOneWidget);
 
@@ -56,7 +56,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Too short to keep, so there is no summary.
-    expect(find.text('Connect your trainer'), findsOneWidget);
+    expect(find.text('Mein Trainer'), findsOneWidget);
     expect(fake.connected, isFalse);
     expect(awake, [true, false]);
   });
@@ -70,7 +70,7 @@ void main() {
       await tester.pumpWidget(app(FakeTrainer()));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Tacx Neo 2T 12345'));
+      await tester.tap(find.text('Connect'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
@@ -81,7 +81,7 @@ void main() {
   Future<void> connect(WidgetTester tester, Widget trainerApp) async {
     await tester.pumpWidget(trainerApp);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tacx Neo 2T 12345'));
+    await tester.tap(find.text('Connect'));
     await tester.pumpAndSettle();
   }
 
@@ -200,7 +200,7 @@ void main() {
     await tester.pumpAndSettle();
     await tap(tester, find.widgetWithText(FilledButton, 'Discard'));
     expect(store.samples, isEmpty);
-    expect(find.text('Connect your trainer'), findsOneWidget);
+    expect(find.text('Mein Trainer'), findsOneWidget);
   });
 
   testWidgets('past rides can be opened and deleted', (tester) async {
@@ -212,7 +212,7 @@ void main() {
     await tester.pumpWidget(app(FakeTrainer(), store: store));
     await tester.pumpAndSettle();
 
-    await tap(tester, find.byTooltip('Past rides'));
+    await tap(tester, find.text('History'));
     await tap(tester, find.textContaining('01:10'));
     await tap(tester, find.byTooltip('Delete ride'));
     await tap(tester, find.widgetWithText(FilledButton, 'Delete'));
@@ -228,7 +228,7 @@ void main() {
     await tester.pumpWidget(app(FakeTrainer(), store: store));
     await tester.pumpAndSettle();
 
-    await tap(tester, find.byTooltip('Past rides'));
+    await tap(tester, find.text('History'));
     await tap(tester, find.textContaining('Not saved'));
     // Only looking must not throw it away.
     await tester.pageBack();
@@ -237,6 +237,40 @@ void main() {
     await tap(tester, find.text('Save ride'));
 
     expect(store.unsaved, isEmpty);
+  });
+
+  testWidgets('history is grouped by month under friendly days', (
+    tester,
+  ) async {
+    final store = MemoryRideStore();
+    Future<void> add(String id, int daysAgo) async {
+      final at = -daysAgo * 24 * 60 * 60;
+      await store.append(id, sample(at, meters: 0));
+      await store.append(id, sample(at + 1, meters: 10));
+      await store.save(id);
+    }
+
+    await add('a', 0);
+    await add('b', 1);
+    await add('c', 40);
+    await tester.pumpWidget(
+      app(FakeTrainer(), store: store, now: () => rideStart.toLocal()),
+    );
+    await tester.pumpAndSettle();
+
+    // The newest ride is offered on the Ride tab.
+    expect(find.text('Last ride · Today'), findsOneWidget);
+    await tap(tester, find.text('History'));
+
+    expect(find.textContaining('December · 2 rides'), findsOneWidget);
+    expect(find.textContaining('November · 1 ride'), findsOneWidget);
+    expect(find.textContaining('Today, '), findsOneWidget);
+    expect(find.textContaining('Yesterday, '), findsOneWidget);
+
+    // Back leaves the History tab, not the app.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Last ride · Today'), findsOneWidget);
   });
 
   testWidgets('shows why Bluetooth cannot be used', (tester) async {

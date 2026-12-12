@@ -8,11 +8,12 @@ import '../rides/ride_exporter.dart';
 import '../rides/ride_store.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
+import 'format.dart';
+import 'ride_library.dart';
 import 'ride_screen.dart';
-import 'rides_screen.dart';
 import 'summary_screen.dart';
 
-/// Finds the trainer and connects to it.
+/// The Ride tab: finds the trainer and connects to it.
 class ScanScreen extends StatefulWidget {
   const ScanScreen({
     super.key,
@@ -22,6 +23,8 @@ class ScanScreen extends StatefulWidget {
     required this.exporter,
     required this.settings,
     required this.keepAwake,
+    required this.library,
+    required this.onOpenRide,
   });
 
   final BleTransport ble;
@@ -30,6 +33,8 @@ class ScanScreen extends StatefulWidget {
   final RideExporter exporter;
   final SettingsStore settings;
   final Future<void> Function(bool) keepAwake;
+  final RideLibrary library;
+  final void Function(Ride) onOpenRide;
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -138,79 +143,218 @@ class _ScanScreenState extends State<ScanScreen> {
         ),
       );
     }
+    if (!mounted) return;
+    // A ride may have been saved, or the FTP changed.
+    await widget.library.refresh();
     if (mounted) await _startScan();
-  }
-
-  void _showRides() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            RidesScreen(store: widget.store, exporter: widget.exporter),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final busy = _connectingTo != null;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Connect your trainer'),
-        actions: [
-          IconButton(
-            tooltip: 'Past rides',
-            icon: const Icon(Icons.history),
-            onPressed: busy ? null : _showRides,
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Mein Trainer')),
       body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            if (_problem != null)
-              Card(
-                color: Theme.of(context).colorScheme.errorContainer,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(_problem!),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            children: [
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => Center(
+                    child: SingleChildScrollView(
+                      // No artwork on a phone held sideways.
+                      child: _trainerState(context, art: box.maxHeight > 360),
+                    ),
+                  ),
                 ),
               ),
-            if (_scanning)
-              const ListTile(
-                leading: SizedBox.square(
-                  dimension: 24,
-                  child: CircularProgressIndicator(strokeWidth: 3),
-                ),
-                title: Text('Looking for trainers…'),
-                subtitle: Text('Pedal a few turns to wake the trainer.'),
-              )
-            else if (_found.isEmpty && _problem == null && !busy)
-              const ListTile(title: Text('No trainer found.')),
-            for (final device in _found.values)
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.directions_bike),
-                  title: Text(device.name),
-                  trailing: _connectingTo == device.id
-                      ? const SizedBox.square(
-                          dimension: 24,
-                          child: CircularProgressIndicator(strokeWidth: 3),
-                        )
-                      : const Icon(Icons.chevron_right),
-                  onTap: busy ? null : () => _connect(device),
-                ),
+              _LastRide(
+                library: widget.library,
+                onOpen: widget.onOpenRide,
+                now: widget.trainer.now,
               ),
-            const SizedBox(height: 16),
-            if (!_scanning && !busy)
-              FilledButton.icon(
-                onPressed: _startScan,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Search again'),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  /// Searching, found, connecting or what went wrong.
+  Widget _trainerState(BuildContext context, {required bool art}) {
+    final theme = Theme.of(context);
+    final busy = _connectingTo != null;
+    final problem = _problem;
+    final devices = _found.values.toList();
+    final searching = _scanning && devices.isEmpty && problem == null;
+    return Column(
+      spacing: 16,
+      children: [
+        if (problem != null)
+          Card(
+            color: theme.colorScheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(problem),
+            ),
+          ),
+        if (searching) ...[
+          if (art) const _Searching(),
+          Text('Looking for your trainer', style: theme.textTheme.titleLarge),
+          const Text('Pedal a few turns to wake it.'),
+        ] else if (devices.isEmpty && problem == null) ...[
+          if (art) const _TrainerIcon(),
+          Text('No trainer found', style: theme.textTheme.titleLarge),
+          const Text('Pedal a few turns, then search again.'),
+        ] else if (devices.isNotEmpty) ...[
+          if (art) const _TrainerIcon(),
+          for (final device in devices) ...[
+            Text(device.name, style: theme.textTheme.headlineSmall),
+            const Text('Ready to connect'),
+            SizedBox(
+              width: double.infinity,
+              height: 56,
+              child: FilledButton(
+                onPressed: busy ? null : () => _connect(device),
+                child: _connectingTo == device.id
+                    ? const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 12,
+                        children: [
+                          SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 3),
+                          ),
+                          Text('Connecting…'),
+                        ],
+                      )
+                    : const Text('Connect'),
+              ),
+            ),
+          ],
+        ],
+        if (!_scanning && !busy)
+          TextButton.icon(
+            onPressed: _startScan,
+            icon: const Icon(Icons.refresh),
+            label: const Text('Search again'),
+          ),
+      ],
+    );
+  }
+}
+
+class _TrainerIcon extends StatelessWidget {
+  const _TrainerIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return CircleAvatar(
+      radius: 56,
+      backgroundColor: colors.primaryContainer,
+      child: Icon(
+        Icons.directions_bike,
+        size: 64,
+        color: colors.onPrimaryContainer,
+      ),
+    );
+  }
+}
+
+/// Rings spreading from the bike while the search goes on.
+class _Searching extends StatefulWidget {
+  const _Searching();
+
+  @override
+  State<_Searching> createState() => _SearchingState();
+}
+
+class _SearchingState extends State<_Searching>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _Rings(_pulse, Theme.of(context).colorScheme.primary),
+        child: const SizedBox.square(
+          dimension: 200,
+          child: Center(child: _TrainerIcon()),
+        ),
+      ),
+    );
+  }
+}
+
+class _Rings extends CustomPainter {
+  _Rings(this.pulse, this.color) : super(repaint: pulse);
+
+  final Animation<double> pulse;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    for (var i = 0; i < 3; i++) {
+      final t = (pulse.value + i / 3) % 1;
+      canvas.drawCircle(
+        center,
+        56 + t * (size.width / 2 - 56),
+        ring..color = color.withValues(alpha: 0.6 * (1 - t)),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Rings old) => old.color != color;
+}
+
+/// A way back into the newest saved ride.
+class _LastRide extends StatelessWidget {
+  const _LastRide({
+    required this.library,
+    required this.onOpen,
+    required this.now,
+  });
+
+  final RideLibrary library;
+  final void Function(Ride) onOpen;
+  final DateTime Function() now;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: library,
+      builder: (context, _) {
+        final ride = library.lastSaved;
+        if (ride == null) return const SizedBox.shrink();
+        return Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            title: Text('Last ride · ${formatDay(ride.start, now())}'),
+            subtitle: Text(
+              '${formatDuration(ride.movingTime)} · '
+              '${formatKm(ride.distanceM)} km',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => onOpen(ride),
+          ),
+        );
+      },
     );
   }
 }

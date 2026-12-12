@@ -114,22 +114,36 @@ class _PretendTrainer implements BleTransport {
 }
 
 class _PreviewStore implements RideStore {
-  /// One made-up ride, so the list of past rides is not empty.
+  /// Made-up rides, so the history has something to show.
   final _rides = <String, List<RideSample>>{
-    'example': [
-      for (var i = 0; i <= 1800; i++)
+    'steady': _made(days: 1, minutes: 30, watts: (i) => 165 + 25 * sin(i / 90)),
+    'intervals': _made(
+      days: 3,
+      minutes: 62,
+      watts: (i) => i % 600 < 300 ? 260 : 130,
+    ),
+    'climb': _made(days: 6, minutes: 45, watts: (i) => 110 + i / 16),
+    'easy': _made(days: 40, minutes: 25, watts: (i) => 135 + 15 * sin(i / 60)),
+  };
+
+  static List<RideSample> _made({
+    required int days,
+    required int minutes,
+    required num Function(int second) watts,
+  }) {
+    final start = DateTime.now().subtract(Duration(days: days, hours: 1));
+    return [
+      for (var i = 0; i <= minutes * 60; i++)
         RideSample(
-          time: DateTime.now()
-              .subtract(const Duration(days: 1, hours: 1))
-              .add(Duration(seconds: i)),
-          powerW: 180 + (40 * sin(i / 90)).round(),
+          time: start.add(Duration(seconds: i)),
+          powerW: watts(i).round(),
           cadenceRpm: 88,
           speedKmh: 27,
           distanceM: i * 7.5,
           slopePercent: 2,
         ),
-    ],
-  };
+    ];
+  }
 
   @override
   Future<void> append(String id, RideSample sample) async {

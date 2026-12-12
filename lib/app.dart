@@ -5,7 +5,7 @@ import 'rides/ride_exporter.dart';
 import 'rides/ride_store.dart';
 import 'settings/settings_store.dart';
 import 'trainer/trainer_controller.dart';
-import 'ui/scan_screen.dart';
+import 'ui/home_screen.dart';
 
 class TrainerApp extends StatefulWidget {
   const TrainerApp({
@@ -45,7 +45,7 @@ class _TrainerAppState extends State<TrainerApp> {
           brightness: Brightness.dark,
         ),
       ),
-      home: ScanScreen(
+      home: HomeScreen(
         ble: widget.ble,
         trainer: _trainer,
         store: widget.store,
