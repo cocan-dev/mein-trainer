@@ -4,6 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// `--android-project-arg=idSuffix=speedtest` builds a copy of the app that
+// installs beside the real one.
+val idSuffix = project.findProperty("idSuffix") as String?
+
 android {
     namespace = "org.meintrainer.mein_trainer"
     compileSdk = flutter.compileSdkVersion
@@ -27,6 +31,12 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        manifestPlaceholders["appLabel"] = "Mein Trainer"
+        if (idSuffix != null) {
+            applicationIdSuffix = ".$idSuffix"
+            manifestPlaceholders["appLabel"] = "Trainer $idSuffix"
+        }
     }
 
     buildTypes {

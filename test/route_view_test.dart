@@ -1,0 +1,93 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mein_trainer/routes/route_track.dart';
+import 'package:mein_trainer/ui/route_view.dart';
+
+import '../tool/frame_stats.dart';
+import '../tool/speed_test.dart';
+
+void main() {
+  test('the track gives height, slope and what is left to climb', () {
+    final track = RouteTrack(
+      spacing: 100,
+      elevations: [0, 10, 5, 15],
+      headings: [0, 0, 0, 0],
+    );
+
+    expect(track.length, 300);
+    expect(track.elevation(50), 5);
+    expect(track.elevation(1000), 15);
+    expect(track.grade(20), closeTo(10, 0.001));
+    expect(track.grade(120), closeTo(-5, 0.001));
+    expect(track.ascentLeft(0), 20);
+    expect(track.ascentLeft(200), 10);
+    expect(track.north.last, closeTo(300, 0.001));
+  });
+
+  test('the demo climb has hairpins', () {
+    final track = RouteTrack.demoClimb();
+
+    expect(track.length, 14000);
+    expect(track.bends.length, greaterThan(15));
+  });
+
+  test('frame figures count the late ones', () {
+    final stats = FrameStats();
+    for (var i = 0; i < 99; i++) {
+      stats.add(
+        const Duration(milliseconds: 2),
+        const Duration(milliseconds: 4),
+        budget: 8,
+      );
+    }
+    stats.add(
+      const Duration(milliseconds: 2),
+      const Duration(milliseconds: 20),
+      budget: 8,
+    );
+
+    expect(stats.late, 1);
+    expect(stats.latePercent, 1);
+    expect(stats.build, 2);
+    expect(stats.rasterSlow, 4);
+  });
+
+  testWidgets('the rider view draws all along the route', (tester) async {
+    final track = RouteTrack.demoClimb();
+    final motion = RideMotion();
+    addTearDown(motion.dispose);
+    await tester.pumpWidget(
+      CustomPaint(
+        size: const Size(400, 700),
+        painter: RouteViewPainter(track: track, motion: motion, scenery: 4),
+      ),
+    );
+
+    for (var at = 0.0; at <= track.length; at += 250) {
+      motion.move(distance: at, pedals: at, ghostAhead: 30);
+      await tester.pump();
+    }
+
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (name, size) in [
+    ('upright', const Size(360, 700)),
+    ('on its side', const Size(915, 412)),
+  ]) {
+    testWidgets('the speed test fits a phone $name', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(const MaterialApp(home: SpeedTestScreen()));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(find.text('Scenery x1'));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Scenery x4'), findsOneWidget);
+      expect(find.textContaining('to climb'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+}
