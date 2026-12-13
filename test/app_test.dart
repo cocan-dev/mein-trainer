@@ -609,6 +609,14 @@ void main() {
 
     expect(find.textContaining('Could not connect'), findsOneWidget);
     expect(find.text('Connect').hitTestable(), findsOneWidget);
+    // The technical side stays folded away until asked for.
+    expect(find.textContaining('Unknown Error 147'), findsNothing);
+    await tester.ensureVisible(find.text('Show details'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show details'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Unknown Error 147'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('shows why Bluetooth cannot be used', (tester) async {

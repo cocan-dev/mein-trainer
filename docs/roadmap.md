@@ -118,9 +118,9 @@ Left until the whole app is built.
 
 ## Polish, at the end
 
-- Connection errors in plain words: short, say what to do, with the technical text tucked away. *(new)*
+- Connection errors in plain words: short, say what to do, with the technical text tucked away. *(done)*
 - Try again by itself before showing an error. Android sometimes gives up on the first attempt
-  (error 147, "connection timed out"); a second attempt works. *(new)*
+  (error 147, "connection timed out"); a second attempt works. *(done)*
 - Idea, parked: a paper "field map" look, sketched in `docs/mockups/whole-app.html`. The current look stays. *(new)*
 
 ## For every chapter

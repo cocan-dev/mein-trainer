@@ -76,6 +76,7 @@ class _ScanScreenState extends State<ScanScreen> {
   bool _scanning = false;
   String? _connectingTo;
   String? _problem;
+  String? _details;
 
   /// The remembered trainer is connected to by itself once, when the app opens.
   /// Never again after that, or ending a ride would start the next one.
@@ -120,6 +121,7 @@ class _ScanScreenState extends State<ScanScreen> {
     setState(() {
       _found.clear();
       _problem = null;
+      _details = null;
       _scanning = true;
     });
     try {
@@ -155,7 +157,8 @@ class _ScanScreenState extends State<ScanScreen> {
     setState(() {
       _problem = error is BleProblem
           ? error.message
-          : 'Bluetooth scan failed. Turn Bluetooth off and on, then retry.';
+          : 'Could not search. Turn Bluetooth off and on, then search again.';
+      _details = error is BleProblem ? error.details : '$error';
     });
   }
 
@@ -191,12 +194,16 @@ class _ScanScreenState extends State<ScanScreen> {
     setState(() {
       _connectingTo = device.id;
       _problem = null;
+      _details = null;
     });
     await widget.trainer.connect(device.id);
     if (!mounted) return;
     setState(() => _connectingTo = null);
     if (widget.trainer.link.value != LinkState.connected) {
-      setState(() => _problem = widget.trainer.problem.value);
+      setState(() {
+        _problem = widget.trainer.problem.value;
+        _details = widget.trainer.problemDetails;
+      });
       return;
     }
     await _remember(device);
@@ -346,13 +353,7 @@ class _ScanScreenState extends State<ScanScreen> {
     final searching = _scanning && devices.isEmpty && problem == null;
     final message = problem == null
         ? null
-        : Card(
-            color: theme.colorScheme.errorContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(problem),
-            ),
-          );
+        : _ProblemCard(problem, details: _details);
     return Column(
       spacing: 16,
       children: [
@@ -402,6 +403,52 @@ class _ScanScreenState extends State<ScanScreen> {
             label: const Text('Search again'),
           ),
       ],
+    );
+  }
+}
+
+/// What went wrong and what to do about it, with the technical side folded
+/// away for whoever has to report it.
+class _ProblemCard extends StatefulWidget {
+  const _ProblemCard(this.message, {this.details});
+
+  final String message;
+  final String? details;
+
+  @override
+  State<_ProblemCard> createState() => _ProblemCardState();
+}
+
+class _ProblemCardState extends State<_ProblemCard> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final details = widget.details;
+    return Card(
+      color: theme.colorScheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Column(
+          children: [
+            Text(widget.message, textAlign: TextAlign.center),
+            if (details == null)
+              const SizedBox(height: 8)
+            else ...[
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.onErrorContainer,
+                ),
+                onPressed: () => setState(() => _open = !_open),
+                child: Text(_open ? 'Hide details' : 'Show details'),
+              ),
+              if (_open)
+                SelectableText(details, style: theme.textTheme.bodySmall),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

@@ -216,8 +216,41 @@ void main() {
 
     await trainer.connect('neo');
 
-    expect(trainer.problem.value, contains('opening the Bluetooth link'));
-    expect(trainer.problem.value, contains('radio gave up'));
+    expect(trainer.problem.value, startsWith('Could not connect'));
+    expect(trainer.problem.value, isNot(contains('radio gave up')));
+    expect(trainer.problemDetails, contains('opening the Bluetooth link'));
+    expect(trainer.problemDetails, contains('radio gave up'));
+  });
+
+  test('tries a second time by itself', () async {
+    fake.connectFailures = 1;
+
+    await trainer.connect('neo');
+
+    expect(trainer.link.value, LinkState.connected);
+    expect(trainer.problem.value, isNull);
+    expect(fake.connectCalls, 2);
+  });
+
+  test('gives up after the second try', () async {
+    fake.connectFailures = 5;
+
+    await trainer.connect('neo');
+
+    expect(trainer.link.value, LinkState.disconnected);
+    expect(fake.connectCalls, TrainerController.tries);
+  });
+
+  test('does not try again after ending the ride', () async {
+    fake.connectFailures = 1;
+    final connecting = trainer.connect('neo');
+    await settle();
+
+    await trainer.disconnect();
+    await connecting;
+
+    expect(trainer.link.value, LinkState.disconnected);
+    expect(fake.connectCalls, 1);
   });
 
   test('connects although the trainer ignores "start"', () async {

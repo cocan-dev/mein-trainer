@@ -11,11 +11,13 @@ class FoundDevice {
   final String name;
 }
 
-/// A problem with a message that can be shown to the rider as it is.
+/// A problem with a message that can be shown to the rider as it is, and the
+/// technical side of it, if there is one worth keeping.
 class BleProblem implements Exception {
-  const BleProblem(this.message);
+  const BleProblem(this.message, {this.details});
 
   final String message;
+  final String? details;
 
   @override
   String toString() => message;

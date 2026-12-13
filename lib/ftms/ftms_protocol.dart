@@ -59,7 +59,10 @@ class FtmsProtocol extends TrainerProtocol {
       result = await _send(command);
     }
     if (result != CommandResult.success) {
-      throw BleProblem('$what rejected: ${result.name}');
+      throw BleProblem(
+        'The trainer did not accept the ${what.toLowerCase()}. Try again.',
+        details: '$what rejected: ${result.name}',
+      );
     }
   }
 

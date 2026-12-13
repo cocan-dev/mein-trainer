@@ -19,6 +19,10 @@ class FakeTrainer implements BleTransport {
   /// Thrown by the next connection attempts.
   Object? connectError;
 
+  /// How many of the next connection attempts fail, and how many were made.
+  int connectFailures = 0;
+  int connectCalls = 0;
+
   /// Commands with these op codes get no answer.
   final unanswered = <int>{};
   bool connected = false;
@@ -118,6 +122,11 @@ class FakeTrainer implements BleTransport {
       return {heartRateService};
     }
     await connectGate?.future;
+    connectCalls++;
+    if (connectFailures > 0) {
+      connectFailures--;
+      throw StateError('error 147');
+    }
     if (connectError != null) throw connectError!;
     connected = true;
     _connection = StreamController<bool>.broadcast();

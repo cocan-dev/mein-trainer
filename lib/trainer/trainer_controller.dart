@@ -20,7 +20,19 @@ class TrainerController {
     this.now = DateTime.now,
     this.responseTimeout = const Duration(seconds: 3),
     this.staleAfter = const Duration(seconds: 3),
+    this.retryPause = const Duration(seconds: 1),
   });
+
+  /// How often connecting is tried before the rider is told it failed, and the
+  /// rest before the next try.
+  static const tries = 2;
+  final Duration retryPause;
+
+  /// Counts the attempts to connect, so that an old one can be told apart.
+  int _session = 0;
+
+  /// The technical side of [problem], for whoever wants to see it.
+  String? problemDetails;
 
   static const minSlope = -10.0;
   static const maxSlope = 20.0;
@@ -85,43 +97,64 @@ class TrainerController {
     _deviceId = deviceId;
     link.value = LinkState.connecting;
     problem.value = null;
-    // Named in the error message, so a failed attempt says how far it got.
-    var step = 'opening the Bluetooth link';
-    TrainerProtocol? protocol;
-    try {
-      final services = await _ble.connect(deviceId);
-      if (_deviceId != deviceId) {
-        await _ble.disconnect(deviceId).catchError((_) {});
+    problemDetails = null;
+    final session = ++_session;
+    // True once the ride has ended, or another attempt has taken over.
+    bool overtaken() => session != _session || _deviceId != deviceId;
+
+    for (var attempt = 1; ; attempt++) {
+      // Named in the error details, so a failed attempt says how far it got.
+      var step = 'opening the Bluetooth link';
+      TrainerProtocol? protocol;
+      try {
+        final services = await _ble.connect(deviceId);
+        if (overtaken()) {
+          if (_deviceId != deviceId) {
+            await _ble.disconnect(deviceId).catchError((_) {});
+          }
+          return;
+        }
+        _connection = _ble.connectionChanges(deviceId).listen((connected) {
+          if (!connected) _lost();
+        });
+        protocol = _protocol = _protocolFor(deviceId, services);
+        await protocol.open();
+        step = 'setting the slope';
+        _sentSlope = null;
+        _sentTarget = null;
+        await _enqueue(_sendResistance);
+        step = 'sending your weight';
+        _sentRiderKg = null;
+        await _enqueue(_sendRiderWeight);
+        if (overtaken()) return;
+        link.value = LinkState.connected;
+        _stopSearching();
+        return;
+      } catch (error) {
+        if (step == 'opening the Bluetooth link' && protocol != null) {
+          step = protocol.step;
+        }
+        debugPrint('Connecting failed while $step: $error');
+        // The ride may have ended while this try was under way.
+        if (overtaken()) return;
+        await _close();
+        // Android often gives up on the first try and manages the next one.
+        // A problem the app names itself would only come back.
+        if (attempt < tries && error is! BleProblem) {
+          await Future<void>.delayed(retryPause);
+          if (overtaken()) return;
+          continue;
+        }
+        link.value = LinkState.disconnected;
+        problemDetails = error is BleProblem
+            ? error.details
+            : 'Failed while $step:\n$error';
+        problem.value = error is BleProblem
+            ? error.message
+            : 'Could not connect to the trainer. Pedal a few turns and close '
+                  'other training apps, then try again.';
         return;
       }
-      _connection = _ble.connectionChanges(deviceId).listen((connected) {
-        if (!connected) _lost();
-      });
-      protocol = _protocol = _protocolFor(deviceId, services);
-      await protocol.open();
-      step = 'setting the slope';
-      _sentSlope = null;
-      _sentTarget = null;
-      await _enqueue(_sendResistance);
-      step = 'sending your weight';
-      _sentRiderKg = null;
-      await _enqueue(_sendRiderWeight);
-      if (_deviceId != deviceId) return;
-      link.value = LinkState.connected;
-      _stopSearching();
-    } catch (error) {
-      if (step == 'opening the Bluetooth link' && protocol != null) {
-        step = protocol.step;
-      }
-      debugPrint('Connecting failed while $step: $error');
-      // The ride may have ended while this try was under way.
-      if (_deviceId != deviceId) return;
-      await _close();
-      link.value = LinkState.disconnected;
-      problem.value = error is BleProblem
-          ? error.message
-          : 'Could not connect to the trainer. Is another app using it?\n\n'
-                'Failed while $step:\n$error';
     }
   }
 
@@ -140,13 +173,15 @@ class TrainerController {
       return FecProtocol(ble: _ble, deviceId: deviceId, onData: _onBikeData);
     }
     throw BleProblem(
-      'This device offers no trainer control the app knows.\n\n'
-      'Services found:\n${services.join('\n')}',
+      'The app cannot control this device. Choose your trainer instead.',
+      details:
+          'No trainer control found. Services offered:\n${services.join('\n')}',
     );
   }
 
   /// Ends the ride: flattens the road, then lets go of the trainer.
   Future<void> disconnect() async {
+    _session++;
     _stopSearching();
     if (link.value == LinkState.connected) {
       targetPower.value = null;

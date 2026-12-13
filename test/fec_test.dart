@@ -138,7 +138,8 @@ void main() {
       await trainer.connect('neo');
 
       expect(trainer.link.value, LinkState.disconnected);
-      expect(trainer.problem.value, contains('0000180a'));
+      expect(trainer.problem.value, contains('cannot control this device'));
+      expect(trainer.problemDetails, contains('0000180a'));
       expect(fake.connected, isFalse);
     });
   });
