@@ -73,10 +73,12 @@ void main() {
 
     await tester.tap(find.byTooltip('End ride'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'End ride'));
+    await tester.tap(find.text("Don't save"));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
     await tester.pumpAndSettle();
 
-    // Too short to keep, so there is no summary.
+    // Not saved, so there is no summary.
     expect(find.text('Mein Trainer'), findsOneWidget);
     expect(fake.connected, isFalse);
     expect(awake, [true, false]);
@@ -144,7 +146,7 @@ void main() {
     expect(fake.sentGrades.last, greaterThan(3));
   });
 
-  testWidgets('record, stop, save and export a ride', (tester) async {
+  testWidgets('a ride records itself; save it and export it', (tester) async {
     final fake = FakeTrainer();
     final store = MemoryRideStore();
     final exporter = FakeExporter();
@@ -157,30 +159,25 @@ void main() {
         now: tester.binding.clock.now,
       ),
     );
+    expect(find.byTooltip('Record'), findsNothing);
 
     await pedal(tester, fake);
-    expect(store.samples, isEmpty);
-    await tap(tester, find.byTooltip('Record'));
-    await pedal(tester, fake);
+    expect(store.samples, isNotEmpty);
     await tap(tester, find.byTooltip('Pause'));
     expect(find.textContaining('Paused'), findsOneWidget);
     await tap(tester, find.byTooltip('Resume'));
     expect(find.textContaining('Recording 00:0'), findsOneWidget);
     await tap(tester, find.byTooltip('Pause'));
-    await tap(tester, find.byTooltip('Stop'));
+    await tap(tester, find.byTooltip('End'));
+
+    expect(find.text('Save this ride?'), findsOneWidget);
+    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+    expect(store.unsaved, isEmpty);
+    expect(fake.connected, isFalse);
 
     expect(find.text('210 W'), findsNWidgets(2));
-    expect(find.text('Save FIT file'), findsNothing);
-    await tap(tester, find.text('Save ride'));
-    expect(store.unsaved, isEmpty);
     await tap(tester, find.text('Save FIT file'));
     expect(exporter.saved.single, endsWith('.fit'));
-
-    // Back on the ride, still connected and ready to record again.
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.byTooltip('Record'), findsOneWidget);
-    expect(fake.connected, isTrue);
     // Lets the last values go stale, which ends their timer.
     await tester.pump(const Duration(seconds: 4));
   });
@@ -227,37 +224,40 @@ void main() {
           now: tester.binding.clock.now,
         ),
       );
-      await tap(tester, find.byTooltip('Record'));
       await pedal(tester, fake);
       await tap(tester, find.byTooltip('Pause'));
-      expect(find.byTooltip('Stop'), findsOneWidget);
+      expect(find.byTooltip('End'), findsOneWidget);
       // Lets the trainer's values go stale, which ends its timer.
       await tester.pump(const Duration(seconds: 4));
     });
   }
 
-  testWidgets('leaving without saving discards, after asking', (tester) async {
+  testWidgets('a ride not to be saved is thrown away, after asking', (
+    tester,
+  ) async {
     final fake = FakeTrainer();
     final store = MemoryRideStore();
     await connect(
       tester,
       app(fake, store: store, now: tester.binding.clock.now),
     );
-    await tap(tester, find.byTooltip('Record'));
     await pedal(tester, fake);
     await tap(tester, find.byTooltip('End ride'));
-    await tap(tester, find.widgetWithText(FilledButton, 'End ride'));
+    await tap(tester, find.text("Don't save"));
+    // One tap is not enough to lose it.
+    await tap(tester, find.text('Back'));
+    expect(find.text('Save this ride?'), findsOneWidget);
+    await tap(tester, find.text('Keep riding'));
+    expect(fake.connected, isTrue);
+    expect(store.samples, isNotEmpty);
 
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Keep'));
-    expect(find.text('Save ride'), findsOneWidget);
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('End ride'));
+    await tap(tester, find.text("Don't save"));
     await tap(tester, find.widgetWithText(FilledButton, 'Discard'));
     expect(store.samples, isEmpty);
     expect(find.text('Mein Trainer'), findsOneWidget);
+    // Lets the last values go stale, which ends their timer.
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('past rides can be opened and deleted', (tester) async {
@@ -545,7 +545,6 @@ void main() {
         now: tester.binding.clock.now,
       ),
     );
-    await tap(tester, find.byTooltip('Record'));
     fake.beat(131);
     await pedal(tester, fake);
 

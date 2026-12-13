@@ -78,7 +78,7 @@ class RouteMapImage {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
       ..color = const Color(0x47786446);
-    for (var ring = 1; ring < 24; ring++) {
+    for (var ring = 1; track.isClimb && ring < 24; ring++) {
       final path = Path();
       for (var a = 0; a <= 48; a++) {
         final t = a / 48 * 2 * pi;

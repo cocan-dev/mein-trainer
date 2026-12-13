@@ -231,7 +231,6 @@ class _ScanScreenState extends State<ScanScreen> {
             ride: ride,
             store: widget.store,
             exporter: widget.exporter,
-            discardOnLeave: true,
           ),
         ),
       );

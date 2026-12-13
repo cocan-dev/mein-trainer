@@ -13,16 +13,11 @@ class SummaryScreen extends StatefulWidget {
     required this.ride,
     required this.store,
     required this.exporter,
-    this.discardOnLeave = false,
   });
 
   final Ride ride;
   final RideStore store;
   final RideExporter exporter;
-
-  /// Set right after recording: leaving without saving throws the ride away,
-  /// after asking.
-  final bool discardOnLeave;
 
   @override
   State<SummaryScreen> createState() => _SummaryScreenState();
@@ -103,64 +98,58 @@ class _SummaryScreenState extends State<SummaryScreen> {
         ('Highest heart rate', value(ride.maxHeartRate, 'bpm')),
       ],
     ];
-    return PopScope(
-      canPop: _saved || !widget.discardOnLeave,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _remove();
-      },
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(formatDate(ride.start)),
-          actions: [
-            if (_saved)
-              IconButton(
-                tooltip: 'Delete ride',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: _remove,
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(formatDate(ride.start)),
+        actions: [
+          if (_saved)
+            IconButton(
+              tooltip: 'Delete ride',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _remove,
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            for (final (label, text) in rows)
+              ListTile(
+                dense: true,
+                title: Text(label),
+                trailing: Text(
+                  text,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
               ),
-          ],
-        ),
-        body: SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              for (final (label, text) in rows)
-                ListTile(
-                  dense: true,
-                  title: Text(label),
-                  trailing: Text(
-                    text,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                ),
-              const SizedBox(height: 16),
-              if (_saved) ...[
-                FilledButton.icon(
-                  onPressed: () => _attempt(_saveFile),
-                  icon: const Icon(Icons.download),
-                  label: const Text('Save FIT file'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () => _attempt(_share),
-                  icon: const Icon(Icons.share),
-                  label: const Text('Share'),
-                ),
-              ] else ...[
-                FilledButton.icon(
-                  onPressed: () => _attempt(_keep),
-                  icon: const Icon(Icons.check),
-                  label: const Text('Save ride'),
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _remove,
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('Discard'),
-                ),
-              ],
+            const SizedBox(height: 16),
+            if (_saved) ...[
+              FilledButton.icon(
+                onPressed: () => _attempt(_saveFile),
+                icon: const Icon(Icons.download),
+                label: const Text('Save FIT file'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => _attempt(_share),
+                icon: const Icon(Icons.share),
+                label: const Text('Share'),
+              ),
+            ] else ...[
+              FilledButton.icon(
+                onPressed: () => _attempt(_keep),
+                icon: const Icon(Icons.check),
+                label: const Text('Save ride'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _remove,
+                icon: const Icon(Icons.delete_outline),
+                label: const Text('Discard'),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );

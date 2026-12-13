@@ -2,20 +2,18 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../rides/ride_recorder.dart';
 import '../trainer/trainer_controller.dart';
 import '../workouts/workout_runner.dart';
 import 'effort.dart';
 
 const _red = Color(0xffff5a5f);
 
-/// Less steep, recording, steeper: along the bottom, within reach of a thumb.
+/// Less steep, pause, steeper: along the bottom, within reach of a thumb.
 class RideControls extends StatelessWidget {
   const RideControls({
     super.key,
     required this.trainer,
-    required this.recorder,
-    required this.onStop,
+    required this.onEnd,
     this.runner,
     this.slopeButtons = true,
   });
@@ -27,14 +25,14 @@ class RideControls extends StatelessWidget {
   final WorkoutRunner? runner;
 
   final TrainerController trainer;
-  final RideRecorder recorder;
-  final VoidCallback onStop;
+
+  /// Asks to end the ride.
+  final VoidCallback onEnd;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([
-        recorder.recording,
         trainer.paused,
         trainer.slope,
         trainer.link,
@@ -62,7 +60,7 @@ class RideControls extends StatelessWidget {
                 )
               else
                 _adjust('Easier', -1, workout),
-              Row(spacing: 12, children: _recording(ready)),
+              Row(spacing: 12, children: _pausing()),
               if (!slopeButtons)
                 const SizedBox.square(dimension: 64)
               else if (workout == null)
@@ -97,25 +95,8 @@ class RideControls extends StatelessWidget {
     );
   }
 
-  /// Record; then Pause; then, while paused, Resume or Stop. Stopping takes two
-  /// taps so that one stray touch cannot end a recording.
-  List<Widget> _recording(bool ready) {
-    if (!recorder.recording.value) {
-      return [
-        _RoundButton(
-          label: 'Record',
-          size: 72,
-          color: _red,
-          ring: true,
-          onPressed: ready ? recorder.start : null,
-          child: const Text(
-            'REC',
-            textScaler: TextScaler.noScaling,
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-          ),
-        ),
-      ];
-    }
+  /// Pause; or, while paused, Resume or End. The ride records by itself.
+  List<Widget> _pausing() {
     if (!trainer.paused.value) {
       return [
         _RoundButton(
@@ -135,10 +116,10 @@ class RideControls extends StatelessWidget {
         child: const Icon(Icons.play_arrow, size: 34),
       ),
       _RoundButton(
-        label: 'Stop',
+        label: 'End',
         color: _red,
         ring: true,
-        onPressed: onStop,
+        onPressed: onEnd,
         child: const Icon(Icons.stop, size: 34),
       ),
     ];

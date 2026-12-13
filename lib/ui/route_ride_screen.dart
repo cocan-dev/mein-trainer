@@ -14,6 +14,7 @@ import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
 import 'effort.dart';
+import 'end_ride.dart';
 import 'format.dart';
 import 'link_status.dart';
 import 'ride_art.dart';
@@ -22,7 +23,6 @@ import 'rider_art.dart';
 import 'riding_pose.dart';
 import 'route_panels.dart';
 import 'route_view.dart';
-import 'summary_screen.dart';
 
 const _panel = Color(0xff11132a);
 const _quiet = Color(0xffc9c6e8);
@@ -30,7 +30,7 @@ const _figures = [FontFeature.tabularFigures()];
 
 /// A ride up a route: the road from behind the rider, the map, the profile and
 /// the live numbers. The trainer's slope follows the route. Closes with the
-/// [Ride] that was still being recorded, if any.
+/// [Ride] the rider saved, if any.
 class RouteRideScreen extends StatefulWidget {
   const RouteRideScreen({
     super.key,
@@ -156,6 +156,9 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     final choice = await _read(settings.readRider);
     final best = await _read(() => settings.readBest(widget.route.id));
     if (!mounted) return;
+    // The ride records itself. Starting it sets the distance back to nothing.
+    _recorder.start();
+    _counted = 0;
     final ride = RouteRide(
       _track,
       startAt: RouteRideScreen.startAt,
@@ -202,7 +205,6 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     final meters = total - _counted;
     _counted = total;
     final ride = _ride;
-    // Starting a recording sets the total back to nothing.
     if (ride == null || meters <= 0) return;
     final now = trainer.now();
     final kmh = trainer.speed.value ?? 0;
@@ -214,7 +216,6 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     final news = ride.advance(meters, seconds);
     if (news != null) _announce(news);
     _followSlope();
-    if (ride.finished) unawaited(_keepBest());
     if (_still) _show(0);
     _figuresChanged.value++;
   }
@@ -312,50 +313,22 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     }
   }
 
-  /// Ends the recording and asks what to do with it; the ride goes on.
-  Future<void> _stopRecording() async {
-    final ride = await _recorder.stop();
-    if (ride == null || !mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SummaryScreen(
-          ride: ride,
-          store: widget.store,
-          exporter: widget.exporter,
-          discardOnLeave: true,
-        ),
-      ),
-    );
-  }
-
   Future<void> _confirmEnd() async {
-    final end = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('End ride?'),
-        content: Text(
-          _recorder.recording.value
-              ? 'You will be asked whether to save the recording.'
-              : 'Nothing is being recorded.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep riding'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('End ride'),
-          ),
-        ],
-      ),
-    );
-    if (end != true || !mounted || _ending) return;
+    if (_ending) return;
     _ending = true;
-    await _keepBest();
-    final ride = await _recorder.stop();
+    final end = await endRide(
+      context,
+      recorder: _recorder,
+      store: widget.store,
+    );
+    if (end == null) {
+      _ending = false;
+      return;
+    }
+    // Only a ride that was saved can become the one to chase.
+    if (end.kept != null) await _keepBest();
     await trainer.disconnect();
-    if (mounted) Navigator.of(context).pop<Ride>(ride);
+    if (mounted) Navigator.of(context).pop<Ride>(end.kept);
   }
 
   @override
@@ -373,8 +346,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
               final wide = box.maxWidth > box.maxHeight;
               final controls = RideControls(
                 trainer: trainer,
-                recorder: _recorder,
-                onStop: _stopRecording,
+                onEnd: _confirmEnd,
                 slopeButtons: false,
               );
               if (wide) {

@@ -13,6 +13,7 @@ import '../trainer/trainer_controller.dart';
 import '../workouts/workout.dart';
 import '../workouts/workout_runner.dart';
 import 'average_power.dart';
+import 'end_ride.dart';
 import 'format.dart';
 import 'ftp_dialog.dart';
 import 'link_status.dart';
@@ -20,11 +21,10 @@ import 'live_text.dart';
 import 'power_gauge.dart';
 import 'ride_controls.dart';
 import 'road_scene.dart';
-import 'summary_screen.dart';
 import 'workout_panel.dart';
 
-/// The road ahead with the live numbers, the slope and recording. Closes with the [Ride] that
-/// was still being recorded, if any.
+/// The road ahead with the live numbers and the slope. Closes with the [Ride]
+/// the rider saved, if any.
 class RideScreen extends StatefulWidget {
   const RideScreen({
     super.key,
@@ -62,6 +62,7 @@ class _RideScreenState extends State<RideScreen> {
   late final _averagePower = AveragePower(trainer);
   final _ftp = ValueNotifier<int?>(null);
   final _maxHeartRate = ValueNotifier<int?>(null);
+  bool _asking = false;
   bool _ending = false;
   WorkoutRunner? _runner;
   bool _resultShown = false;
@@ -98,7 +99,10 @@ class _RideScreenState extends State<RideScreen> {
     } catch (error) {
       debugPrint('Reading the rider settings failed: $error');
     }
-    if (mounted) _startWorkout();
+    if (!mounted) return;
+    // The ride records itself; it begins when the rider first pedals.
+    _recorder.start();
+    _startWorkout();
   }
 
   void _startWorkout() {
@@ -174,48 +178,22 @@ class _RideScreenState extends State<RideScreen> {
     }
   }
 
-  /// Ends the recording and asks what to do with it; the ride goes on.
-  Future<void> _stopRecording() async {
-    final ride = await _recorder.stop();
-    if (ride == null || !mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => SummaryScreen(
-          ride: ride,
-          store: widget.store,
-          exporter: widget.exporter,
-          discardOnLeave: true,
-        ),
-      ),
-    );
-  }
-
   Future<void> _confirmEnd() async {
-    final end = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('End ride?'),
-        content: Text(
-          '${_recorder.recording.value ? 'You will be asked whether to save the recording.' : 'Nothing is being recorded.'}'
-          '${_led && widget.workout!.isTest ? '\n\nFor a test result, press “I’m done” instead.' : ''}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Keep riding'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('End ride'),
-          ),
-        ],
-      ),
+    if (_asking || _ending) return;
+    _asking = true;
+    final end = await endRide(
+      context,
+      recorder: _recorder,
+      store: widget.store,
+      note: _led && widget.workout!.isTest
+          ? 'For a test result, press “I’m done” instead.'
+          : null,
     );
-    if (end != true || !mounted || _ending) return;
+    _asking = false;
+    if (end == null) return;
     _ending = true;
-    final ride = await _recorder.stop();
     await trainer.disconnect();
-    if (mounted) Navigator.of(context).pop<Ride>(ride);
+    if (mounted) Navigator.of(context).pop<Ride>(end.kept);
   }
 
   @override
@@ -357,12 +335,8 @@ class _RideScreenState extends State<RideScreen> {
     );
   }
 
-  Widget get _controls => RideControls(
-    trainer: trainer,
-    recorder: _recorder,
-    onStop: _stopRecording,
-    runner: _runner,
-  );
+  Widget get _controls =>
+      RideControls(trainer: trainer, onEnd: _confirmEnd, runner: _runner);
 
   Widget _upright() => LayoutBuilder(
     builder: (context, box) => Column(
@@ -454,7 +428,7 @@ class _DragToSlopeState extends State<_DragToSlope> {
   }
 }
 
-/// What is going on, and for how long while recording.
+/// What is going on, and for how long.
 class _Title extends StatelessWidget {
   const _Title({
     required this.trainer,
@@ -462,7 +436,7 @@ class _Title extends StatelessWidget {
     required this.name,
   });
 
-  /// Shown while not recording.
+  /// Shown until the ride begins.
   final String name;
 
   final TrainerController trainer;
@@ -477,7 +451,7 @@ class _Title extends StatelessWidget {
         trainer.movingTime,
       ]),
       builder: (context, _) {
-        if (!recorder.recording.value) return Text(name);
+        if (!recorder.hasRide) return Text(name);
         final time = formatDuration(trainer.movingTime.value);
         if (trainer.paused.value) return Text('Paused $time');
         return Row(

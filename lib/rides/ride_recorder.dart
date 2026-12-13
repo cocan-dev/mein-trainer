@@ -6,7 +6,7 @@ import '../trainer/trainer_controller.dart';
 import 'ride.dart';
 import 'ride_store.dart';
 
-/// Writes down the ride once per second, from when the rider says so.
+/// Writes down the ride once per second, from when the rider first pedals.
 ///
 /// While the trainer is out of reach nothing is written, and the recording
 /// carries on after reconnecting.
@@ -18,6 +18,9 @@ class RideRecorder {
   final ValueListenable<int?>? _heartRate;
 
   final recording = ValueNotifier(false);
+
+  /// Whether anything has been written down: a ride worth asking about.
+  bool get hasRide => _id != null;
 
   /// Set when samples cannot be written.
   final problem = ValueNotifier<String?>(null);

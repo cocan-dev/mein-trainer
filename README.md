@@ -6,8 +6,9 @@ Bluetooth (FTMS, or Tacx FE-C for trainers without it). Requirements: [docs/requ
 Version 1: connect the trainer, see power, cadence, speed, distance and moving
 time, and ride with a slope you set.
 
-Rides are recorded on the phone. At the end you see a summary and can save or
-share the ride as a FIT file, which Strava and Garmin Connect accept.
+Every ride is recorded on the phone as you pedal. At the end you choose whether
+to save it; a saved ride can be shared as a FIT file, which Strava and Garmin
+Connect accept.
 
 ## Run
 

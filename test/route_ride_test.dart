@@ -164,7 +164,9 @@ void main() {
 
     await tester.tap(find.byTooltip('End ride'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'End ride'));
+    // Saved, so these times become the ride to chase.
+    expect(settings.bests, isEmpty);
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
     expect(fake.connected, isFalse);
@@ -197,7 +199,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining(' km'), findsWidgets);
-    expect(find.byTooltip('Record'), findsOneWidget);
+    expect(find.byTooltip('Pause'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -235,7 +237,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.byTooltip('Record'), findsOneWidget);
+      expect(find.byTooltip('Pause'), findsOneWidget);
     });
   }
 }
