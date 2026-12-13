@@ -45,6 +45,16 @@ Color slopeColor(double percent) => switch (percent) {
   _ => const Color(0xfff0665c),
 };
 
+/// The colors of a route: along the edges of the road, the map and the
+/// profile. Always shown with the figure, never alone.
+// Rounded first: a 9 % stretch works out as 8.999999.
+Color gradeColor(double percent) => switch ((percent * 10).round() / 10) {
+  >= 11 => const Color(0xffc9342b),
+  >= 9 => const Color(0xfff0622f),
+  >= 6 => const Color(0xfff59a3c),
+  _ => const Color(0xfff5d042),
+};
+
 /// A range of heart rate relative to the maximum.
 class HeartZone {
   const HeartZone(this.number, this.name, this.color);

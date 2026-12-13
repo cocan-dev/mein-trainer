@@ -4,6 +4,7 @@ library;
 import 'dart:io';
 
 import '../ble/ble_transport.dart';
+import 'rider_choice.dart';
 import 'rider_profile.dart';
 
 /// The devices the app connects to by itself.
@@ -25,6 +26,16 @@ abstract interface class SettingsStore {
 
   /// Null forgets the device.
   Future<void> writeDevice(DeviceRole role, FoundDevice? device);
+
+  /// Null when never picked.
+  Future<RiderChoice?> readRider();
+
+  Future<void> writeRider(RiderChoice choice);
+
+  /// The times of the best ride on a route, empty before there is one.
+  Future<List<double>> readBest(String route);
+
+  Future<void> writeBest(String route, List<double> splits);
 }
 
 class FileSettingsStore implements SettingsStore {
@@ -77,6 +88,33 @@ class FileSettingsStore implements SettingsStore {
     if (device == null) return _delete(role.name);
     await _write(role.name, '${device.id}\n${device.name}');
   }
+
+  /// The rider's id on the first line, the jersey's color on the second.
+  @override
+  Future<RiderChoice?> readRider() async {
+    final lines = (await _read('rider'))?.split('\n');
+    if (lines == null || lines.first.isEmpty) return null;
+    return RiderChoice(
+      lines.first,
+      lines.length > 1 ? int.tryParse(lines[1]) : null,
+    );
+  }
+
+  @override
+  Future<void> writeRider(RiderChoice choice) => _write(
+    'rider',
+    [choice.look, if (choice.jersey != null) '${choice.jersey}'].join('\n'),
+  );
+
+  @override
+  Future<List<double>> readBest(String route) async => [
+    for (final line in ((await _read('best-$route')) ?? '').split('\n'))
+      ?double.tryParse(line),
+  ];
+
+  @override
+  Future<void> writeBest(String route, List<double> splits) =>
+      _write('best-$route', splits.join('\n'));
 
   Future<void> _delete(String name) async {
     final file = await _file(name);

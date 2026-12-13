@@ -15,6 +15,7 @@ import '../workouts/workout_runner.dart';
 import 'average_power.dart';
 import 'format.dart';
 import 'ftp_dialog.dart';
+import 'link_status.dart';
 import 'live_text.dart';
 import 'power_gauge.dart';
 import 'ride_controls.dart';
@@ -283,7 +284,7 @@ class _RideScreenState extends State<RideScreen> {
                 SafeArea(
                   child: Column(
                     children: [
-                      _Status(trainer: trainer, recorder: _recorder),
+                      LinkStatus(trainer: trainer, recorder: _recorder),
                       Expanded(child: wide ? _sideways() : _upright()),
                     ],
                   ),
@@ -495,48 +496,6 @@ class _Title extends StatelessWidget {
               ),
             ),
           ],
-        );
-      },
-    );
-  }
-}
-
-/// Connection trouble and other messages, only when there are any.
-class _Status extends StatelessWidget {
-  const _Status({required this.trainer, required this.recorder});
-
-  final TrainerController trainer;
-  final RideRecorder recorder;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        trainer.link,
-        trainer.problem,
-        recorder.problem,
-      ]),
-      builder: (context, _) {
-        final link = trainer.link.value;
-        final problem = trainer.problem.value ?? recorder.problem.value;
-        if (link == LinkState.connected && problem == null) {
-          return const SizedBox.shrink();
-        }
-        return ColoredBox(
-          color: Theme.of(context).colorScheme.errorContainer,
-          child: ListTile(
-            title: Text(
-              link == LinkState.connecting
-                  ? 'Connecting…'
-                  : problem ?? 'Not connected.',
-            ),
-            trailing: link == LinkState.disconnected
-                ? FilledButton(
-                    onPressed: trainer.reconnect,
-                    child: const Text('Reconnect'),
-                  )
-                : null,
-          ),
         );
       },
     );

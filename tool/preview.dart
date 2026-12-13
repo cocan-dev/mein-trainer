@@ -16,13 +16,18 @@ import 'package:mein_trainer/heart_rate/heart_rate.dart';
 import 'package:mein_trainer/rides/ride.dart';
 import 'package:mein_trainer/rides/ride_exporter.dart';
 import 'package:mein_trainer/rides/ride_store.dart';
+import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
+import 'package:mein_trainer/ui/route_ride_screen.dart';
 
 /// The size of a Pixel 10 screen in logical pixels.
 const _phone = Size(412, 915);
 
 void main() {
+  // `?at=5000` begins a route ride 5 km up, to look at the steep parts.
+  RouteRideScreen.startAt =
+      double.tryParse(Uri.base.queryParameters['at'] ?? '') ?? 0;
   runApp(
     ColoredBox(
       color: const Color(0xff444444),
@@ -231,4 +236,21 @@ class _PreviewSettings implements SettingsStore {
   @override
   Future<void> writeDevice(DeviceRole role, FoundDevice? device) async =>
       _devices[role] = device;
+
+  RiderChoice? rider;
+
+  @override
+  Future<RiderChoice?> readRider() async => rider;
+
+  @override
+  Future<void> writeRider(RiderChoice choice) async => rider = choice;
+
+  final bests = <String, List<double>>{};
+
+  @override
+  Future<List<double>> readBest(String route) async => bests[route] ?? const [];
+
+  @override
+  Future<void> writeBest(String route, List<double> splits) async =>
+      bests[route] = splits;
 }

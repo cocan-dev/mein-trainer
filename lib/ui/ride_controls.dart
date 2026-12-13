@@ -17,7 +17,11 @@ class RideControls extends StatelessWidget {
     required this.recorder,
     required this.onStop,
     this.runner,
+    this.slopeButtons = true,
   });
+
+  /// False on a route, which sets the slope itself.
+  final bool slopeButtons;
 
   /// The workout in progress; its buttons take the place of the slope ones.
   final WorkoutRunner? runner;
@@ -45,7 +49,9 @@ class RideControls extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              if (workout == null)
+              if (!slopeButtons)
+                const SizedBox.square(dimension: 64)
+              else if (workout == null)
                 _RoundButton(
                   label: 'Less steep',
                   repeats: true,
@@ -57,7 +63,9 @@ class RideControls extends StatelessWidget {
               else
                 _adjust('Easier', -1, workout),
               Row(spacing: 12, children: _recording(ready)),
-              if (workout == null)
+              if (!slopeButtons)
+                const SizedBox.square(dimension: 64)
+              else if (workout == null)
                 _RoundButton(
                   label: 'Steeper',
                   repeats: true,

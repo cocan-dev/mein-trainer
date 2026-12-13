@@ -7,6 +7,7 @@ import '../heart_rate/heart_rate_monitor.dart';
 import '../rides/ride.dart';
 import '../rides/ride_exporter.dart';
 import '../rides/ride_store.dart';
+import '../routes/route_ride.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
 import '../workouts/workout.dart';
@@ -14,6 +15,7 @@ import 'format.dart';
 import 'profile_card.dart';
 import 'ride_library.dart';
 import 'ride_screen.dart';
+import 'route_ride_screen.dart';
 import 'strap_card.dart';
 import 'summary_screen.dart';
 
@@ -32,7 +34,8 @@ class ScanScreen extends StatefulWidget {
     required this.onOpenRide,
     required this.visible,
     required this.workout,
-    required this.onWorkoutOver,
+    required this.route,
+    required this.onPlanOver,
   });
 
   final BleTransport ble;
@@ -51,8 +54,11 @@ class ScanScreen extends StatefulWidget {
   /// To be done on the next ride, or null for riding freely.
   final Workout? workout;
 
-  /// The workout was ridden, or the rider changed their mind.
-  final VoidCallback onWorkoutOver;
+  /// To be ridden next, or null.
+  final NamedRoute? route;
+
+  /// The workout or route was ridden, or the rider changed their mind.
+  final VoidCallback onPlanOver;
 
   @override
   State<ScanScreen> createState() => _ScanScreenState();
@@ -78,11 +84,17 @@ class _ScanScreenState extends State<ScanScreen> {
     _startScan();
   }
 
-  /// Picking a workout asks to get going, so connect without another tap.
+  bool get _planned => widget.workout != null || widget.route != null;
+
+  /// Picking a workout or a route asks to get going, so connect without another
+  /// tap.
   @override
   void didUpdateWidget(ScanScreen old) {
     super.didUpdateWidget(old);
-    if (widget.workout == null || widget.workout == old.workout) return;
+    if (!_planned ||
+        (widget.workout == old.workout && widget.route == old.route)) {
+      return;
+    }
     if (_connectingTo != null) return;
     _mayAutoConnect = true;
     if (_found.length == 1) {
@@ -119,8 +131,7 @@ class _ScanScreenState extends State<ScanScreen> {
         // Not while something else is in front of this screen.
         if (mounted &&
             _mayAutoConnect &&
-            (device.id == remembered?.id ||
-                (widget.workout != null && remembered == null)) &&
+            (device.id == remembered?.id || (_planned && remembered == null)) &&
             widget.visible &&
             (ModalRoute.of(context)?.isCurrent ?? false)) {
           _connect(device);
@@ -190,18 +201,29 @@ class _ScanScreenState extends State<ScanScreen> {
     final navigator = Navigator.of(context);
     final ride = await navigator.push(
       MaterialPageRoute<Ride>(
-        builder: (_) => RideScreen(
-          trainer: widget.trainer,
-          heartRate: widget.heartRate,
-          store: widget.store,
-          exporter: widget.exporter,
-          settings: widget.settings,
-          keepAwake: widget.keepAwake,
-          workout: widget.workout,
-        ),
+        builder: (_) => switch (widget.route) {
+          final route? => RouteRideScreen(
+            route: route,
+            trainer: widget.trainer,
+            heartRate: widget.heartRate,
+            store: widget.store,
+            exporter: widget.exporter,
+            settings: widget.settings,
+            keepAwake: widget.keepAwake,
+          ),
+          null => RideScreen(
+            trainer: widget.trainer,
+            heartRate: widget.heartRate,
+            store: widget.store,
+            exporter: widget.exporter,
+            settings: widget.settings,
+            keepAwake: widget.keepAwake,
+            workout: widget.workout,
+          ),
+        },
       ),
     );
-    if (mounted && widget.workout != null) widget.onWorkoutOver();
+    if (mounted && _planned) widget.onPlanOver();
     if (ride != null && mounted) {
       await navigator.push(
         MaterialPageRoute<void>(
@@ -250,7 +272,20 @@ class _ScanScreenState extends State<ScanScreen> {
                       trailing: IconButton(
                         tooltip: 'Ride freely instead',
                         icon: const Icon(Icons.close),
-                        onPressed: widget.onWorkoutOver,
+                        onPressed: widget.onPlanOver,
+                      ),
+                    ),
+                  ),
+                if (widget.route case final route?)
+                  Card(
+                    color: Theme.of(context).colorScheme.secondaryContainer,
+                    child: ListTile(
+                      leading: const Icon(Icons.terrain),
+                      title: Text('Next: ${route.name}'),
+                      trailing: IconButton(
+                        tooltip: 'Ride freely instead',
+                        icon: const Icon(Icons.close),
+                        onPressed: widget.onPlanOver,
                       ),
                     ),
                   ),
@@ -351,11 +386,7 @@ class _ScanScreenState extends State<ScanScreen> {
                           Text('Connecting…'),
                         ],
                       )
-                    : Text(
-                        widget.workout == null
-                            ? 'Connect'
-                            : 'Connect and start',
-                      ),
+                    : Text(!_planned ? 'Connect' : 'Connect and start'),
               ),
             ),
           ],

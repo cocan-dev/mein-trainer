@@ -1,57 +1,103 @@
 import 'dart:math';
 import 'dart:ui';
+import 'dart:ui' as ui show Gradient;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../routes/route_track.dart';
+import 'effort.dart';
+import 'ride_art.dart';
+import 'rider_art.dart';
 
-/// Where the riders are, told to the view every frame.
+/// Someone else on the road.
+class OtherRider {
+  OtherRider(
+    this.look,
+    this.jersey,
+    this.lane,
+    this.tag, {
+    this.faded = false,
+    this.distance = 0,
+  });
+
+  /// The id of the drawn rider.
+  final String look;
+  final Color jersey;
+
+  /// Metres to the right of the middle of the road.
+  final double lane;
+
+  /// Written over the head.
+  final String tag;
+
+  /// Seen through, as a ride of another day is.
+  final bool faded;
+  double distance;
+}
+
+/// Where the riders are, told to the views every frame.
 class RideMotion extends ChangeNotifier {
   /// Metres along the route.
   double distance = 0;
 
-  /// The turn of the pedals, in radians.
+  /// Turns of the pedals.
   double pedals = 0;
 
-  /// How far the best ride is in front, in metres; behind if negative.
-  double ghostAhead = 0;
+  /// Seconds the view has been alive, for flags and confetti.
+  double clock = 0;
+
+  /// In km/h.
+  double speed = 0;
+
+  final others = <OtherRider>[];
 
   void move({
     required double distance,
     required double pedals,
-    double? ghostAhead,
+    double? clock,
+    double? speed,
   }) {
     this.distance = distance;
     this.pedals = pedals;
-    this.ghostAhead = ghostAhead ?? this.ghostAhead;
+    this.clock = clock ?? this.clock;
+    this.speed = speed ?? this.speed;
     notifyListeners();
   }
 }
 
 /// The road ahead seen from behind the rider, bending and climbing as the route
-/// does. Everything is flat shapes, and the ground and road go to the graphics
-/// chip in one call, so that it stays cheap on a phone.
+/// does. Ground and road are flat shapes that go to the graphics chip in one
+/// call, and everything else is a picture drawn once, so that it stays cheap on
+/// a phone.
 class RouteViewPainter extends CustomPainter {
   RouteViewPainter({
     required this.track,
     required this.motion,
+    required this.art,
+    required this.rider,
+    required this.jersey,
     this.scenery = 1,
     this.topInset = 0,
   }) : super(repaint: motion);
 
   final RouteTrack track;
   final RideMotion motion;
+  final RideArt art;
+
+  /// The id of the rider followed, and the color they wear.
+  final String rider;
+  final Color jersey;
 
   /// How thickly trees and rocks stand; 1 is normal.
   final int scenery;
 
-  /// Room taken at the top by panels, which the small map stays clear of.
+  /// Room taken at the top by panels, which the sun stays clear of.
   final double topInset;
 
   /// Metres the eye is behind the rider and above the road.
-  static const _back = 6.8;
-  static const _eye = 2.6;
+  static const _back = 5.4;
+  static const _eye = 2.4;
 
   /// Slopes are drawn steeper than they are, to be felt.
   static const _exaggeration = 2.0;
@@ -60,6 +106,9 @@ class RouteViewPainter extends CustomPainter {
   static const _first = 2.5;
   static const _growth = 1.08;
   static const _cuts = 64;
+
+  /// From this slope on the rider stands on the pedals.
+  static const _standing = 10.5;
 
   final _distance = Float64List(_cuts);
   final _x = Float64List(_cuts);
@@ -70,9 +119,7 @@ class RouteViewPainter extends CustomPainter {
   final _hiddenBelow = Float64List(_cuts);
 
   final _land = _Triangles(6000);
-  final _objects = _Triangles(12000);
-  final _signs = <int, TextPainter>{};
-  _RouteMap? _map;
+  final _sprite = Paint()..filterQuality = FilterQuality.low;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -84,7 +131,8 @@ class RouteViewPainter extends CustomPainter {
     final focal = min(h * 0.72, w * 1.6);
     final here = track.heading(d);
     final base = track.elevation(d);
-    final high = d > track.length * 0.7;
+    // How far up the climb, from 0 to 1.
+    final climbed = d / track.length;
 
     var count = 0;
     var z = _first;
@@ -106,14 +154,13 @@ class RouteViewPainter extends CustomPainter {
       z *= _growth;
     }
 
-    final top = _layLand(w, h, count, high, focal);
-    _paintSky(canvas, w, top, horizon, here, high);
+    final top = _layLand(w, h, count, climbed, focal);
+    _paintSky(canvas, w, top, horizon, here, climbed);
     _land.paint(canvas);
-    _standScenery(count);
-    _objects.paint(canvas);
-    _paintSigns(canvas, count);
-    _paintRiders(canvas, size, count, horizon, focal, here);
-    _paintMap(canvas, w);
+    _paintRoadside(canvas, count, focal);
+    _paintSpeed(canvas, size, horizon);
+    _paintRider(canvas, size, horizon, focal, here);
+    if (d > track.length - 60) _paintConfetti(canvas, size);
   }
 
   /// Lays ground and road from the rider outwards, so that nothing is painted
@@ -121,14 +168,20 @@ class RouteViewPainter extends CustomPainter {
   ///
   /// The colored bands and the dashes are cut where they lie on the road, not
   /// where the stretches happen to end, so they slide past rather than jump.
-  double _layLand(double w, double h, int count, bool high, double focal) {
+  double _layLand(double w, double h, int count, double climbed, double focal) {
+    // Meadow, then bare rock, then snow.
+    final (odd, even) = climbed > 0.86
+        ? (0xffdfe4ee, 0xffd3d9e6)
+        : climbed > 0.66
+        ? (0xff77765f, 0xff6e6d58)
+        : (0xff568039, 0xff4c7234);
     var top = h;
     for (var i = 0; i < count - 1; i++) {
       _hiddenBelow[i] = top;
       if (_y[i + 1] >= top) continue;
       final from = _distance[i];
       final to = _distance[i + 1];
-      final edge = _edge(track.grade(from));
+      final edge = gradeColor(track.grade(from)).toARGB32();
 
       var s = from;
       while (s < to) {
@@ -136,21 +189,9 @@ class RouteViewPainter extends CustomPainter {
         final end = min(to, (band + 1) * 10.0);
         final stripe = band.isOdd;
         _span(i, s, end, top, focal, (xa, ya, a, xb, yb, b) {
-          _land.quad(
-            0,
-            yb,
-            w,
-            yb,
-            w,
-            ya,
-            0,
-            ya,
-            high
-                ? (stripe ? 0xff6e7259 : 0xff676b52)
-                : (stripe ? 0xff557838 : 0xff4c6b3c),
-          );
-          _strip(xa, ya, a, xb, yb, b, 2.65, edge);
-          _strip(xa, ya, a, xb, yb, b, 2.4, stripe ? 0xff3a3d4c : 0xff353846);
+          _land.quad(0, yb, w, yb, w, ya, 0, ya, stripe ? odd : even);
+          _strip(xa, ya, a, xb, yb, b, 2.75, edge);
+          _strip(xa, ya, a, xb, yb, b, 2.45, stripe ? 0xff3b3e4e : 0xff373a49);
         });
         s = end;
       }
@@ -231,45 +272,93 @@ class RouteViewPainter extends CustomPainter {
     color,
   );
 
-  static int _edge(double grade) => grade >= 11
-      ? 0xffc9342b
-      : grade >= 9
-      ? 0xfff0622f
-      : grade >= 6
-      ? 0xfff59a3c
-      : 0xfff5d042;
-
+  /// The sky goes from morning to evening as the climb goes on.
   void _paintSky(
     Canvas canvas,
     double w,
     double top,
     double horizon,
     double here,
-    bool high,
+    double climbed,
   ) {
+    Color between(int a, int b, double t) => Color.lerp(Color(a), Color(b), t)!;
+    final late = climbed > 0.55;
+    final t = (late ? (climbed - 0.55) / 0.45 : climbed / 0.55).clamp(0.0, 1.0);
     canvas.drawRect(
       Rect.fromLTWH(0, 0, w, top + 1),
-      Paint()..color = const Color(0xff7fa6cf),
+      Paint()
+        ..shader = ui.Gradient.linear(Offset.zero, Offset(0, horizon * 1.1), [
+          late
+              ? between(0xff5b84c4, 0xff2c2f63, t)
+              : between(0xff6fa8dc, 0xff5b84c4, t),
+          late
+              ? between(0xffffd9a0, 0xffff8a65, t)
+              : between(0xffcfe6f5, 0xffffd9a0, t),
+        ]),
     );
-    void ridge(Color color, double foot, double tall, double pace, int seed) {
+    // The sun goes down.
+    canvas.drawCircle(
+      Offset(
+        (w * 0.72 - here * 140) % w,
+        topInset + horizon * (0.25 + climbed * 0.45),
+      ),
+      16,
+      Paint()..color = Color(climbed > 0.55 ? 0xffffd27a : 0xfffff6d8),
+    );
+
+    void ridge(
+      Color color,
+      double foot,
+      double tall,
+      double pace,
+      int seed, {
+      bool snow = false,
+    }) {
       final gap = w / 4;
       final shift = -here * pace;
       final first = (-shift / gap).floor() - 1;
+      final peaks = [
+        for (var i = first; i < first + 8; i++)
+          Offset(
+            i * gap + shift,
+            horizon * foot - _random(i + seed) * horizon * tall,
+          ),
+      ];
       final path = Path()..moveTo(-gap * 2, top + 1);
-      for (var i = first; i < first + 8; i++) {
-        path.lineTo(
-          i * gap + shift,
-          horizon * foot - _random(i + seed) * horizon * tall,
-        );
+      for (final p in peaks) {
+        path.lineTo(p.dx, p.dy);
       }
       path
         ..lineTo(w + gap * 2, top + 1)
         ..close();
       canvas.drawPath(path, Paint()..color = color);
+      if (!snow) return;
+      final white = Paint()..color = const Color(0xfff2f4fb);
+      for (var i = 1; i < peaks.length - 1; i++) {
+        final p = peaks[i], a = peaks[i - 1], b = peaks[i + 1];
+        if (p.dy >= a.dy || p.dy >= b.dy) continue;
+        canvas.drawPath(
+          Path()..addPolygon([
+            p,
+            Offset.lerp(p, b, 0.3)!,
+            Offset(p.dx + 4, p.dy + (b.dy - p.dy) * 0.2),
+            Offset(p.dx - 6, p.dy + (a.dy - p.dy) * 0.33),
+            Offset.lerp(p, a, 0.3)!,
+          ], true),
+          white,
+        );
+      }
     }
 
-    ridge(const Color(0xff8d86a0), 0.86, 0.55, 90, 3);
-    ridge(Color(high ? 0xff6d6a66 : 0xff4f7048), 1.02, 0.3, 180, 11);
+    ridge(
+      between(0xff8d97b5, 0xff6a5f86, climbed),
+      0.9,
+      0.7,
+      90,
+      3,
+      snow: true,
+    );
+    ridge(between(0xff55795a, 0xff4d4a62, climbed), 1.04, 0.34, 180, 11);
   }
 
   /// A number from 0 to 1 that is the same every time for the same [n].
@@ -278,369 +367,304 @@ class RouteViewPainter extends CustomPainter {
     return v - v.floorToDouble();
   }
 
-  /// Trees, houses and rocks, the farthest first.
-  void _standScenery(int count) {
-    final every = 11.0 / scenery;
-    for (var i = count - 2; i >= 0; i--) {
-      final from = _distance[i];
-      final to = _distance[i + 1];
-      for (var n = (to / every).ceil() - 1; n * every >= from; n--) {
-        if (n * every >= to || n < 0 || _random(n) < 0.25) continue;
-        final part = (n * every - from) / (to - from);
-        final y = _y[i] + (_y[i + 1] - _y[i]) * part;
-        if (y > _hiddenBelow[i] + 1) continue;
-        final scale = _scale[i] + (_scale[i + 1] - _scale[i]) * part;
-        final side = _random(n + 5) < 0.5 ? -1 : 1;
-        final out = 4.5 + _random(n + 9) * 14;
-        final x = _x[i] + (_x[i + 1] - _x[i]) * part + side * out * scale;
-        final u = scale * 0.8;
-        if (n * every > track.length * 0.7) {
-          _rock(x, y, u);
-        } else if (_random(n + 2) < 0.04) {
-          _house(x, y, u);
-        } else {
-          _tree(x, y, u);
-        }
-      }
+  /// Where the road is [s] metres into the route, or null when out of sight.
+  ({double x, double y, double unit, double z})? _spot(
+    double s,
+    int count,
+    double focal,
+  ) {
+    if (s <= _distance[0] || s >= _distance[count - 1]) return null;
+    var i = 0;
+    while (_distance[i + 1] < s) {
+      i++;
+    }
+    final t = (s - _distance[i]) / (_distance[i + 1] - _distance[i]);
+    final y = _y[i] + (_y[i + 1] - _y[i]) * t;
+    if (y > _hiddenBelow[i] + 1) return null;
+    final unit = _scale[i] + (_scale[i + 1] - _scale[i]) * t;
+    return (
+      x: _x[i] + (_x[i + 1] - _x[i]) * t,
+      y: y,
+      unit: unit,
+      z: focal / unit,
+    );
+  }
+
+  /// Every [every] metres of the road in sight, numbered from the start.
+  Iterable<(int, double)> _along(double every, int count) sync* {
+    for (
+      var n = (_distance[count - 1] / every).ceil() - 1;
+      n >= 0 && n * every >= _distance[0];
+      n--
+    ) {
+      yield (n, n * every);
     }
   }
 
-  void _tree(double x, double y, double u) {
-    _objects
-      ..quad(
-        x - u * 0.18,
-        y,
-        x - u * 0.18,
-        y - u,
-        x + u * 0.18,
-        y - u,
-        x + u * 0.18,
-        y,
-        0xff4a3526,
-      )
-      ..triangle(
-        x - u * 1.6,
-        y - u * 0.8,
-        x,
-        y - u * 3.6,
-        x + u * 1.6,
-        y - u * 0.8,
-        0xff24462a,
-      )
-      ..triangle(
-        x - u * 1.2,
-        y - u * 2.2,
-        x,
-        y - u * 5,
-        x + u * 1.2,
-        y - u * 2.2,
-        0xff2c5433,
-      );
+  /// Everything that stands by the road or rides on it, the farthest first.
+  void _paintRoadside(Canvas canvas, int count, double focal) {
+    final things = <(double, void Function())>[];
+    final atlas = art.scenery;
+
+    void stamp(Rect from, double x, double y, double wide, double tall) =>
+        canvas.drawImageRect(
+          atlas,
+          from,
+          Rect.fromLTWH(x - wide / 2, y - tall, wide, tall),
+          _sprite,
+        );
+
+    for (final (n, s) in _along(9 / scenery, count)) {
+      if (_random(n) < 0.22) continue;
+      final p = _spot(s, count, focal);
+      if (p == null) continue;
+      final side = _random(n + 5) < 0.5 ? -1 : 1;
+      final u = p.unit;
+      final x = p.x + side * (5 + _random(n + 9) * 13) * u;
+      final high = s > track.length * 0.7;
+      things.add((
+        p.z,
+        () {
+          if (high) {
+            stamp(
+              rockSprite,
+              x,
+              p.y,
+              u * (2 + _random(n + 3) * 2.5),
+              u * (1.2 + _random(n + 4) * 1.6),
+            );
+          } else if (_random(n + 2) < 0.04) {
+            stamp(houseSprite, x + side * 3 * u, p.y, u * 6, u * 5.2);
+          } else {
+            stamp(
+              pineSprites[n % 3],
+              x,
+              p.y,
+              u * (2.6 + _random(n + 1)),
+              u * (4.6 + _random(n + 1) * 2),
+            );
+          }
+        },
+      ));
+    }
+
+    // People come out where it is steep, and near the top.
+    bool busy(double s) => track.grade(s) >= 9 || s > track.length - 900;
+    for (final (n, s) in _along(2.6, count)) {
+      if (_random(n + 31) < 0.35 || !busy(s)) continue;
+      final p = _spot(s, count, focal);
+      if (p == null || p.z > 150) continue;
+      final side = _random(n + 32) < 0.5 ? -1 : 1;
+      final x = p.x + side * (3.2 + _random(n + 33) * 1.6) * p.unit;
+      final pose = (motion.clock / 0.26 + _random(n) * 4).floor() & 1;
+      things.add((
+        p.z,
+        () => stamp(fanSprite(n % 6, pose), x, p.y, p.unit * 1.2, p.unit * 2),
+      ));
+    }
+
+    // Chalk on the steep parts.
+    for (final (n, s) in _along(70, count)) {
+      if (track.grade(s) < 9) continue;
+      final p = _spot(s, count, focal);
+      if (p == null || p.z < 5) continue;
+      things.add((
+        p.z + 0.1,
+        () => art.write(
+          canvas,
+          const ['ALLEZ!', 'GO GO GO', 'HOPP!', 'FORZA'][n % 4],
+          Offset(p.x, p.y),
+          size: 62,
+          color: const Color(0x99ffffff),
+          scale: p.unit / 40,
+          squash: (_eye * 3.2 / p.z).clamp(0.12, 0.9),
+        ),
+      ));
+    }
+
+    void arch(double s, String text, int color) {
+      final p = _spot(s, count, focal);
+      if (p == null) return;
+      things.add((
+        p.z,
+        () {
+          final u = p.unit;
+          final half = 3.3 * u, high = 4.2 * u, post = 0.35 * u;
+          final beam = 0.9 * u;
+          final paint = Paint()..color = Color(color);
+          canvas
+            ..drawRect(
+              Rect.fromLTWH(p.x - half - post, p.y - high, post, high),
+              paint,
+            )
+            ..drawRect(Rect.fromLTWH(p.x + half, p.y - high, post, high), paint)
+            ..drawRect(
+              Rect.fromLTWH(
+                p.x - half - post,
+                p.y - high - beam,
+                2 * (half + post),
+                beam,
+              ),
+              paint,
+            );
+          art.write(
+            canvas,
+            text,
+            Offset(p.x, p.y - high - beam / 2),
+            size: 38,
+            scale: u / 60,
+          );
+        },
+      ));
+    }
+
+    arch(track.length - 1000, '1 KM TO THE TOP', 0xffc9342b);
+    arch(track.length - 5, 'SUMMIT', 0xff11132a);
+    for (var s = 2000.0; s < track.length - 1500; s += 3000) {
+      arch(s, '${s ~/ 1000} KM', 0xff2f4fa8);
+    }
+
+    // A sign at each hairpin, counted down to the top.
+    for (var b = 0; b < track.bends.length; b++) {
+      final p = _spot(track.bends[b], count, focal);
+      if (p == null) continue;
+      things.add((
+        p.z,
+        () {
+          final u = p.unit;
+          final x = p.x - 4.3 * u;
+          canvas
+            ..drawRect(
+              Rect.fromLTWH(x - 0.06 * u, p.y - 2 * u, 0.12 * u, 2 * u),
+              Paint()..color = const Color(0xffdddddd),
+            )
+            ..drawRect(
+              Rect.fromLTWH(x - 1.5 * u, p.y - 3.1 * u, 3 * u, 1.2 * u),
+              Paint()..color = Colors.white,
+            );
+          art.write(
+            canvas,
+            'bend ${track.bends.length - b}',
+            Offset(x, p.y - 2.5 * u),
+            size: 40,
+            color: const Color(0xff11132a),
+            scale: u * 0.75 / 40,
+          );
+        },
+      ));
+    }
+
+    for (final (i, other) in motion.others.indexed) {
+      final p = _spot(other.distance, count, focal);
+      if (p == null || p.z < _back + 1.5) continue;
+      things.add((
+        p.z,
+        () {
+          final k = 1.95 * p.unit / riderHeight;
+          final x = p.x + other.lane * p.unit;
+          art
+              .rider(other.look, other.jersey)
+              .paint(
+                canvas,
+                Offset(x, p.y),
+                k,
+                // Each pedals at its own place in the stroke.
+                motion.pedals * 0.93 + i * 0.22,
+                other.faded
+                    ? (Paint()..color = const Color(0x80ffffff))
+                    : _sprite,
+              );
+          if (p.z > 90) return;
+          final head = p.y - 255 * k - 9;
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(
+              Rect.fromCenter(
+                center: Offset(x, head),
+                width: art.widthOf(other.tag, 13) + 12,
+                height: 19,
+              ),
+              const Radius.circular(5),
+            ),
+            Paint()..color = const Color(0xe611132a),
+          );
+          art.write(canvas, other.tag, Offset(x, head), size: 13);
+        },
+      ));
+    }
+
+    things.sort((a, b) => b.$1.compareTo(a.$1));
+    for (final (_, paint) in things) {
+      paint();
+    }
   }
 
-  void _house(double x, double y, double u) {
-    _objects
-      ..quad(
-        x - u * 2.5,
-        y,
-        x - u * 2.5,
-        y - u * 3,
-        x + u * 2.5,
-        y - u * 3,
-        x + u * 2.5,
-        y,
-        0xffe8ddd0,
-      )
-      ..triangle(
-        x - u * 3,
-        y - u * 3,
-        x,
-        y - u * 5,
-        x + u * 3,
-        y - u * 3,
-        0xff8c3f2e,
-      );
-  }
-
-  void _rock(double x, double y, double u) {
-    _objects
-      ..triangle(x - u * 2, y, x - u, y - u * 1.8, x + u * 1.8, y, 0xffa8a296)
-      ..triangle(
-        x - u,
-        y - u * 1.8,
-        x + u * 0.4,
-        y - u * 1.2,
-        x - u * 0.3,
-        y,
-        0xffcbc5b6,
-      );
-  }
-
-  /// A sign by the road at each hairpin, counted down to the top.
-  void _paintSigns(Canvas canvas, int count) {
-    for (var b = track.bends.length - 1; b >= 0; b--) {
-      final at = track.bends[b];
-      if (at <= _distance[0] || at >= _distance[count - 1]) continue;
-      var i = 0;
-      while (_distance[i + 1] < at) {
-        i++;
-      }
-      final part = (at - _distance[i]) / (_distance[i + 1] - _distance[i]);
-      final y = _y[i] + (_y[i + 1] - _y[i]) * part;
-      if (y > _hiddenBelow[i] + 1) continue;
-      final scale = _scale[i] + (_scale[i + 1] - _scale[i]) * part;
-      final x = _x[i] + (_x[i + 1] - _x[i]) * part - 4.2 * scale;
+  /// Lines rushing past when going fast.
+  void _paintSpeed(Canvas canvas, Size size, double horizon) {
+    final fast = motion.speed - 19;
+    if (fast <= 0) return;
+    final paint = Paint()
+      ..color = Color.fromRGBO(255, 255, 255, (fast / 30).clamp(0.0, 0.4))
+      ..strokeWidth = 2;
+    for (var i = 0; i < 14; i++) {
+      final t = (motion.clock / 0.3 + _random(i)) % 1;
+      final side = i.isOdd ? 1.0 : -1.0;
+      final y = horizon + (size.height - horizon) * _random(i + 40);
+      final x = size.width * (0.5 + side * (0.2 + t * 0.4));
       canvas.drawLine(
         Offset(x, y),
-        Offset(x, y - scale * 2),
-        Paint()
-          ..color = const Color(0xffdddddd)
-          ..strokeWidth = scale * 0.12,
+        Offset(x + side * 30 * t, y + 14 * t),
+        paint,
       );
-      canvas.drawRect(
-        Rect.fromLTWH(x - scale * 1.5, y - scale * 3, scale * 3, scale * 1.2),
-        Paint()..color = Colors.white,
-      );
-      // Laid out once per sign, then only stretched.
-      final text = _signs.putIfAbsent(
-        b,
-        () => TextPainter(
-          text: TextSpan(
-            text: 'bend ${track.bends.length - b}',
-            style: const TextStyle(
-              fontFamily: 'Outfit',
-              fontSize: 40,
-              fontWeight: FontWeight.w600,
-              color: Color(0xff11132a),
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout(),
-      );
-      canvas
-        ..save()
-        ..translate(x, y - scale * 2.4)
-        ..scale(scale * 0.75 / 40);
-      text.paint(canvas, Offset(-text.width / 2, -text.height / 2));
-      canvas.restore();
     }
   }
 
-  void _paintRiders(
+  void _paintRider(
     Canvas canvas,
     Size size,
-    int count,
     double horizon,
     double focal,
     double here,
   ) {
     final d = motion.distance;
-    final ghost = d + motion.ghostAhead;
-    if (motion.ghostAhead > 3 && ghost < _distance[count - 1]) {
-      var i = 0;
-      while (_distance[i + 1] < ghost) {
-        i++;
-      }
-      final part = (ghost - _distance[i]) / (_distance[i + 1] - _distance[i]);
-      final y = _y[i] + (_y[i + 1] - _y[i]) * part;
-      if (y <= _hiddenBelow[i] + 1) {
-        final scale = _scale[i] + (_scale[i + 1] - _scale[i]) * part;
-        final x = _x[i] + (_x[i + 1] - _x[i]) * part - 1.2 * scale;
-        _cyclist(
-          canvas,
-          Offset(x, y),
-          1.75 * scale,
-          motion.pedals * 0.95,
-          0,
-          const Color(0x99ffffff),
-          faded: true,
-        );
-      }
-    }
-
-    final bend = (track.heading(d + 30) - here).clamp(-1.0, 1.0);
-    final sway = track.grade(d) >= 11 ? 0.05 : 0.012;
-    _cyclist(
-      canvas,
-      Offset(size.width / 2, horizon + _eye * focal / _back),
-      1.75 * focal / _back,
-      motion.pedals,
-      bend * 0.22 + sin(motion.pedals) * sway,
-      const Color(0xff1d9e75),
+    final foot = Offset(size.width / 2, horizon + _eye * focal / _back);
+    final k = 1.95 * focal / _back / riderHeight;
+    final lean = (track.heading(d + 30) - here).clamp(-1.0, 1.0) * 0.2;
+    canvas.drawOval(
+      Rect.fromCenter(center: foot, width: 80 * k, height: 16 * k),
+      Paint()..color = const Color(0x66000000),
     );
-  }
-
-  /// A rider seen from behind, [height] tall, standing on [foot].
-  void _cyclist(
-    Canvas canvas,
-    Offset foot,
-    double height,
-    double turn,
-    double lean,
-    Color jersey, {
-    bool faded = false,
-  }) {
-    final u = height;
-    Color tint(int argb) =>
-        faded ? Color(argb).withValues(alpha: 0.45) : Color(argb);
-    final fill = Paint();
-    final line = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    void limb(Color color, double width, Offset a, Offset b) => canvas.drawLine(
-      a * u,
-      b * u,
-      line
-        ..color = color
-        ..strokeWidth = width * u,
-    );
-    void shape(Color color, List<Offset> corners) => canvas.drawPath(
-      Path()..addPolygon([for (final c in corners) c * u], true),
-      fill..color = color,
-    );
-    void oval(Color color, double x, double y, double rx, double ry) =>
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(x * u, y * u),
-            width: rx * 2 * u,
-            height: ry * 2 * u,
-          ),
-          fill..color = color,
-        );
-
-    final skin = tint(0xffc98a64);
-    const shorts = Color(0xff161a33);
-    final dark = faded ? shorts.withValues(alpha: 0.45) : shorts;
-
     canvas
       ..save()
-      ..translate(foot.dx, foot.dy);
-    oval(const Color(0x55000000), 0, 0, 0.2, 0.035);
-    canvas.rotate(lean);
-    oval(tint(0xff14141c), 0, -0.2, 0.038, 0.2);
-    for (final side in const [-1, 1]) {
-      final angle = turn + (side > 0 ? pi : 0);
-      final pedal = Offset(side * 0.085, -0.17 - sin(angle) * 0.085);
-      final hip = Offset(side * 0.065, -0.5);
-      final knee = Offset(
-        side * 0.12,
-        (hip.dy + pedal.dy) / 2 - 0.02 - max(0, sin(angle)) * 0.05,
-      );
-      limb(skin, 0.055, knee, pedal);
-      limb(dark, 0.085, hip, knee);
-      limb(tint(0xffffffff), 0.05, pedal, pedal + const Offset(0, 0.015));
-      limb(skin, 0.045, Offset(side * 0.17, -0.66), Offset(side * 0.19, -0.6));
-      limb(
-        jersey,
-        0.065,
-        Offset(side * 0.14, -0.76),
-        Offset(side * 0.17, -0.66),
-      );
-    }
-    limb(
-      tint(0xff14141c),
-      0.025,
-      const Offset(-0.2, -0.59),
-      const Offset(0.2, -0.59),
-    );
-    shape(dark, const [
-      Offset(-0.1, -0.54),
-      Offset(0.1, -0.54),
-      Offset(0.06, -0.45),
-      Offset(-0.06, -0.45),
-    ]);
-    shape(jersey, const [
-      Offset(-0.1, -0.53),
-      Offset(0.1, -0.53),
-      Offset(0.165, -0.77),
-      Offset(0.09, -0.83),
-      Offset(-0.09, -0.83),
-      Offset(-0.165, -0.77),
-    ]);
-    shape(tint(0xffffffff), const [
-      Offset(-0.135, -0.66),
-      Offset(0.135, -0.66),
-      Offset(0.145, -0.695),
-      Offset(-0.145, -0.695),
-    ]);
-    oval(skin, 0, -0.855, 0.04, 0.035);
-    oval(tint(0xfff0862f), 0, -0.915, 0.08, 0.07);
-    limb(
-      tint(0xff11132a),
-      0.012,
-      const Offset(0, -0.975),
-      const Offset(0, -0.87),
-    );
+      ..translate(foot.dx, foot.dy)
+      ..rotate(lean);
+    art
+        .rider(rider, jersey, standing: track.grade(d) >= _standing, own: true)
+        .paint(canvas, Offset.zero, k, motion.pedals, _sprite);
     canvas.restore();
   }
 
-  /// The whole route in a corner, with a dot for the rider.
-  void _paintMap(Canvas canvas, double w) {
-    final map = _map ??= _RouteMap(track);
-    final dot = (motion.distance / track.spacing).round();
-    canvas
-      ..save()
-      ..translate(w - _RouteMap.size.width - 10, topInset + 10)
-      ..drawRect(
-        Offset.zero & _RouteMap.size,
-        Paint()..color = const Color(0xe611132a),
-      )
-      ..drawPath(
-        map.line,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.5
-          ..color = const Color(0xff8a8fb4),
-      )
-      ..drawCircle(
-        map.spot(dot.clamp(0, track.east.length - 1)),
-        4.5,
-        Paint()..color = Colors.white,
-      )
-      ..restore();
+  void _paintConfetti(Canvas canvas, Size size) {
+    for (var i = 0; i < 70; i++) {
+      final x = _random(i) * size.width + sin(motion.clock * 3 + i) * 12;
+      final y =
+          (_random(i + 9) * size.height +
+              motion.clock * 120 * (1 + _random(i + 3))) %
+          size.height;
+      canvas.drawRect(
+        Rect.fromLTWH(x, y, 5, 9),
+        Paint()..color = fanColors[i % 6],
+      );
+    }
   }
 
   @override
   bool shouldRepaint(RouteViewPainter old) =>
       old.track != track ||
       old.motion != motion ||
+      old.rider != rider ||
+      old.jersey != jersey ||
       old.scenery != scenery ||
       old.topInset != topInset;
-}
-
-/// The route seen from above, worked out once to fit its box.
-class _RouteMap {
-  _RouteMap(this.track) {
-    var minX = 0.0, maxX = 0.0, minY = 0.0, maxY = 0.0;
-    for (var i = 0; i < track.east.length; i++) {
-      minX = min(minX, track.east[i]);
-      maxX = max(maxX, track.east[i]);
-      minY = min(minY, track.north[i]);
-      maxY = max(maxY, track.north[i]);
-    }
-    _middle = Offset((minX + maxX) / 2, (minY + maxY) / 2);
-    _fit = min(
-      (size.width - 16) / max(1, maxX - minX),
-      (size.height - 16) / max(1, maxY - minY),
-    );
-    line.moveTo(spot(0).dx, spot(0).dy);
-    for (var i = 8; i < track.east.length; i += 8) {
-      line.lineTo(spot(i).dx, spot(i).dy);
-    }
-  }
-
-  static const size = Size(92, 120);
-
-  final RouteTrack track;
-  final line = Path();
-  late final Offset _middle;
-  late final double _fit;
-
-  Offset spot(int i) => Offset(
-    size.width / 2 + (track.east[i] - _middle.dx) * _fit,
-    size.height / 2 - (track.north[i] - _middle.dy) * _fit,
-  );
 }
 
 /// Flat colored triangles collected and then drawn in one go, in the order

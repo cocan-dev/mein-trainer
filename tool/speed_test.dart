@@ -11,6 +11,9 @@ import 'dart:ui';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mein_trainer/routes/route_track.dart';
+import 'package:mein_trainer/ui/ride_art.dart';
+import 'package:mein_trainer/ui/rider_art.dart';
+import 'package:mein_trainer/ui/route_panels.dart';
 import 'package:mein_trainer/ui/route_view.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -44,7 +47,22 @@ class SpeedTestScreen extends StatefulWidget {
 class _SpeedTestScreenState extends State<SpeedTestScreen>
     with SingleTickerProviderStateMixin {
   final _track = RouteTrack.demoClimb();
-  final _motion = RideMotion();
+  final _motion = RideMotion()
+    ..others.addAll([
+      OtherRider(
+        'w-climber',
+        const Color(0xffc9d4ff),
+        -1.25,
+        'your best',
+        faded: true,
+      ),
+      OtherRider('w-sprinter', const Color(0xffd8362f), 0.9, 'Lea'),
+      OtherRider('m-rouleur', const Color(0xff7a4fd0), -0.7, 'Tom'),
+      OtherRider('w-rouleur', const Color(0xffd8508f), 0.5, 'Ana'),
+    ]);
+  final _art = RideArt();
+  late final _map = RouteMapImage(_track);
+  var _seconds = 0.0;
   late final Ticker _ticker;
   Duration _last = Duration.zero;
 
@@ -82,6 +100,8 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
     _ticker.dispose();
     _motion.dispose();
     _numbers.dispose();
+    _art.dispose();
+    _map.dispose();
     super.dispose();
   }
 
@@ -103,8 +123,18 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
     final grade = _track.grade(_distance);
     _distance += max(7, 28 - 1.9 * grade) / 3.6 * seconds * _speed;
     if (_distance > _track.length - 400) _distance = 300;
-    _pedals += seconds * (86 - grade) / 60 * 2 * pi;
-    _motion.move(distance: _distance, pedals: _pedals, ghostAhead: 25);
+    _pedals += seconds * (86 - grade) / 60;
+    _seconds += seconds;
+    // The others stay in sight, so there is always as much to draw.
+    for (final (i, ahead) in const [25.0, 45.0, 90.0, 180.0].indexed) {
+      _motion.others[i].distance = _distance + ahead;
+    }
+    _motion.move(
+      distance: _distance,
+      pedals: _pedals,
+      clock: _seconds,
+      speed: max(7, 28 - 1.9 * grade),
+    );
 
     _sinceNumbers += seconds;
     if (_sinceNumbers >= 0.1) {
@@ -149,7 +179,28 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
                         painter: RouteViewPainter(
                           track: _track,
                           motion: _motion,
+                          art: _art,
+                          rider: 'w-climber',
+                          jersey: Color(riderLook('w-climber').jersey),
                           scenery: _scenery,
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 8,
+                    top: 8,
+                    width: 108,
+                    height: 136,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: RouteMapPainter(
+                            map: _map,
+                            motion: _motion,
+                            follow: true,
+                          ),
                         ),
                       ),
                     ),
@@ -163,6 +214,20 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
                     ),
                   ),
                 ],
+              ),
+            ),
+            SizedBox(
+              height: 110,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  size: Size.infinite,
+                  painter: RouteProfilePainter(
+                    track: _track,
+                    motion: _motion,
+                    near: false,
+                    repaint: _numbers,
+                  ),
+                ),
               ),
             ),
             ValueListenableBuilder(

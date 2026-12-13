@@ -35,6 +35,8 @@ flutter build web -t tool/preview.dart --no-web-resources-cdn
 python -m http.server 8765 --bind 127.0.0.1 --directory build/web
 ```
 
+Add `?at=5000` to the address to begin a route ride 5 km up, on the steep part.
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE).

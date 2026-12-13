@@ -64,6 +64,9 @@ class RouteTrack {
 
   double get length => (_elevations.length - 1) * spacing;
 
+  late final double lowest = _elevations.reduce(min);
+  late final double highest = _elevations.reduce(max);
+
   double _at(Float64List values, double distance) {
     final place = (distance / spacing).clamp(0.0, values.length - 1.0);
     final i = min(place.floor(), values.length - 2);

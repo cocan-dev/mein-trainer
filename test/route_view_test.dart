@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mein_trainer/routes/route_track.dart';
+import 'package:mein_trainer/ui/ride_art.dart';
+import 'package:mein_trainer/ui/rider_art.dart';
 import 'package:mein_trainer/ui/route_view.dart';
 
 import '../tool/frame_stats.dart';
@@ -54,21 +56,38 @@ void main() {
     expect(stats.rasterSlow, 4);
   });
 
-  testWidgets('the rider view draws all along the route', (tester) async {
+  testWidgets('every rider draws all along the route', (tester) async {
     final track = RouteTrack.demoClimb();
-    final motion = RideMotion();
+    final motion = RideMotion()
+      ..others.add(OtherRider('m-classic', const Color(0xffffffff), 1, 'Sam'));
+    final art = RideArt();
     addTearDown(motion.dispose);
-    await tester.pumpWidget(
-      CustomPaint(
-        size: const Size(400, 700),
-        painter: RouteViewPainter(track: track, motion: motion, scenery: 4),
-      ),
-    );
+    addTearDown(art.dispose);
 
-    for (var at = 0.0; at <= track.length; at += 250) {
-      motion.move(distance: at, pedals: at, ghostAhead: 30);
-      await tester.pump();
+    var at = 0.0;
+    for (final look in riderLooks) {
+      await tester.pumpWidget(
+        CustomPaint(
+          size: const Size(400, 700),
+          painter: RouteViewPainter(
+            track: track,
+            motion: motion,
+            art: art,
+            rider: look.id,
+            jersey: Color(look.jersey),
+            scenery: 4,
+          ),
+        ),
+      );
+      for (var step = 0; step < 8; step++) {
+        motion.others.single.distance = at + 30;
+        motion.move(distance: at, pedals: at / 7, clock: at, speed: 24);
+        await tester.pump();
+        at = (at + 230) % track.length;
+      }
     }
+    motion.move(distance: track.length, pedals: 0);
+    await tester.pump();
 
     expect(tester.takeException(), isNull);
   });
@@ -81,7 +100,15 @@ void main() {
     );
     final motion = RideMotion();
     addTearDown(motion.dispose);
-    final painter = RouteViewPainter(track: track, motion: motion);
+    final art = RideArt();
+    addTearDown(art.dispose);
+    final painter = RouteViewPainter(
+      track: track,
+      motion: motion,
+      art: art,
+      rider: 'm-climber',
+      jersey: const Color(0xff2f6fd8),
+    );
     const size = Size(400, 800);
 
     // Where the middle line starts and stops, under the rider's wheel.
@@ -94,7 +121,7 @@ void main() {
       image.dispose();
       bool white(int row) => pixels.getUint8((row * 400 + 200) * 4) > 200;
       return [
-        for (var row = 521; row < 800; row++)
+        for (var row = 561; row < 800; row++)
           if (white(row) != white(row - 1)) row,
       ];
     }

@@ -1,4 +1,5 @@
 import 'package:mein_trainer/ble/ble_transport.dart';
+import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 
@@ -27,4 +28,21 @@ class MemorySettings implements SettingsStore {
   @override
   Future<void> writeDevice(DeviceRole role, FoundDevice? device) async =>
       devices[role] = device;
+
+  RiderChoice? rider;
+
+  @override
+  Future<RiderChoice?> readRider() async => rider;
+
+  @override
+  Future<void> writeRider(RiderChoice choice) async => rider = choice;
+
+  final bests = <String, List<double>>{};
+
+  @override
+  Future<List<double>> readBest(String route) async => bests[route] ?? const [];
+
+  @override
+  Future<void> writeBest(String route, List<double> splits) async =>
+      bests[route] = splits;
 }
