@@ -57,6 +57,8 @@ void main() {
                         store: store,
                         exporter: exporter,
                         settings: settings,
+                        routes: _PreviewRoutes(),
+                        pickRoute: pickGpxFile,
                       ),
                     )
                   : TrainerApp(

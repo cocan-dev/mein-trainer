@@ -10,10 +10,13 @@ import 'package:mein_trainer/heart_rate/heart_rate_monitor.dart';
 import 'package:mein_trainer/rides/ride.dart';
 import 'package:mein_trainer/rides/ride_exporter.dart';
 import 'package:mein_trainer/rides/ride_store.dart';
+import 'package:mein_trainer/routes/pick_gpx.dart';
+import 'package:mein_trainer/routes/route_store.dart';
 import 'package:mein_trainer/routes/route_ride.dart';
 import 'package:mein_trainer/routes/route_track.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 import 'package:mein_trainer/trainer/trainer_controller.dart';
+import 'package:mein_trainer/ui/home_screen.dart';
 import 'package:mein_trainer/ui/ride_screen.dart';
 import 'package:mein_trainer/ui/route_ride_screen.dart';
 import 'package:mein_trainer/ui/summary_screen.dart';
@@ -87,12 +90,16 @@ class TestScreen extends StatefulWidget {
     required this.store,
     required this.exporter,
     required this.settings,
+    required this.routes,
+    required this.pickRoute,
   });
 
   final PretendTrainer ble;
   final RideStore store;
   final RideExporter exporter;
   final SettingsStore settings;
+  final RouteStore routes;
+  final PickRoute pickRoute;
 
   @override
   State<TestScreen> createState() => _TestScreenState();
@@ -156,6 +163,29 @@ class _TestScreenState extends State<TestScreen> {
     );
   }
 
+  /// Opens the app as it starts, with a trainer whose first [failures] tries
+  /// to connect go wrong.
+  Future<void> _troubled(int failures) async {
+    widget.ble.act(failures: failures);
+    final trainer = TrainerController(widget.ble);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => HomeScreen(
+          ble: widget.ble,
+          trainer: trainer,
+          heartRate: _heartRate,
+          store: widget.store,
+          exporter: widget.exporter,
+          settings: widget.settings,
+          routes: widget.routes,
+          pickRoute: widget.pickRoute,
+          keepAwake: (_) async {},
+        ),
+      ),
+    );
+    await trainer.disconnect();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -182,6 +212,18 @@ class _TestScreenState extends State<TestScreen> {
                 about,
                 () => _ride(route: _road(name, 0), weather: weather),
               ),
+          ]),
+          _card('Connection problems', [
+            _entry(
+              'First try fails',
+              'Tap Connect: the second try works by itself',
+              () => _troubled(1),
+            ),
+            _entry(
+              'Cannot connect',
+              'Tap Connect: a short message, details folded away',
+              () => _troubled(1000),
+            ),
           ]),
           _card('Without the power supply', [
             _entry(

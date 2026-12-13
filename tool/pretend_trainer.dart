@@ -17,14 +17,16 @@ typedef Effort = ({int watts, int rpm, double kmh});
 /// trainer without its power supply does.
 class PretendTrainer implements BleTransport {
   Effort? _effort;
+  int _failures = 0;
   bool _sleepy = false;
   bool _off = false;
   Timer? _nap;
   StreamController<bool> _link = StreamController<bool>.broadcast();
 
   /// Sets what happens on the next ride.
-  void act({Effort? effort, bool sleepy = false}) {
+  void act({Effort? effort, bool sleepy = false, int failures = 0}) {
     _effort = effort;
+    _failures = failures;
     _sleepy = sleepy;
     _off = false;
     _nap?.cancel();
@@ -69,6 +71,10 @@ class PretendTrainer implements BleTransport {
       return {heartRateService};
     }
     if (_off) throw const BleProblem('The trainer is asleep.');
+    if (_failures > 0) {
+      _failures--;
+      throw StateError('Unknown Error 147, connection timed out');
+    }
     _timer = Timer.periodic(const Duration(milliseconds: 500), (_) => _tick());
     _link = StreamController<bool>.broadcast();
     // Ten seconds of riding, then as long switched off, over and over.
