@@ -10,6 +10,7 @@ import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
 import 'trainer/trainer_controller.dart';
 import 'ui/home_screen.dart';
+import 'ui/route_map.dart';
 
 /// How the app looks.
 final appTheme = ThemeData(
@@ -31,6 +32,7 @@ class TrainerApp extends StatefulWidget {
     required this.pickRoute,
     required this.keepAwake,
     this.weather,
+    this.drawing,
     this.now = DateTime.now,
   });
 
@@ -45,6 +47,9 @@ class TrainerApp extends StatefulWidget {
   /// Stops the screen from turning off during a ride.
   final Future<void> Function(bool) keepAwake;
   final WeatherSource? weather;
+
+  /// What drawing a route on a map needs.
+  final Drawing? drawing;
 
   @override
   State<TrainerApp> createState() => _TrainerAppState();
@@ -92,6 +97,7 @@ class _TrainerAppState extends State<TrainerApp> {
         pickRoute: widget.pickRoute,
         keepAwake: widget.keepAwake,
         weather: widget.weather,
+        drawing: widget.drawing,
       ),
     );
   }

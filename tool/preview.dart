@@ -14,6 +14,9 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:mein_trainer/app.dart';
 import 'package:mein_trainer/ble/ble_transport.dart';
+import 'package:mein_trainer/drawing/heights.dart';
+import 'package:mein_trainer/drawing/place_search.dart';
+import 'package:mein_trainer/drawing/road_finder.dart';
 import 'package:mein_trainer/rides/ride.dart';
 import 'package:mein_trainer/rides/ride_exporter.dart';
 import 'package:mein_trainer/rides/ride_store.dart';
@@ -22,6 +25,8 @@ import 'package:mein_trainer/routes/route_store.dart';
 import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
+import 'package:mein_trainer/ui/maplibre_route_map.dart';
+import 'package:mein_trainer/ui/route_map.dart';
 import 'package:mein_trainer/ui/route_ride_screen.dart';
 import 'package:mein_trainer/weather/open_meteo.dart';
 
@@ -70,6 +75,12 @@ void main() {
                       pickRoute: pickGpxFile,
                       keepAwake: (_) async {},
                       weather: openMeteo,
+                      drawing: Drawing(
+                        roads: osrmRoads(),
+                        heights: openMeteoHeights(),
+                        search: openMeteoPlaces,
+                        map: mapLibreMap,
+                      ),
                     ),
             ),
           ),

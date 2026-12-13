@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../weather/weather.dart';
+import 'route_map.dart';
 import '../ble/ble_transport.dart';
 import '../heart_rate/heart_rate_monitor.dart';
 import '../rides/ride.dart';
@@ -33,6 +34,7 @@ class HomeScreen extends StatefulWidget {
     required this.pickRoute,
     required this.keepAwake,
     this.weather,
+    this.drawing,
   });
 
   final BleTransport ble;
@@ -45,6 +47,7 @@ class HomeScreen extends StatefulWidget {
   final PickRoute pickRoute;
   final Future<void> Function(bool) keepAwake;
   final WeatherSource? weather;
+  final Drawing? drawing;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -139,6 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onStart: _start,
             ),
             RoutesScreen(
+              drawing: widget.drawing,
               settings: widget.settings,
               routes: widget.routes,
               pickRoute: widget.pickRoute,

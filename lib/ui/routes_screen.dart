@@ -1,7 +1,6 @@
-import 'dart:math';
-
 import 'package:material_ui/material_ui.dart';
 
+import '../drawing/drawn_route.dart';
 import '../routes/famous_routes.dart';
 import '../routes/own_routes.dart';
 import '../routes/pick_gpx.dart';
@@ -9,8 +8,11 @@ import '../routes/route_ride.dart';
 import '../routes/route_store.dart';
 import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
+import 'draw_route_screen.dart';
 import 'effort.dart';
 import 'rider_picker.dart';
+import 'route_map.dart';
+import 'route_profile.dart';
 
 /// The Routes tab: who rides, the rider's own routes and the famous ones.
 class RoutesScreen extends StatefulWidget {
@@ -22,6 +24,7 @@ class RoutesScreen extends StatefulWidget {
     required this.now,
     required this.visible,
     required this.onStart,
+    this.drawing,
   });
 
   final SettingsStore settings;
@@ -33,6 +36,9 @@ class RoutesScreen extends StatefulWidget {
   final bool visible;
   final void Function(NamedRoute) onStart;
 
+  /// Without it, routes cannot be drawn.
+  final Drawing? drawing;
+
   @override
   State<RoutesScreen> createState() => _RoutesScreenState();
 }
@@ -40,6 +46,9 @@ class RoutesScreen extends StatefulWidget {
 class _RoutesScreenState extends State<RoutesScreen> {
   RiderChoice _choice = const RiderChoice();
   List<NamedRoute> _own = const [];
+
+  /// The ids of the routes that were drawn here, and so can be changed.
+  Set<String> _drawn = const {};
   List<FamousRoute> _famous = const [];
   bool _askedFamous = false;
 
@@ -76,14 +85,21 @@ class _RoutesScreenState extends State<RoutesScreen> {
   Future<void> _loadOwn() async {
     try {
       final routes = <NamedRoute>[];
+      final drawn = <String>{};
       for (final stored in await widget.routes.list()) {
         try {
           routes.add(ownRoute(stored));
+          if (drawnPoints(stored.gpx) != null) drawn.add(stored.id);
         } on FormatException catch (error) {
           debugPrint('Reading ${stored.name} failed: $error');
         }
       }
-      if (mounted) setState(() => _own = routes);
+      if (mounted) {
+        setState(() {
+          _own = routes;
+          _drawn = drawn;
+        });
+      }
     } catch (error) {
       debugPrint('Reading your routes failed: $error');
     }
@@ -129,12 +145,45 @@ class _RoutesScreenState extends State<RoutesScreen> {
     _say(news);
   }
 
+  /// Draws a new route, or changes [route].
+  Future<void> _draw([NamedRoute? route]) async {
+    try {
+      final editing = route == null
+          ? null
+          : (await widget.routes.list()).firstWhere((s) => s.id == route.id);
+      if (!mounted) return;
+      final near = _own.isEmpty ? null : _own.first.track.place;
+      final saved = await Navigator.push<NamedRoute>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => DrawRouteScreen(
+            drawing: widget.drawing!,
+            store: widget.routes,
+            now: widget.now,
+            editing: editing,
+            near: near,
+          ),
+        ),
+      );
+      if (saved == null) return;
+      await _loadOwn();
+      _say('Saved ${saved.name}');
+    } catch (error) {
+      debugPrint('Drawing a route failed: $error');
+      _say('Could not open that route.');
+    }
+  }
+
   Future<void> _delete(NamedRoute route) async {
     final sure = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Delete ${route.name}?'),
-        content: const Text('The file you added it from stays where it is.'),
+        content: Text(
+          _drawn.contains(route.id)
+              ? 'It cannot be brought back.'
+              : 'The file you added it from stays where it is.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -175,20 +224,36 @@ class _RoutesScreenState extends State<RoutesScreen> {
           RiderRow(choice: _choice, onChoose: _choose),
           _card(theme, 'Your routes', [
             if (_own.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Text(
-                  'Add a GPX file from your bike computer, Strava or a race '
-                  'website, and ride it here.',
+                  widget.drawing == null
+                      ? 'Add a GPX file from your bike computer, Strava or a '
+                            'race website, and ride it here.'
+                      : 'Draw a route on a map, or add a GPX file from your '
+                            'bike computer, Strava or a race website.',
                 ),
               ),
             for (final route in _own) _ownRow(theme, route),
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-              child: OutlinedButton.icon(
-                onPressed: _add,
-                icon: const Icon(Icons.add),
-                label: const Text('Add a GPX file'),
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 6,
+                children: [
+                  if (widget.drawing != null)
+                    FilledButton.tonalIcon(
+                      onPressed: _draw,
+                      icon: const Icon(Icons.edit_location_alt_outlined),
+                      label: const Text('Draw a route'),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: _add,
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add a GPX file'),
+                  ),
+                ],
               ),
             ),
           ]),
@@ -311,6 +376,13 @@ class _RoutesScreenState extends State<RoutesScreen> {
         icon: const Icon(Icons.delete_outline),
         onPressed: () => _delete(route),
       ),
+      change: widget.drawing != null && _drawn.contains(route.id)
+          ? IconButton(
+              tooltip: 'Change ${route.name}',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () => _draw(route),
+            )
+          : null,
     );
   }
 
@@ -325,6 +397,7 @@ class _RoutesScreenState extends State<RoutesScreen> {
     required String name,
     required String about,
     Widget? end,
+    Widget? change,
   }) {
     final faded = route == null ? theme.disabledColor : null;
     return Semantics(
@@ -341,7 +414,7 @@ class _RoutesScreenState extends State<RoutesScreen> {
                 height: 36,
                 child: route == null
                     ? null
-                    : CustomPaint(painter: _Outline(route)),
+                    : CustomPaint(painter: RouteProfile(route.track)),
               ),
               Expanded(
                 child: Column(
@@ -360,6 +433,8 @@ class _RoutesScreenState extends State<RoutesScreen> {
                   ],
                 ),
               ),
+              if (change != null)
+                SizedBox.square(dimension: 40, child: Center(child: change)),
               SizedBox.square(dimension: 40, child: Center(child: end)),
             ],
           ),
@@ -396,43 +471,10 @@ const _routeData =
     'Weather: Weather data by Open-Meteo.com (open-meteo.com), under CC BY 4.0 '
     '(creativecommons.org/licenses/by/4.0). To get it, the app sends where the '
     'route starts, rounded to about 10 km. The wind the trainer feels is worked '
-    'out from it.';
-
-/// The route from the side, small.
-class _Outline extends CustomPainter {
-  _Outline(this.route);
-
-  final NamedRoute route;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final track = route.track;
-    final low = track.lowest;
-    // Small differences in height must not look like mountains.
-    final rise = max(200.0, track.highest - low);
-    double y(double s) =>
-        size.height - 5 - (track.elevation(s) - low) / rise * (size.height - 7);
-    const parts = 56;
-    final piece = track.length / parts;
-    for (var i = 0; i < parts; i++) {
-      final from = i * piece, to = from + piece;
-      final left = i * size.width / parts;
-      final right = (i + 1) * size.width / parts + 0.5;
-      canvas.drawPath(
-        Path()..addPolygon([
-          Offset(left, size.height),
-          Offset(left, y(from)),
-          Offset(right, y(to)),
-          Offset(right, size.height),
-        ], true),
-        Paint()
-          ..color = gradeColor(
-            (track.elevation(to) - track.elevation(from)) / piece * 100,
-          ),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Outline old) => old.route != route;
-}
+    'out from it.\n\n'
+    'Drawing a route: the map is from OpenFreeMap (openfreemap.org), © '
+    'OpenMapTiles, data from OpenStreetMap. Roads are found by the routing '
+    'server of FOSSGIS (routing.openstreetmap.de), which gets the points you '
+    'tap and keeps them in its logs; report map mistakes at '
+    'openstreetmap.org/fixthemap. Heights and town search are from '
+    'Open-Meteo.com, with Copernicus GLO-90 heights and GeoNames places.';
