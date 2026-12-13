@@ -1,0 +1,658 @@
+/// The riders seen from behind: drawn from shapes once, kept as pictures and
+/// then only shown, so that their detail costs next to nothing while riding.
+library;
+
+import 'dart:math';
+import 'dart:ui';
+
+enum Hair { short, ponytail, braid, curls, bob }
+
+enum Helmet { road, aero, cap }
+
+/// One of the riders to choose from.
+class RiderLook {
+  const RiderLook({
+    required this.id,
+    required this.name,
+    required this.woman,
+    required this.skin,
+    required this.hair,
+    required this.hairColor,
+    required this.jersey,
+    required this.helmet,
+    required this.helmetColor,
+    required this.shoulder,
+    required this.waist,
+    required this.hip,
+    required this.thigh,
+    this.steel = false,
+  });
+
+  final String id;
+
+  /// What kind of rider, such as `Climber`.
+  final String name;
+  final bool woman;
+  final int skin;
+  final Hair hair;
+  final int hairColor;
+
+  /// Worn unless another color is picked.
+  final int jersey;
+  final Helmet helmet;
+  final int helmetColor;
+
+  /// Half widths of the body, and the girth of the thigh.
+  final double shoulder;
+  final double waist;
+  final double hip;
+  final double thigh;
+
+  /// An old steel bike with a leather saddle.
+  final bool steel;
+}
+
+const riderLooks = [
+  RiderLook(
+    id: 'w-climber',
+    name: 'Climber',
+    woman: true,
+    skin: 0xffd9a07a,
+    hair: Hair.ponytail,
+    hairColor: 0xffa5481c,
+    jersey: 0xff1d9e75,
+    helmet: Helmet.road,
+    helmetColor: 0xfff4f4f8,
+    shoulder: 21,
+    waist: 10.5,
+    hip: 21,
+    thigh: 10.5,
+  ),
+  RiderLook(
+    id: 'w-sprinter',
+    name: 'Sprinter',
+    woman: true,
+    skin: 0xffe3b08c,
+    hair: Hair.braid,
+    hairColor: 0xffe2bc62,
+    jersey: 0xffd8362f,
+    helmet: Helmet.aero,
+    helmetColor: 0xff20222e,
+    shoulder: 26,
+    waist: 14,
+    hip: 25,
+    thigh: 14,
+  ),
+  RiderLook(
+    id: 'w-rouleur',
+    name: 'Rouleur',
+    woman: true,
+    skin: 0xff8a5436,
+    hair: Hair.curls,
+    hairColor: 0xff231410,
+    jersey: 0xffd8508f,
+    helmet: Helmet.road,
+    helmetColor: 0xffffb02e,
+    shoulder: 24,
+    waist: 12,
+    hip: 23,
+    thigh: 12,
+  ),
+  RiderLook(
+    id: 'w-classic',
+    name: 'Classic',
+    woman: true,
+    skin: 0xffc98f6b,
+    hair: Hair.bob,
+    hairColor: 0xff1c1512,
+    jersey: 0xffe8dcc0,
+    helmet: Helmet.cap,
+    helmetColor: 0xff2f5d50,
+    shoulder: 22,
+    waist: 11,
+    hip: 22,
+    thigh: 11,
+    steel: true,
+  ),
+  RiderLook(
+    id: 'm-climber',
+    name: 'Climber',
+    woman: false,
+    skin: 0xffd9a07a,
+    hair: Hair.short,
+    hairColor: 0xff4a2a16,
+    jersey: 0xff2f6fd8,
+    helmet: Helmet.road,
+    helmetColor: 0xfff4f4f8,
+    shoulder: 28,
+    waist: 16,
+    hip: 17,
+    thigh: 10.5,
+  ),
+  RiderLook(
+    id: 'm-sprinter',
+    name: 'Sprinter',
+    woman: false,
+    skin: 0xffc6845c,
+    hair: Hair.short,
+    hairColor: 0xff2a1a10,
+    jersey: 0xffd8362f,
+    helmet: Helmet.aero,
+    helmetColor: 0xff20222e,
+    shoulder: 36,
+    waist: 22,
+    hip: 21,
+    thigh: 15,
+  ),
+  RiderLook(
+    id: 'm-rouleur',
+    name: 'Rouleur',
+    woman: false,
+    skin: 0xff7a4a30,
+    hair: Hair.short,
+    hairColor: 0xff171010,
+    jersey: 0xff7a4fd0,
+    helmet: Helmet.road,
+    helmetColor: 0xffffb02e,
+    shoulder: 32,
+    waist: 19,
+    hip: 19,
+    thigh: 12.5,
+  ),
+  RiderLook(
+    id: 'm-classic',
+    name: 'Classic',
+    woman: false,
+    skin: 0xffe3b08c,
+    hair: Hair.short,
+    hairColor: 0xff8c8c8c,
+    jersey: 0xffe8dcc0,
+    helmet: Helmet.cap,
+    helmetColor: 0xff8c2f2a,
+    shoulder: 30,
+    waist: 19,
+    hip: 18,
+    thigh: 12,
+    steel: true,
+  ),
+];
+
+/// The rider with this [id], or the first if there is none.
+RiderLook riderLook(String? id) =>
+    riderLooks.firstWhere((r) => r.id == id, orElse: () => riderLooks.first);
+
+/// Jerseys to choose from instead of the rider's own.
+const jerseyColors = [
+  0xff1d9e75,
+  0xffd8362f,
+  0xff2f6fd8,
+  0xfff0862f,
+  0xffd8508f,
+  0xff7a4fd0,
+];
+
+/// The part of the drawing that holds the rider, with the road under the
+/// wheel at [riderFoot].
+const riderBox = Rect.fromLTRB(36, 30, 164, 296);
+const riderFoot = Offset(100, 290);
+
+/// How tall a rider stands in the drawing's units.
+const riderHeight = 235.0;
+
+const _shorts = 0xff171a2e;
+const _dark = 0xff15161f;
+
+/// Draws [look] at one moment of the pedal stroke, [phase] running from 0 to
+/// 1, sitting or [standing] on the pedals.
+void paintRider(
+  Canvas c,
+  RiderLook look,
+  Color jersey,
+  double phase, {
+  bool standing = false,
+}) {
+  final turn = phase * 2 * pi;
+  final rock = standing ? sin(turn) : 0.0;
+  final lift = standing ? 22.0 : 0.0;
+  final hipY = 158 - lift;
+  final shY = 100 - lift;
+  final headY = 74 - lift;
+  final sway = standing ? -rock * 9 : sin(turn) * 1.6;
+  final cx = 100 + sway;
+  final skin = Color(look.skin);
+  final frame = Color(look.steel ? 0xffb9c3cf : 0xff23263a);
+  const white = Color(0xffffffff);
+
+  Paint fill(Color color) => Paint()..color = color;
+  void line(
+    double x1,
+    double y1,
+    double x2,
+    double y2,
+    double w,
+    Color color,
+  ) => c.drawLine(
+    Offset(x1, y1),
+    Offset(x2, y2),
+    Paint()
+      ..color = color
+      ..strokeWidth = w
+      ..strokeCap = StrokeCap.round,
+  );
+  void oval(double x, double y, double rx, double ry, Color color) =>
+      c.drawOval(
+        Rect.fromCenter(center: Offset(x, y), width: rx * 2, height: ry * 2),
+        fill(color),
+      );
+
+  /// Light from the left, shade to the right, within [path].
+  void shade(Path path, double left, double right) => c.drawPath(
+    path,
+    Paint()
+      ..shader = Gradient.linear(
+        Offset(left, 0),
+        Offset(right, 0),
+        const [Color(0x38ffffff), Color(0x00ffffff), Color(0x61000000)],
+        const [0, 0.45, 1],
+      ),
+  );
+
+  void limb(
+    double x1,
+    double y1,
+    double r1,
+    double x2,
+    double y2,
+    double r2,
+    Color color,
+  ) {
+    final a = atan2(y2 - y1, x2 - x1);
+    final path = Path()
+      ..arcTo(
+        Rect.fromCircle(center: Offset(x1, y1), radius: r1),
+        a + pi / 2,
+        pi,
+        true,
+      )
+      ..arcTo(
+        Rect.fromCircle(center: Offset(x2, y2), radius: r2),
+        a - pi / 2,
+        pi,
+        false,
+      )
+      ..close();
+    c.drawPath(path, fill(color));
+    final m = max(r1, r2);
+    shade(path, (x1 + x2) / 2 - m, (x1 + x2) / 2 + m);
+  }
+
+  /// A starting point and then threes: two controls and where to.
+  Path curve(List<double> p) {
+    final path = Path()..moveTo(p[0], p[1]);
+    for (var i = 2; i < p.length; i += 6) {
+      path.cubicTo(p[i], p[i + 1], p[i + 2], p[i + 3], p[i + 4], p[i + 5]);
+    }
+    return path..close();
+  }
+
+  /// The bike leans under a rider who stands on the pedals.
+  void leaning(void Function() draw) {
+    c
+      ..save()
+      ..translate(riderFoot.dx, riderFoot.dy)
+      ..rotate(rock * 0.09)
+      ..translate(-riderFoot.dx, -riderFoot.dy);
+    draw();
+    c.restore();
+  }
+
+  leaning(() {
+    line(62, 138, 138, 138, 6, const Color(_dark));
+    line(62, 138, 60, 152, 6, const Color(_dark));
+    line(138, 138, 140, 152, 6, const Color(_dark));
+  });
+
+  // Arms reach forward to the bar.
+  final arm = look.woman ? 0.85 : 1.0;
+  for (final s in const [-1.0, 1.0]) {
+    final sx = cx + s * (look.shoulder - 3);
+    final ex = 100 + s * (look.shoulder + 14) + sway * 0.5;
+    final ey = shY + 27 + (standing ? s * rock * 4 : 0);
+    final hx = 100 + s * 37 + rock * 8;
+    const hy = 143.0;
+    limb(ex, ey, 6 * arm, hx, hy, 4.5 * arm, skin);
+    limb(sx, shY + 6, 9 * arm, ex, ey, 6 * arm, skin);
+    limb(
+      sx,
+      shY + 6,
+      10 * arm,
+      sx + (ex - sx) * 0.55,
+      shY + 6 + (ey - shY - 6) * 0.55,
+      8 * arm,
+      jersey,
+    );
+    oval(hx, hy, 6, 5, const Color(_dark));
+  }
+
+  // Legs.
+  for (final s in const [-1.0, 1.0]) {
+    final a = turn + (s > 0 ? pi : 0);
+    final up = (1 + sin(a)) / 2; // 1 at the top of the stroke
+    final footY = 268 - up * 46 + rock * s * 3;
+    final footX = 100 + s * 25 + rock * 7;
+    final hx = cx + s * (look.hip - 6);
+    final hy = hipY + s * sin(turn) * 2.5;
+    final kx = 100 + s * (27 + up * 9) + sway * 0.4;
+    final ky = (hy + footY) / 2 - 2 - up * 13;
+    final ax = footX;
+    final ay = footY - 12;
+    limb(kx, ky, look.thigh * 0.62, ax, ay, 4.6, skin);
+    // The calf.
+    oval(
+      kx + (ax - kx) * 0.3 + s * 1.5,
+      ky + (ay - ky) * 0.3,
+      look.thigh * 0.56,
+      16,
+      skin,
+    );
+    limb(ax, ay - 3, 4.8, ax, ay + 7, 4.8, const Color(0xfff4f4f8));
+    line(footX - 9, footY + 7, footX + 9, footY + 7, 4, const Color(_dark));
+    c.drawRRect(
+      RRect.fromLTRBR(
+        footX - 9,
+        footY - 6,
+        footX + 9,
+        footY + 8,
+        const Radius.circular(5),
+      ),
+      fill(const Color(0xffe9ebf2)),
+    );
+    line(footX - 5, footY + 1, footX + 5, footY + 1, 2.5, jersey);
+    limb(hx, hy, look.thigh, kx, ky, look.thigh * 0.66, skin);
+    final tx = hx + (kx - hx) * 0.72;
+    final ty = hy + (ky - hy) * 0.72;
+    limb(
+      hx,
+      hy,
+      look.thigh + 1.2,
+      tx,
+      ty,
+      look.thigh * 0.82,
+      const Color(_shorts),
+    );
+    line(
+      hx + s * look.thigh * 0.8,
+      hy,
+      tx + s * look.thigh * 0.55,
+      ty,
+      2.5,
+      jersey,
+    );
+  }
+
+  // Seat tube and saddle.
+  leaning(() {
+    line(100, 168, 100, 204, 7, frame);
+    line(94, 236, 100, 196, 5, frame);
+    line(106, 236, 100, 196, 5, frame);
+    c.drawRRect(
+      RRect.fromLTRBR(88, 159, 112, 173, const Radius.circular(8)),
+      fill(Color(look.steel ? 0xff8a5a35 : _dark)),
+    );
+  });
+
+  // Seat of the shorts.
+  final h = look.hip;
+  final w = look.shoulder;
+  final waist = look.waist;
+  c.drawPath(
+    Path()..addPolygon([
+      Offset(cx - h - 1, hipY - 12),
+      Offset(cx - h - 5, hipY + 12),
+      Offset(cx - 8, hipY + 16),
+      Offset(cx, hipY + 7),
+      Offset(cx + 8, hipY + 16),
+      Offset(cx + h + 5, hipY + 12),
+      Offset(cx + h + 1, hipY - 12),
+      Offset(cx + 6, hipY - 18),
+      Offset(cx - 6, hipY - 18),
+    ], true),
+    fill(const Color(_shorts)),
+  );
+
+  // The back, drawn in at the waist.
+  final back = curve([
+    cx - h - 1, hipY - 8, //
+    cx - waist, hipY - 28, cx - w - 3, shY + 24, cx - w, shY + 2,
+    cx - w + 4, shY - 10, cx - 12, shY - 15, cx, shY - 15,
+    cx + 12, shY - 15, cx + w - 4, shY - 10, cx + w, shY + 2,
+    cx + w + 3, shY + 24, cx + waist, hipY - 28, cx + h + 1, hipY - 8,
+    cx + 8, hipY - 4, cx - 8, hipY - 4, cx - h - 1, hipY - 8,
+  ]);
+  c.drawPath(back, fill(jersey));
+  shade(back, cx - w, cx + w);
+  c
+    ..save()
+    ..clipPath(back);
+  if (look.steel) {
+    c
+      ..drawRect(
+        Rect.fromLTWH(cx - 60, shY + 9, 120, 10),
+        fill(const Color(0xff8c2f2a)),
+      )
+      ..drawRect(Rect.fromLTWH(cx - 60, shY + 22, 120, 4), fill(frame));
+  } else {
+    c.drawRect(
+      Rect.fromLTWH(cx - 60, shY + 9, 120, 5),
+      fill(const Color(0xd9ffffff)),
+    );
+  }
+  c.restore();
+  // Pockets and the start number.
+  line(
+    cx - h + 3,
+    hipY - 22,
+    cx + h - 3,
+    hipY - 22,
+    1.6,
+    const Color(0x66000000),
+  );
+  c.drawRect(Rect.fromLTWH(cx - 9, hipY - 20, 18, 13), fill(white));
+  line(cx - 3, hipY - 17, cx - 3, hipY - 10, 2.4, const Color(_dark));
+  line(cx + 3, hipY - 17, cx + 3, hipY - 10, 2.4, const Color(_dark));
+
+  // Head.
+  final hx = cx + (standing ? rock * 2 : 0);
+  final hairColor = Color(look.hairColor);
+  limb(hx, headY + 24, look.woman ? 6.5 : 8.5, hx, headY + 10, 7, skin);
+  oval(hx - 14, headY + 8, 3.5, 5, skin);
+  oval(hx + 14, headY + 8, 3.5, 5, skin);
+  oval(hx, headY + 5, 13.5, 15, hairColor);
+  if (look.hair == Hair.bob) {
+    c.drawPath(
+      curve([
+        hx - 18, headY - 2, //
+        hx - 28, headY + 30, hx - 24, headY + 40, hx - 9, headY + 33,
+        hx - 4, headY + 39, hx + 4, headY + 39, hx + 9, headY + 33,
+        hx + 24, headY + 40, hx + 28, headY + 30, hx + 18, headY - 2,
+        hx + 8, headY - 8, hx - 8, headY - 8, hx - 18, headY - 2,
+      ]),
+      fill(hairColor),
+    );
+  }
+
+  switch (look.helmet) {
+    case Helmet.aero:
+      final shell = curve([
+        hx - 17, headY + 7, //
+        hx - 22, headY - 26, hx + 22, headY - 26, hx + 17, headY + 7,
+        hx + 9, headY + 9, hx + 5, headY + 19, hx, headY + 21,
+        hx - 5, headY + 19, hx - 9, headY + 9, hx - 17, headY + 7,
+      ]);
+      c.drawPath(shell, fill(Color(look.helmetColor)));
+      shade(shell, hx - 18, hx + 18);
+      line(hx, headY - 14, hx, headY + 16, 3, jersey);
+    case Helmet.cap:
+      final crown = curve([
+        hx - 15, headY + 3, //
+        hx - 18, headY - 24, hx + 18, headY - 24, hx + 15, headY + 3,
+        hx + 5, headY + 7, hx - 5, headY + 7, hx - 15, headY + 3,
+      ]);
+      c.drawPath(crown, fill(Color(look.helmetColor)));
+      shade(crown, hx - 16, hx + 16);
+      line(
+        hx - 14,
+        headY + 3,
+        hx + 14,
+        headY + 3,
+        3.5,
+        const Color(0xffe8dcc0),
+      );
+      line(hx, headY - 14, hx, headY + 1, 3, const Color(0xffe8dcc0));
+    case Helmet.road:
+      final shell = curve([
+        hx - 17, headY + 6, //
+        hx - 23, headY - 29, hx + 23, headY - 29, hx + 17, headY + 6,
+        hx + 9, headY + 11, hx - 9, headY + 11, hx - 17, headY + 6,
+      ]);
+      c.drawPath(shell, fill(Color(look.helmetColor)));
+      shade(shell, hx - 18, hx + 18);
+      for (final v in const [-9.0, 0.0, 9.0]) {
+        line(
+          hx + v * 0.8,
+          headY - 12,
+          hx + v,
+          headY,
+          3.6,
+          const Color(0x8c000000),
+        );
+      }
+      line(hx - 16, headY + 6, hx + 16, headY + 6, 2.5, jersey);
+  }
+
+  // Long hair falls over the back, and swings.
+  final swing = sin(turn * 2) * 4 + rock * 8;
+  switch (look.hair) {
+    case Hair.ponytail:
+      limb(hx, headY + 8, 10, hx + swing * 1.4, headY + 40, 9, hairColor);
+      limb(
+        hx + swing * 1.4,
+        headY + 40,
+        9,
+        hx + swing * 2.2,
+        headY + 66,
+        2.5,
+        hairColor,
+      );
+      oval(hx + swing * 0.1, headY + 12, 7, 3.5, jersey);
+    case Hair.braid:
+      for (var i = 0; i < 9; i++) {
+        final t = i / 8;
+        oval(
+          hx + swing * 1.6 * t * t + (i.isOdd ? 1.5 : -1.5),
+          headY + 10 + i * 7.4,
+          9 - t * 4.5,
+          6,
+          hairColor,
+        );
+      }
+      oval(hx + swing * 1.6, headY + 73, 5, 3.5, jersey);
+    case Hair.curls:
+      for (var i = 0; i < 11; i++) {
+        final a = pi * (i / 10);
+        oval(
+          hx - cos(a) * 23 + swing * 0.4 * sin(a),
+          headY + 8 + sin(a) * 25,
+          10.5,
+          10.5,
+          hairColor,
+        );
+      }
+      oval(hx + swing * 0.4, headY + 21, 21, 15, hairColor);
+    case Hair.short || Hair.bob:
+  }
+
+  // The rear wheel is nearest of all.
+  leaning(() {
+    oval(100, 237, 8.5, 53, const Color(0xff101018));
+    oval(100, 237, 4.2, 45, Color(look.steel ? 0xffc9ced8 : 0xff34384f));
+    line(98.6, 196, 98.6, 280, 1.2, const Color(0x59ffffff));
+    line(100, 232, 100, 244, 15, const Color(0xff6d7286));
+    line(108, 232, 110, 252, 5, const Color(0xff8d93a8));
+    oval(110, 254, 3.5, 5, const Color(0xff2a2c3c));
+    line(93, 237, 100, 196, 3.5, frame);
+    line(107, 237, 100, 196, 3.5, frame);
+    c.drawRect(
+      const Rect.fromLTWH(96, 183, 8, 6),
+      fill(const Color(0xffff3b30)),
+    );
+  });
+}
+
+/// One pedal turn of a rider, kept as pictures side by side.
+class RiderSprite {
+  RiderSprite(
+    RiderLook look,
+    Color jersey, {
+    required bool standing,
+    required this.frames,
+    required double scale,
+  }) : _width = (riderBox.width * scale).ceilToDouble(),
+       _height = (riderBox.height * scale).ceilToDouble() {
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder);
+    for (var i = 0; i < frames; i++) {
+      canvas
+        ..save()
+        ..translate((i % _across) * _width, (i ~/ _across) * _height)
+        ..clipRect(Rect.fromLTWH(0, 0, _width, _height))
+        ..scale(scale)
+        ..translate(-riderBox.left, -riderBox.top);
+      paintRider(canvas, look, jersey, i / frames, standing: standing);
+      canvas.restore();
+    }
+    final picture = recorder.endRecording();
+    _image = picture.toImageSync(
+      (_width * _across).toInt(),
+      (_height * (frames / _across).ceil()).toInt(),
+    );
+    picture.dispose();
+  }
+
+  static const _across = 8;
+
+  final int frames;
+  final double _width;
+  final double _height;
+  late final Image _image;
+
+  /// Shows the rider with the wheel on [foot], [unit] logical pixels to one
+  /// unit of the drawing.
+  void paint(
+    Canvas canvas,
+    Offset foot,
+    double unit,
+    double phase,
+    Paint paint,
+  ) {
+    final i = ((phase - phase.floorToDouble()) * frames).floor() % frames;
+    canvas.drawImageRect(
+      _image,
+      Rect.fromLTWH(
+        (i % _across) * _width,
+        (i ~/ _across) * _height,
+        _width,
+        _height,
+      ),
+      Rect.fromLTRB(
+        foot.dx + (riderBox.left - riderFoot.dx) * unit,
+        foot.dy + (riderBox.top - riderFoot.dy) * unit,
+        foot.dx + (riderBox.right - riderFoot.dx) * unit,
+        foot.dy + (riderBox.bottom - riderFoot.dy) * unit,
+      ),
+      paint,
+    );
+  }
+
+  void dispose() => _image.dispose();
+}
