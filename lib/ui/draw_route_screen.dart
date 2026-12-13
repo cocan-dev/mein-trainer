@@ -2,6 +2,7 @@
 /// what was drawn is kept as a route to ride.
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../drawing/drawn_route.dart';
@@ -10,6 +11,7 @@ import '../drawing/road_finder.dart';
 import '../drawing/route_draft.dart';
 import '../routes/own_routes.dart';
 import '../routes/route_store.dart';
+import 'over_map.dart';
 import 'route_map.dart';
 import 'route_profile.dart';
 
@@ -99,7 +101,8 @@ class _DrawRouteScreenState extends State<DrawRouteScreen> {
   Future<void> _search() async {
     final found = await showDialog<NamedPlace>(
       context: context,
-      builder: (context) => _SearchDialog(widget.drawing.search),
+      builder: (context) =>
+          OverMap(child: _SearchDialog(widget.drawing.search)),
     );
     if (found != null) _aim.value = MapAim([found.place]);
   }
@@ -111,8 +114,10 @@ class _DrawRouteScreenState extends State<DrawRouteScreen> {
     final now = widget.now();
     final name = await showDialog<String>(
       context: context,
-      builder: (context) => _NameDialog(
-        editing?.name ?? 'My route ${now.day}.${now.month}.${now.year}',
+      builder: (context) => OverMap(
+        child: _NameDialog(
+          editing?.name ?? 'My route ${now.day}.${now.month}.${now.year}',
+        ),
       ),
     );
     if (name == null || !mounted) return;
@@ -143,19 +148,21 @@ class _DrawRouteScreenState extends State<DrawRouteScreen> {
   Future<void> _askToLeave() async {
     final leave = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Leave without saving?'),
-        content: const Text('What you changed here will be lost.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Stay'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Leave'),
-          ),
-        ],
+      builder: (context) => OverMap(
+        child: AlertDialog(
+          title: const Text('Leave without saving?'),
+          content: const Text('What you changed here will be lost.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Stay'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Leave'),
+            ),
+          ],
+        ),
       ),
     );
     if (leave != true || !mounted) return;
@@ -229,35 +236,40 @@ class _DrawRouteScreenState extends State<DrawRouteScreen> {
           left: 10,
           right: 10,
           top: 10,
-          child: Material(
-            color: theme.colorScheme.surface,
-            shape: const StadiumBorder(),
-            elevation: 3,
-            child: ListTile(
-              dense: true,
+          child: OverMap(
+            child: Material(
+              color: theme.colorScheme.surface,
               shape: const StadiumBorder(),
-              leading: const Icon(Icons.search),
-              title: const Text('Search for a town'),
-              onTap: _search,
-            ),
-          ),
-        ),
-        const Positioned(
-          right: 4,
-          bottom: 4,
-          child: IgnorePointer(
-            child: ColoredBox(
-              color: Color(0xccffffff),
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                child: Text(
-                  '© OpenStreetMap · OpenMapTiles · OpenFreeMap',
-                  style: TextStyle(fontSize: 10, color: Color(0xff222222)),
-                ),
+              elevation: 3,
+              child: ListTile(
+                dense: true,
+                shape: const StadiumBorder(),
+                leading: const Icon(Icons.search),
+                title: const Text('Search for a town'),
+                onTap: _search,
               ),
             ),
           ),
         ),
+        // In a browser MapLibre spells its own credit out; on a phone it
+        // folds it away behind a button, so it is written here as well.
+        if (!kIsWeb)
+          const Positioned(
+            right: 4,
+            bottom: 4,
+            child: IgnorePointer(
+              child: ColoredBox(
+                color: Color(0xccffffff),
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  child: Text(
+                    '© OpenStreetMap · OpenMapTiles · OpenFreeMap',
+                    style: TextStyle(fontSize: 10, color: Color(0xff222222)),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

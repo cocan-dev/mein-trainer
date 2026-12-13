@@ -14,7 +14,12 @@ A route ride shows the weather where the route starts: the sky, rain or snow, an
 the wind, which the trainer feels too. It comes from
 [Open-Meteo](https://open-meteo.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), free while the app
 has no ads or subscriptions. The app sends only the place, rounded to about 10 km,
-and nothing else leaves the phone. Without internet the ride goes on without weather.
+and nothing more. Without internet the ride goes on without weather.
+
+Routes can be drawn on a map: tap points and the app finds the road between them and its hills. The map is from
+[OpenFreeMap](https://openfreemap.org) (© OpenMapTiles, data from OpenStreetMap), roads are found by the
+[FOSSGIS routing server](https://routing.openstreetmap.de/about.html), and heights and town search come from
+Open-Meteo. Drawing needs internet and sends the tapped points to the routing server; riding a saved route does not.
 
 ## Run
 

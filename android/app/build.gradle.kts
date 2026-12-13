@@ -39,6 +39,14 @@ android {
         }
     }
 
+    // Flutter leaves out other phones' code of its own for a single-platform
+    // build, but not that of plugins such as the map: leave it out as well.
+    if (project.findProperty("target-platform") == "android-arm64") {
+        packaging {
+            jniLibs.excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

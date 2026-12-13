@@ -83,7 +83,7 @@ best ride. The famous list has three lengths each of easy, medium and hard.
 ## 8. Maps
 
 - OpenStreetMap maps, saved on the phone ahead of time.
-- Draw a route by tapping points; the app finds the roads and hills.
+- Draw a route by tapping points; the app finds the roads and hills. *(done)*
 - Pick a famous climb or road by name.
 - Record an outdoor ride and replay it on the trainer.
 
@@ -98,6 +98,9 @@ Part 1 is drawing a route. Screen designs to pick from are in `docs/mockups/draw
 - Heights and town search: Open-Meteo, on the same terms as the weather. Heights are on a 90 m grid.
 - Not used: the public BRouter server publishes no permission for apps, and tile.openstreetmap.org forbids offline use.
 - Drawing sends the tapped points to the routing server, which keeps them in its logs.
+
+To check on the phone: tapping, dragging points and the line, moving and zooming the map, and searching for a town.
+The map is shown by another engine there than in the browser preview.
 
 ## 9. Power meter
 
