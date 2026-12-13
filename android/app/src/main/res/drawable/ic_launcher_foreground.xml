@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A rider going uphill. tool/make_icons.dart draws the same for the older
+     phones and the web. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="56"
+        android:rotation="-12">
+        <!-- Wheels and frame. -->
+        <path
+            android:pathData="M29,62a10,10 0,1 0,20 0a10,10 0,1 0,-20 0M59,62a10,10 0,1 0,20 0a10,10 0,1 0,-20 0M39,62L49,49L63,49L54,62ZM49,49L47,45M63,49L69,62"
+            android:strokeColor="#1D2149"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="3.6" />
+        <!-- Back, arm and leg. -->
+        <path
+            android:pathData="M48,43L60,35L66,43L72,44M49,44L57,52L53,62"
+            android:strokeColor="#1D2149"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4.6" />
+        <!-- Head. -->
+        <path
+            android:fillColor="#1D2149"
+            android:pathData="M60.5,30a5.5,5.5 0,1 0,11 0a5.5,5.5 0,1 0,-11 0" />
+        <!-- Road. -->
+        <path
+            android:pathData="M26,74L82,74"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="4" />
+    </group>
+</vector>
