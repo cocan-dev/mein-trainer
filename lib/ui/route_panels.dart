@@ -312,7 +312,8 @@ class RouteProfilePainter extends CustomPainter {
 
   void _paintAll(Canvas canvas, Size size) {
     final d = motion.distance;
-    const left = 44.0, right = 10.0, above = 34.0, below = 16.0;
+    // [above] keeps the rider's height clear of the title when they are high up.
+    const left = 44.0, right = 10.0, above = 42.0, below = 16.0;
     final low = track.lowest;
     // Small differences in height must not look like mountains.
     final rise = max(200.0, track.highest - low);
@@ -426,7 +427,8 @@ class RouteProfilePainter extends CustomPainter {
       color: Colors.white,
       align: 1,
     );
-    _text(canvas, 'tap for the next 1 km', const Offset(left + 8, above - 14));
+    // On the title's line, where the rider's height cannot run into it.
+    _text(canvas, 'tap for next 1 km', const Offset(72, 4));
   }
 
   @override
