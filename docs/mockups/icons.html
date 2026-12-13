@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App icon: four designs</title>
+<style>
+  @font-face { font-family: Outfit; src: url('app/assets/assets/fonts/Outfit.ttf'), url('../../assets/fonts/Outfit.ttf'); }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0b0c1a; color: #fff; font-family: Outfit, system-ui, sans-serif; padding: 16px 12px 40px; }
+  main { max-width: 420px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  h2 { font-size: 17px; margin-bottom: 2px; }
+  p { color: #c9c6e8; font-size: 14px; line-height: 1.45; }
+  section { background: #171936; border-radius: 18px; padding: 14px; margin-top: 14px; }
+  .shapes { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 12px; }
+  .shapes figure { text-align: center; font-size: 11px; color: #c9c6e8; }
+  .shapes svg { display: block; margin: 0 auto 4px; }
+  .home { margin-top: 14px; border-radius: 22px; padding: 18px 10px; background: linear-gradient(160deg, #35506b, #1c2a3d); }
+  .row { display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; gap: 6px; }
+  .app { font-size: 11px; text-align: center; color: #fff; }
+  .app svg, .app i { display: block; width: 56px; height: 56px; margin: 0 auto 6px; border-radius: 50%; }
+  .app i { background: #ffffff30; }
+  .row + .row { margin-top: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>App icon: four designs</h1>
+  <p>Each is shown round (as on your Pixel), with rounded corners, small, and in one colour (for phones set to match icons to the wallpaper).</p>
+  <div id="designs"></div>
+  <section>
+    <h2>On a home screen</h2>
+    <p>Which one do you find first?</p>
+    <div class="home" id="home"></div>
+  </section>
+</main>
+<script>
+  // Drawn on Android's 108 grid; everything that matters stays in the middle
+  // circle of 66, which every phone shape keeps.
+  const steep = ['#f2d34b', '#f29d4b', '#ec6a3c', '#d8363f'];
+
+  const designs = [
+    {
+      name: 'A · The climb',
+      about: 'A mountain profile in the same colours the app uses for steepness, with you on it.',
+      back: ['#232752', '#10122a'],
+      draw: one => {
+        const tops = [[28, 66], [40, 59], [52, 52], [64, 40], [80, 34]];
+        let out = '';
+        for (let i = 1; i < tops.length; i++) {
+          const [x0, y0] = tops[i - 1], [x1, y1] = tops[i];
+          out += `<polygon points="${x0},72 ${x0},${y0} ${x1 + .4},${y1} ${x1 + .4},72" fill="${one || steep[i - 1]}"/>`;
+        }
+        return out + `<circle cx="46" cy="48" r="7" fill="${one || '#fff'}"/>`;
+      }
+    },
+    {
+      name: 'B · Rider going uphill',
+      about: 'A person on a bike, climbing. It says “cycling” at a glance.',
+      back: ['#2fbd8e', '#12694f'],
+      draw: one => {
+        const c = one || '#fff';
+        return `<g transform="rotate(-12 54 56)" stroke="${c}" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="39" cy="62" r="10"/><circle cx="69" cy="62" r="10"/>
+          <path d="M39 62 L49 49 L63 49 L54 62 Z M49 49 L47 45 M63 49 L69 62"/>
+          <path d="M48 43 L60 35 L66 43 L72 44" stroke-width="4.6"/>
+          <path d="M49 44 L57 52 L53 62" stroke-width="4.6"/>
+          <circle cx="66" cy="30" r="5.5" fill="${c}" stroke="none"/>
+          <path d="M26 74 L82 74" stroke="${one || '#f2d34b'}" stroke-width="4"/>
+        </g>`;
+      }
+    },
+    {
+      name: 'C · Wheel and mountain',
+      about: 'A bike wheel with a mountain inside: indoor riding on real roads.',
+      back: ['#1c8fb5', '#173a6b'],
+      draw: one => `<circle cx="54" cy="54" r="28" fill="none" stroke="${one || '#fff'}" stroke-width="5"/>
+        <path d="M31 66 L46 45 L54 55 L62 40 L77 66 A25.5 25.5 0 0 1 31 66 Z" fill="${one || '#fff'}"/>
+        ${one ? '' : '<path d="M56.5 50 L62 40 L67.5 50 L64.5 48 L62 51 L59.5 48 Z" fill="#f2d34b"/>'}`
+    },
+    {
+      name: 'D · M for Mein',
+      about: 'The letter M drawn as two peaks, with a road under it. Simple and bold.',
+      back: ['#f2774b', '#b02a55'],
+      draw: one => `<path d="M31 68 L42 38 L54 58 L66 38 L77 68" fill="none" stroke="${one || '#fff'}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M36 78 L72 78" stroke="${one || '#ffd9c2'}" stroke-width="4" stroke-linecap="round" stroke-dasharray="8 6"/>`
+    }
+  ];
+
+  let made = 0;
+  function icon(design, size, shape, one) {
+    const id = 'g' + made++;
+    const clip = shape === 'round' ? '<circle cx="54" cy="54" r="36"/>' : '<rect x="18" y="18" width="72" height="72" rx="20"/>';
+    const back = one ? '#d7e3f4' : `url(#${id})`;
+    // A phone shows the middle 72 of the 108.
+    return `<svg width="${size}" height="${size}" viewBox="18 18 72 72" role="img" aria-label="${design.name}">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${design.back[0]}"/><stop offset="1" stop-color="${design.back[1]}"/></linearGradient><clipPath id="c${id}">${clip}</clipPath></defs>
+      <g clip-path="url(#c${id})"><rect width="108" height="108" fill="${back}"/>${design.draw(one && '#1f3a5f')}</g></svg>`;
+  }
+
+  document.getElementById('designs').innerHTML = designs.map(d => `<section><h2>${d.name}</h2><p>${d.about}</p>
+    <div class="shapes">
+      <figure>${icon(d, 128, 'round')}round</figure>
+      <figure>${icon(d, 88, 'square')}corners</figure>
+      <figure>${icon(d, 48, 'round')}small</figure>
+      <figure>${icon(d, 64, 'round', true)}one colour</figure>
+    </div></section>`).join('');
+
+  const other = '<div class="app"><i></i>&nbsp;</div>';
+  const mine = d => `<div class="app">${icon(d, 56, 'round')}Mein Trainer</div>`;
+  document.getElementById('home').innerHTML =
+    `<div class="row">${other}${mine(designs[0])}${other}${mine(designs[1])}</div>
+     <div class="row">${mine(designs[2])}${other}${mine(designs[3])}${other}</div>`;
+</script>
+</body>
+</html>
