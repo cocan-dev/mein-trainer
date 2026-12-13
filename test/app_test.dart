@@ -75,8 +75,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text("Don't save"));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Discard'));
-    await tester.pumpAndSettle();
 
     // Not saved, so there is no summary.
     expect(find.text('Mein Trainer'), findsOneWidget);
@@ -232,9 +230,7 @@ void main() {
     });
   }
 
-  testWidgets('a ride not to be saved is thrown away, after asking', (
-    tester,
-  ) async {
+  testWidgets('a ride not to be saved is thrown away', (tester) async {
     final fake = FakeTrainer();
     final store = MemoryRideStore();
     await connect(
@@ -243,17 +239,12 @@ void main() {
     );
     await pedal(tester, fake);
     await tap(tester, find.byTooltip('End ride'));
-    await tap(tester, find.text("Don't save"));
-    // One tap is not enough to lose it.
-    await tap(tester, find.text('Back'));
-    expect(find.text('Save this ride?'), findsOneWidget);
     await tap(tester, find.text('Keep riding'));
     expect(fake.connected, isTrue);
     expect(store.samples, isNotEmpty);
 
     await tap(tester, find.byTooltip('End ride'));
     await tap(tester, find.text("Don't save"));
-    await tap(tester, find.widgetWithText(FilledButton, 'Discard'));
     expect(store.samples, isEmpty);
     expect(find.text('Mein Trainer'), findsOneWidget);
     // Lets the last values go stale, which ends their timer.

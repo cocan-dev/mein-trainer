@@ -32,17 +32,17 @@ Future<({Ride? kept})?> endRide(
 }
 
 /// Whether to save; null to carry on riding.
-Future<bool?> _ask(BuildContext context, bool hasRide, String? note) async {
-  for (;;) {
-    if (!context.mounted) return null;
-    final save = await showDialog<bool>(
+Future<bool?> _ask(BuildContext context, bool hasRide, String? note) =>
+    showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(hasRide ? 'Save this ride?' : 'End ride?'),
         content: hasRide || note != null
             ? Text(
                 [
-                  if (hasRide) 'Saved rides are kept in History.',
+                  if (hasRide)
+                    'Saved rides are kept in History. A ride you don’t save '
+                        'is deleted.',
                   ?note,
                 ].join('\n\n'),
               )
@@ -64,25 +64,3 @@ Future<bool?> _ask(BuildContext context, bool hasRide, String? note) async {
         ],
       ),
     );
-    if (save != false || !context.mounted) return save;
-    // One stray tap must not lose a long ride.
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Discard ride?'),
-        content: const Text('It cannot be brought back.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Back'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Discard'),
-          ),
-        ],
-      ),
-    );
-    if (sure == true) return false;
-  }
-}
