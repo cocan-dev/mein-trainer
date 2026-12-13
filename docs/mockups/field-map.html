@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mein Trainer - field map with weather</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #17171c; color: #fff; font: 13px/1.35 system-ui, sans-serif; padding: 10px; }
+  #bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; margin-bottom: 10px; }
+  #bar b { color: #a9a9b6; font-size: 12px; }
+  button { font: inherit; color: #fff; background: #2a2a33; border: 2px solid #2a2a33; border-radius: 9px; padding: 5px 10px; cursor: pointer; }
+  button[aria-pressed="true"] { border-color: #2fd39a; }
+  #row { display: flex; gap: 8px; justify-content: center; align-items: flex-start; }
+  figure { margin: 0; flex: 1 1 0; max-width: min(440px, calc((100vh - 170px) * 360 / 740)); min-width: 0; }
+  #row.one figure { display: none; }
+  #row.one figure.big { display: block; max-width: 440px; cursor: zoom-out; }
+  canvas { display: block; width: 100%; border-radius: 16px; border: 3px solid #33333d; }
+  figcaption { padding: 6px 2px; text-align: center; }
+  figcaption strong { display: block; font-size: 14px; }
+  figcaption span { color: #a9a9b6; font-size: 12px; }
+</style>
+<div id="bar"><b>Weather</b></div>
+<div id="bar2" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin-bottom:10px"><b style="color:#a9a9b6;font-size:12px">Rider is</b></div>
+<div id="row"></div>
+<p style="text-align:center;color:#a9a9b6;margin-top:6px">The buttons stand in for the real weather. In a ride the wind turns from head to tail by itself as the road bends.</p>
+<script>
+'use strict';
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+const GRADES = [2,6,9,10,11,9,10,8,9,11,12,9,8,7,9,10,8,6,9,11,9,8,10,7,6,9,5,3];
+const SPACING = 5, N = GRADES.length * 100;
+const ele = [0], head = [0], east = [0], north = [0];
+for (let i = 1; i <= N; i++) {
+  const at = i * SPACING;
+  ele.push(ele[i-1] + GRADES[((i-1)/100)|0] / 100 * SPACING);
+  head.push(1.35 * clamp(3 * Math.sin(Math.PI * at / 650), -1, 1));
+  east.push(east[i-1] + Math.sin(head[i]) * SPACING);
+  north.push(north[i-1] + Math.cos(head[i]) * SPACING);
+}
+const LENGTH = N * SPACING, TOP = ele[N];
+const at = (a, d) => { const p = clamp(d / SPACING, 0, N), i = Math.min(p|0, N-1); return a[i] + (a[i+1]-a[i]) * (p-i); };
+const grade = d => { const f = clamp(d, 0, LENGTH-10); return (at(ele, f+10) - at(ele, f)) * 10; };
+const bends = []; for (let k = 650; k < LENGTH; k += 650) bends.push(k);
+const gradeColor = g => g >= 11 ? '#c9342b' : g >= 9 ? '#f0622f' : g >= 6 ? '#f59a3c' : '#f5d042';
+
+
+const RIDERS = {
+  'w-climber': { label: 'Climber', woman: true, skin: '#d9a07a', style: 'ponytail', hair: '#a5481c', jersey: '#1d9e75', helmet: 'road', lid: '#f4f4f8', shoulder: 21, waist: 10.5, hip: 21, thigh: 10.5 },
+  'w-sprinter': { label: 'Sprinter', woman: true, skin: '#e3b08c', style: 'braid', hair: '#e2bc62', jersey: '#d8362f', helmet: 'aero', lid: '#20222e', shoulder: 26, waist: 14, hip: 25, thigh: 14 },
+  'w-rouleur': { label: 'Rouleur', woman: true, skin: '#8a5436', style: 'curls', hair: '#231410', jersey: '#d8508f', helmet: 'road', lid: '#ffb02e', shoulder: 24, waist: 12, hip: 23, thigh: 12 },
+  'w-classic': { label: 'Classic', woman: true, skin: '#c98f6b', style: 'bob', hair: '#1c1512', jersey: '#e8dcc0', helmet: 'cap', lid: '#2f5d50', shoulder: 22, waist: 11, hip: 22, thigh: 11, steel: true },
+  'm-climber': { label: 'Climber', woman: false, skin: '#d9a07a', style: 'short', hair: '#4a2a16', jersey: '#2f6fd8', helmet: 'road', lid: '#f4f4f8', shoulder: 28, waist: 16, hip: 17, thigh: 10.5 },
+  'm-sprinter': { label: 'Sprinter', woman: false, skin: '#c6845c', style: 'short', hair: '#2a1a10', jersey: '#d8362f', helmet: 'aero', lid: '#20222e', shoulder: 36, waist: 22, hip: 21, thigh: 15 },
+  'm-rouleur': { label: 'Rouleur', woman: false, skin: '#7a4a30', style: 'short', hair: '#171010', jersey: '#7a4fd0', helmet: 'road', lid: '#ffb02e', shoulder: 32, waist: 19, hip: 19, thigh: 12.5 },
+  'm-classic': { label: 'Classic', woman: false, skin: '#e3b08c', style: 'short', hair: '#8c8c8c', jersey: '#e8dcc0', helmet: 'cap', lid: '#8c2f2a', shoulder: 30, waist: 19, hip: 18, thigh: 12, steel: true },
+};
+
+const SW = 200, SH = 300, FRAMES = 32, SS = 1.6;
+let STYLE;   // how the rider's shapes are colored while being drawn
+
+// ---------- the rider's shapes, colored by the look ----------
+function mix(a, b, t) {
+  const p = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
+  const x = p(a), y = p(b);
+  return '#' + x.map((v, i) => Math.round(v + (y[i]-v)*t).toString(16).padStart(2, '0')).join('');
+}
+function paintPath(c, color) {
+  const [fill, stroke, width] = STYLE.paint(color);
+  c.fillStyle = fill; c.fill();
+  if (stroke) { c.lineWidth = width; c.strokeStyle = stroke; c.lineJoin = 'round'; c.stroke(); }
+}
+function limb(c, x1, y1, r1, x2, y2, r2, color) {
+  const a = Math.atan2(y2-y1, x2-x1), p = Math.PI/2;
+  c.beginPath(); c.arc(x1, y1, r1, a+p, a-p); c.arc(x2, y2, r2, a-p, a+p); c.closePath();
+  paintPath(c, color);
+}
+function shape(c, pts, color) {
+  c.beginPath(); c.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 6) c.bezierCurveTo(pts[i], pts[i+1], pts[i+2], pts[i+3], pts[i+4], pts[i+5]);
+  c.closePath(); paintPath(c, color);
+}
+const line = (c, x1, y1, x2, y2, w, color) => { c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.lineWidth = w;
+  c.strokeStyle = color.startsWith('#') && color.length === 7 ? STYLE.paint(color)[2] ? STYLE.stroke(color) : STYLE.paint(color)[0] : color; c.lineCap = 'round'; c.stroke(); };
+const oval = (c, x, y, rx, ry, color) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); paintPath(c, color); };
+// What sets each movement apart, seen from behind. lift: hips above the saddle. torso: hip to shoulder,
+// short when bent low. rock: how far the bike swings. sway: how far the body moves. hands: on the bar.
+const POSES = {
+  roll:   { lift: 0,  torso: 49, rock: 0,   sway: .8, hand: [37, 143], elbow: 11, head: 24, knee: 27 },
+  climb:  { lift: 0,  torso: 66, rock: 0,   sway: 5,  hand: [16, 138], elbow: 7,  head: 29, knee: 28 },
+  stand:  { lift: 22, torso: 61, rock: .06, sway: -6, hand: [37, 143], elbow: 8,  head: 25, knee: 27 },
+  sprint: { lift: 14, torso: 36, rock: .17, sway: -7, hand: [38, 158], elbow: 25, head: 17, knee: 29 },
+  tuck:   { lift: 5,  torso: 30, rock: 0,   sway: 0,  hand: [13, 141], elbow: -4, head: 13, knee: 15 },
+};
+
+function drawRider(c, r, jersey, phase, pose) {
+  const p = POSES[pose];
+  const flutter = phase * Math.PI * 2, turn = pose === 'tuck' ? 0 : flutter;   // no pedaling in the tuck
+  const rock = Math.sin(turn), lean = rock * p.rock;
+  const hipY = 158 - p.lift, shY = hipY - p.torso, headY = shY - p.head, squash = p.torso / 58;
+  const sway = Math.sin(turn) * p.sway;
+  const cx = 100 + sway;
+  const frame = r.steel ? '#b9c3cf' : '#23263a';
+
+  // The bike leans under a rider who stands on the pedals.
+  c.save(); c.translate(100, 290); c.rotate(lean); c.translate(-100, -290);
+  line(c, 62, 138, 138, 138, 6, '#15161f');
+  line(c, 62, 138, 60, 152, 6, '#15161f'); line(c, 138, 138, 140, 152, 6, '#15161f');
+  c.restore();
+
+  // Arms reach forward to the bar.
+  for (const s of [-1, 1]) {
+    const arm = r.woman ? .85 : 1;
+    const sx = cx + s * (r.shoulder - 3), ex = 100 + s * (r.shoulder + p.elbow) + sway*.5;
+    const hx = 100 + s * p.hand[0] + lean*(290 - p.hand[1]), hy = p.hand[1];
+    const ey = (shY + hy)/2 + 5;
+    limb(c, ex, ey, 6*arm, hx, hy, 4.5*arm, r.skin);
+    limb(c, sx, shY+6, 9*arm, ex, ey, 6*arm, r.skin);
+    limb(c, sx, shY+6, 10*arm, sx + (ex-sx)*.55, shY+6 + (ey-shY-6)*.55, 8*arm, jersey);
+    oval(c, hx, hy, 6, 5, '#14151d');
+  }
+
+  // Legs.
+  for (const s of [-1, 1]) {
+    const a = turn + (s > 0 ? Math.PI : 0);
+    const up = (1 + Math.sin(a)) / 2;                     // 1 at the top of the stroke
+    const footY = 268 - up * 46 + rock * s * p.rock * 30;
+    const footX = 100 + s * 25 + lean * (290 - footY);
+    const hx = cx + s * (r.hip - 6), hy = hipY + s * Math.sin(turn) * 2.5;
+    const kx = 100 + s * (p.knee + up * (pose === 'tuck' ? 0 : 9)) + sway*.4, ky = (hy + footY) / 2 - 2 - up * 13;
+    const ax = footX, ay = footY - 12;
+    limb(c, kx, ky, r.thigh*.62, ax, ay, 4.6, r.skin);
+    oval(c, kx + (ax-kx)*.3 + s*1.5, ky + (ay-ky)*.3, r.thigh*.56, 16, r.skin);   // calf
+    limb(c, ax, ay-3, 4.8, ax, ay+7, 4.8, '#f4f4f8');                              // sock
+    line(c, footX-9, footY+7, footX+9, footY+7, 4, '#0d0e14');                     // pedal
+    shape(c, [footX-8,footY+5, footX-9,footY-6, footX+9,footY-6, footX+8,footY+5, footX+3,footY+8, footX-3,footY+8, footX-8,footY+5], '#e9ebf2');
+    line(c, footX-5, footY+1, footX+5, footY+1, 2.5, jersey);
+    limb(c, hx, hy, r.thigh, kx, ky, r.thigh*.66, r.skin);
+    const tx = hx + (kx-hx)*.72, ty = hy + (ky-hy)*.72;
+    limb(c, hx, hy, r.thigh+1.2, tx, ty, r.thigh*.82, '#171a2e');                  // shorts
+    line(c, hx + s*r.thigh*.8, hy, tx + s*r.thigh*.55, ty, 2.5, jersey);
+  }
+
+  // Seat.
+  c.save(); c.translate(100, 290); c.rotate(lean); c.translate(-100, -290);
+  line(c, 100, 168, 100, 204, 7, frame);
+  line(c, 94, 236, 100, 196, 5, frame); line(c, 106, 236, 100, 196, 5, frame);
+  shape(c, [88,165, 92,159, 108,159, 112,165, 108,173, 92,173, 88,165], r.steel ? '#8a5a35' : '#0f1018');
+  c.restore();
+
+  // Seat of the shorts and the back.
+  const h = r.hip, w = r.shoulder;
+  shape(c, [cx-h-2,hipY-12, cx-h-6,hipY+14, cx-8,hipY+16, cx,hipY+7, cx+8,hipY+16, cx+h+6,hipY+14, cx+h+2,hipY-12, cx+6,hipY-18, cx-6,hipY-18, cx-h-2,hipY-12], '#171a2e');
+  const q = r.waist;
+  const waistY = hipY - 28*squash, sideY = shY + 24*squash;
+  const back = [cx-h-1,hipY-8, cx-q,waistY, cx-w-3,sideY, cx-w,shY+2, cx-w+4,shY-10, cx-12,shY-15, cx,shY-15,
+                cx+12,shY-15, cx+w-4,shY-10, cx+w,shY+2, cx+w+3,sideY, cx+q,waistY, cx+h+1,hipY-8, cx+8,hipY-4, cx-8,hipY-4, cx-h-1,hipY-8];
+  shape(c, back, jersey);
+  c.save(); c.clip();
+  const g = c.createLinearGradient(cx-w, 0, cx+w, 0);
+  g.addColorStop(0, 'rgba(255,255,255,.25)'); g.addColorStop(.4, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.4)');
+  c.fillStyle = g; if (!STYLE.flat) c.fillRect(0, 0, SW, SH);
+  c.fillStyle = r.steel ? '#8c2f2a' : 'rgba(255,255,255,.85)';
+  c.fillRect(cx-60, shY+9*squash, 120, r.steel ? 10 : 5);
+  if (r.steel) { c.fillStyle = '#23263a'; c.fillRect(cx-60, shY+22*squash, 120, 4); }
+  c.restore();
+  line(c, cx, shY-12, cx, waistY, 1.2, 'rgba(0,0,0,.25)');
+  line(c, cx-h+3, hipY-22*squash, cx+h-3, hipY-22*squash, 1.6, 'rgba(0,0,0,.4)');                // pockets
+  line(c, cx-h/3, hipY-22*squash, cx-h/3, hipY-9*squash, 1.2, 'rgba(0,0,0,.3)');
+  line(c, cx+h/3, hipY-22*squash, cx+h/3, hipY-9*squash, 1.2, 'rgba(0,0,0,.3)');
+  c.fillStyle = '#fff'; c.fillRect(cx-9, hipY-20*squash-1, 18, 12);                          // number
+  c.fillStyle = '#15161f'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText('21', cx, hipY-20*squash+8);
+
+  // Head.
+  const hx = cx + lean*20;
+  if (shY - 2 > headY + 10) limb(c, hx, shY - 2, r.woman ? 6.5 : 8.5, hx, headY+10, 7, r.skin);
+  oval(c, hx-15, headY+8, 3.5, 5, r.skin); oval(c, hx+15, headY+8, 3.5, 5, r.skin);
+  oval(c, hx, headY+5, 14, 15, r.hair);
+  if (r.style === 'bob') shape(c, [hx-18,headY-2, hx-28,headY+30, hx-24,headY+40, hx-9,headY+33, hx-4,headY+39, hx+4,headY+39, hx+9,headY+33,
+                                   hx+24,headY+40, hx+28,headY+30, hx+18,headY-2, hx+8,headY-8, hx-8,headY-8, hx-18,headY-2], r.hair);
+  if (r.helmet === 'aero') {
+    shape(c, [hx-17,headY+7, hx-21,headY-18, hx+21,headY-18, hx+17,headY+7, hx+8,headY+10, hx+4,headY+20, hx,headY+22,
+              hx-4,headY+20, hx-8,headY+10, hx-17,headY+7], r.lid);
+    line(c, hx, headY-11, hx, headY+17, 3, jersey);
+  } else if (r.helmet === 'cap') {
+    shape(c, [hx-15,headY+3, hx-16,headY-17, hx+16,headY-17, hx+15,headY+3, hx+5,headY+6, hx-5,headY+6, hx-15,headY+3], r.lid);
+    line(c, hx-14, headY+3, hx+14, headY+3, 3.5, '#e8dcc0');
+    line(c, hx, headY-12, hx, headY+1, 3, '#e8dcc0');
+  } else {
+    shape(c, [hx-17,headY+6, hx-21,headY-21, hx+21,headY-21, hx+17,headY+6, hx+9,headY+10, hx-9,headY+10, hx-17,headY+6], r.lid);
+    for (const vx of [-9, 0, 9]) line(c, hx+vx*.8, headY-9, hx+vx, headY+2, 3.6, 'rgba(0,0,0,.55)');
+    line(c, hx-16, headY+6, hx+16, headY+6, 2.5, jersey);
+  }
+
+  const swing = Math.sin(flutter*2) * (pose === 'tuck' || pose === 'sprint' ? 6 : 3) + lean*55;
+  if (r.style === 'ponytail') {
+    limb(c, hx, headY+8, 10, hx+swing*1.4, headY+40, 9, r.hair);
+    limb(c, hx+swing*1.4, headY+40, 9, hx+swing*2.2, headY+66, 2.5, r.hair);
+    oval(c, hx+swing*.1, headY+12, 7, 3.5, jersey);
+  } else if (r.style === 'braid') {
+    for (let i = 0; i < 9; i++) { const t = i/8; oval(c, hx + swing*1.6*t*t + (i & 1 ? 1.5 : -1.5), headY+10+i*7.4, 9-t*4.5, 6, r.hair); }
+    oval(c, hx+swing*1.6, headY+73, 5, 3.5, jersey);
+  } else if (r.style === 'curls') {
+    for (let i = 0; i < 11; i++) { const a = Math.PI*i/10; oval(c, hx - Math.cos(a)*23 + swing*.4*Math.sin(a), headY+8+Math.sin(a)*25, 10.5, 10.5, r.hair); }
+    oval(c, hx+swing*.4, headY+21, 21, 15, r.hair);
+  }
+
+  // The rear wheel is nearest of all.
+  c.save(); c.translate(100, 290); c.rotate(lean); c.translate(-100, -290);
+  oval(c, 100, 237, 8.5, 53, '#101018');
+  oval(c, 100, 237, 4.2, 45, r.steel ? '#c9ced8' : '#34384f');
+  line(c, 98.6, 196, 98.6, 280, 1.2, 'rgba(255,255,255,.35)');
+  line(c, 100, 232, 100, 244, 15, '#6d7286');
+  line(c, 108, 232, 110, 252, 5, '#8d93a8'); oval(c, 110, 254, 3.5, 5, '#2a2c3c');
+  line(c, 93, 237, 100, 196, 3.5, frame); line(c, 107, 237, 100, 196, 3.5, frame);
+  c.fillStyle = '#ff3b30'; c.fillRect(96, 183, 8, 6);
+  c.restore();
+}
+
+
+
+// ---------- little helpers for the scenes ----------
+const poly = (c, pts, fill, stroke, w) => {
+  c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i+1]); c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = w || 1; c.lineJoin = 'round'; c.stroke(); }
+};
+const seg = (c, x1, y1, x2, y2, color, w) => { c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.strokeStyle = color; c.lineWidth = w; c.lineCap = 'round'; c.stroke(); };
+const disc = (c, x, y, r, fill, stroke, w) => { c.beginPath(); c.arc(x, y, r, 0, 7); if (fill) { c.fillStyle = fill; c.fill(); } if (stroke) { c.strokeStyle = stroke; c.lineWidth = w || 1; c.stroke(); } };
+const text = (c, t, x, y, font, color, align) => { c.font = font; c.fillStyle = color; c.textAlign = align || 'left'; c.textBaseline = 'alphabetic'; c.fillText(t, x, y); };
+const glow = (c, x, y, r, color) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(x-r, y-r, 2*r, 2*r); };
+const offscreen = (w, h, draw) => { const k = document.createElement('canvas'); k.width = w; k.height = h; draw(k.getContext('2d')); return k; };
+const grain = offscreen(256, 256, c => { for (let i = 0; i < 9000; i++) { c.fillStyle = rand(i) > .5 ? 'rgba(255,250,235,.16)' : 'rgba(60,40,20,.12)'; c.fillRect(rand(i+1)*256, rand(i+2)*256, 1.5, 1.5); } });
+
+const W = 360, H = 740, VIEW = { y: 82, h: 450 };
+
+// ---------- the road ahead, the same geometry for every look ----------
+function road(d) {
+  const horizon = VIEW.y + VIEW.h*.36, focal = Math.min(VIEW.h*.72, W*1.6), back = 5.4, eye = 2.4;
+  const here = at(head, d), base = at(ele, d), out = [];
+  let z = 2.5, last = back, aside = 0;
+  for (let i = 0; i < 58; i++) {
+    const s = d + z - back;
+    aside += Math.sin(at(head, (s + d + last - back)/2) - here) * (z - last);
+    const u = focal / z, rise = (at(ele, clamp(s, 0, LENGTH)) - base) * 2;
+    out.push({ s, z, u, x: W/2 + aside*u, y: horizon + (eye - rise)*u });
+    last = z; z *= 1.092;
+  }
+  return { pts: out, horizon, focal };
+}
+// A spot [dist] metres along the route, for things standing by the road.
+function spot(r, dist) {
+  const p = r.pts; if (dist < p[0].s || dist > p[p.length-1].s) return null;
+  let i = 1; while (p[i].s < dist) i++;
+  const a = p[i-1], b = p[i], t = (dist - a.s)/(b.s - a.s);
+  return { x: a.x + (b.x-a.x)*t, y: a.y + (b.y-a.y)*t, u: a.u + (b.u-a.u)*t, z: a.z + (b.z-a.z)*t };
+}
+const HALF = 3.2;
+const quad = (c, a, b, from, to, fill) => poly(c, [a.x+from*a.u, a.y, a.x+to*a.u, a.y, b.x+to*b.u, b.y, b.x+from*b.u, b.y], fill);
+// Calls [draw] for every thing that stands each [every] metres, the farthest first.
+function along(r, every, far, draw) {
+  const first = Math.ceil(r.pts[0].s/every), lastOne = Math.floor(Math.min(r.pts[0].s + far, r.pts[r.pts.length-1].s)/every);
+  for (let k = lastOne; k >= first; k--) { const p = spot(r, k*every); if (p) draw(p, k); }
+}
+
+// ---------- the weather ----------
+// Wind as a weather report gives it, in km/h along the road: more than zero blows in your face.
+const WEATHERS = {
+  calm: { name: 'Calm and sunny', wind: 0,   side: 0,  temp: 22 },
+  head: { name: 'Headwind',       wind: 18,  side: 0,  temp: 16 },
+  tail: { name: 'Tailwind',       wind: -18, side: 0,  temp: 16 },
+  side: { name: 'Side wind',      wind: 0,   side: 18, temp: 16 },
+  rain: { name: 'Rain',           wind: 8,   side: 6,  temp: 11 },
+};
+let weather = 'head';
+// What it takes to ride at [kmh]: air, tyres and the slope, for a rider and bike of 84 kg.
+function powerAt(kmh, g, wind) {
+  const v = kmh/3.6, air = v + wind/3.6;
+  return (.5*1.225*.32*air*Math.abs(air) + 84*9.81*(.004 + g/100))*v;
+}
+function speedFor(watts, g, wind) {
+  let low = 0, high = 90;
+  for (let i = 0; i < 30; i++) { const mid = (low + high)/2; powerAt(mid, g, wind) > watts ? high = mid : low = mid; }
+  return low;
+}
+function cloud(c, x, y, k) {
+  c.save(); c.translate(x, y); c.scale(k, k);
+  c.beginPath(); c.moveTo(-40, 12);
+  c.bezierCurveTo(-52, -4, -30, -16, -20, -8); c.bezierCurveTo(-18, -28, 14, -30, 18, -10); c.bezierCurveTo(34, -20, 52, -2, 40, 12); c.closePath();
+  c.fillStyle = PAPER; c.fill(); c.strokeStyle = INK; c.lineWidth = 2.6; c.lineJoin = 'round'; c.stroke(); c.restore();
+}
+// Wind is drawn as strokes going the way the air goes, rain as short slanted lines.
+function sky(c, r, t) {
+  const w = WEATHERS[weather], hz = r.horizon, strong = Math.abs(w.wind) >= 12 || w.side >= 12;
+  if (strong) for (let i = 0; i < 16; i++) {
+    const p = (t*.9 + rand(i)) % 1;
+    c.save(); c.globalAlpha = .75*Math.sin(p*Math.PI);
+    if (w.side >= 12) {                              // across, from left to right
+      const y = hz - 60 + rand(i+30)*300, x = -60 + p*(W + 120);
+      c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + 25, y - 7, x + 50, y); c.strokeStyle = INK; c.lineWidth = 2; c.stroke();
+    } else {                                         // out of the distance at you, or away into it
+      const q = w.wind > 0 ? p : 1 - p, side = i & 1 ? 1 : -1, spread = 25 + q*q*260, x = W/2 + side*spread*(.4 + rand(i+9)*.6), y = hz - 30 + q*q*(rand(i+40)*260 - 20);
+      seg(c, x, y, x + side*(8 + q*40), y + q*14, INK, 1 + q*1.6);
+    }
+    c.restore();
+  }
+  if (weather === 'rain') {
+    for (let i = 0; i < 90; i++) {
+      const y = VIEW.y + (rand(i+5)*VIEW.h + t*620) % VIEW.h, x = (rand(i)*(W + 80) + y*.16) % (W + 80) - 40;
+      seg(c, x, y, x - 3, y - 15, 'rgba(34,70,110,.6)', 1.8);
+    }
+    for (let i = 0; i < 9; i++) {
+      const p = (t*1.3 + rand(i+70)) % 1, x = 60 + rand(i+71)*240, y = hz + 90 + rand(i+72)*200;
+      c.globalAlpha = 1 - p; c.beginPath(); c.ellipse(x, y, 3 + p*16, 1 + p*5, 0, 0, 7); c.strokeStyle = 'rgba(34,70,110,.8)'; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = 1;
+    }
+  }
+}
+// The weather in words, with what the wind costs you at this speed.
+function forecast(c, L, kmh, g) {
+  const w = WEATHERS[weather], f = L.font.bind(L), x = 10, y = VIEW.y + VIEW.h - 104, wd = 184, ht = 92;
+  c.beginPath(); c.roundRect(x, y, wd, ht, 12); c.fillStyle = PAPER; c.fill(); c.strokeStyle = INK; c.lineWidth = 2.6; c.stroke();
+  const dir = w.side >= 12 ? Math.PI/2 : w.wind > 0 ? Math.PI : w.wind < 0 ? 0 : null;
+  if (dir === null) disc(c, x + 24, y + 30, 10, null, INK, 2.6);
+  else { c.save(); c.translate(x + 24, y + 30); c.rotate(dir); seg(c, 0, 13, 0, -9, VERMILION, 5); poly(c, [0,-18, 9,-5, -9,-5], VERMILION); c.restore(); }
+  const speed = Math.abs(w.wind) >= 12 ? Math.abs(w.wind) : w.side;
+  text(c, speed >= 12 ? `${w.name} ${speed}` : w.name, x + 44, y + 29, f(16), INK);
+  text(c, `${w.temp} °C${speed >= 12 ? ' · km/h' : ''}`, x + 44, y + 49, f(13), L.chrome.quiet);
+  const extra = Math.round(powerAt(kmh, g, w.wind) - powerAt(kmh, g, 0));
+  text(c, extra > 2 ? `wind: ${extra} W harder` : extra < -2 ? `wind: ${-extra} W easier` : 'wind: no effect', x + 12, y + 78, f(17), extra > 2 ? VERMILION : extra < -2 ? '#1d7a5a' : L.chrome.quiet);
+}
+
+// ---------- the look ----------
+const INK = '#22303a', PAPER = '#f3eee1', VERMILION = '#e4572e';
+const LOOKS = [
+{
+  id: 'map', name: 'C · Field map', blurb: 'Bolder lines and bigger text, with the weather',
+  jersey: VERMILION, flat: true,
+  paint: color => color === VERMILION ? [VERMILION, INK, 2.4] : ['#15161f','#171a2e','#101018','#14151d','#0d0e14'].includes(color) ? [INK] : [PAPER, INK, 2.4],
+  stroke: () => INK,
+  font: s => `bold ${Math.round(s*1.12)}px "Ink Free", "Segoe Print", cursive`,
+  chrome: { bg: PAPER, ink: INK, quiet: '#434f56', hot: VERMILION },
+  scene(c, d, t) {
+    const r = road(d), hz = r.horizon, turn = at(head, d);
+    c.fillStyle = PAPER; c.fillRect(0, VIEW.y, W, VIEW.h);
+    if (weather !== 'rain') { disc(c, 205, hz - 112, 20, null, INK, 2.6); for (let i = 0; i < 9; i++) { const a = i*.7 + t*.1; seg(c, 205 + Math.cos(a)*26, hz - 112 + Math.sin(a)*26, 205 + Math.cos(a)*34, hz - 112 + Math.sin(a)*34, INK, 2); } }
+    else for (const [x, y, k] of [[52, 78, .9], [205, 104, 1.15], [320, 70, .75]]) cloud(c, x + Math.sin(t*.2 + k*3)*6, hz - y, k);
+    // the mountain ahead as height lines
+    for (let k = 0; k < 8; k++) {
+      c.beginPath();
+      for (let i = 0; i <= 60; i++) {
+        const x = -40 + i*7.4, bump = Math.exp(-((x - 215 + turn*55)**2)/(2*(72 - k*3)**2)) + .55*Math.exp(-((x - 60 + turn*55)**2)/(2*40**2));
+        const y = hz - 3 - k*3 - bump*(118 - k*14) + Math.sin(i*.9 + k*2)*1.6;
+        i ? c.lineTo(x, y) : c.moveTo(x, y);
+      }
+      c.strokeStyle = k ? 'rgba(34,48,58,.55)' : INK; c.lineWidth = k ? 1.4 : 3; c.stroke();
+    }
+    seg(c, 0, hz, W, hz, INK, 2.2);
+    // height lines across the fields, sliding past
+    along(r, 9, 260, (p, k) => {
+      c.beginPath();
+      for (let x = -10; x <= W+10; x += 14) { const y = p.y + Math.sin(x*.035 + k*1.7)*.28*p.u; x > -10 ? c.lineTo(x, y) : c.moveTo(x, y); }
+      c.strokeStyle = 'rgba(34,48,58,.3)'; c.lineWidth = 1.5; c.stroke();
+    });
+    for (let i = r.pts.length-1; i > 0; i--) {
+      const a = r.pts[i], b = r.pts[i-1], s = (a.s + b.s)/2, g = grade(s);
+      quad(c, a, b, -HALF, HALF, '#fbf8ef');
+    }
+    along(r, 2.6, 130, (p, k) => {
+      const g = grade(k*2.6); if (g < 9 && (k % 3 || g < 6)) return;
+      for (const s of [-1, 1]) seg(c, p.x + s*HALF*p.u, p.y, p.x + s*(HALF - (g >= 11 ? 1.7 : g >= 9 ? 1.1 : .6))*p.u, p.y - .35*p.u, VERMILION, Math.max(1.4, .14*p.u));
+    });
+    for (const side of [-1, 1]) { c.beginPath(); r.pts.forEach((p, i) => { const x = p.x + side*HALF*p.u; i ? c.lineTo(x, p.y) : c.moveTo(x, p.y); }); c.strokeStyle = INK; c.lineWidth = 3.6; c.stroke(); }
+    dashes(c, r, 9, 3.5, .05, INK);
+    along(r, 100, 320, (p, k) => {
+      const x = p.x + (HALF + .6)*p.u, u = p.u;
+      seg(c, x, p.y, x, p.y - 1.9*u, INK, Math.max(.8, .08*u));
+      if (p.z < 70) { c.save(); c.translate(x, p.y - 2.2*u); c.scale(u/26, u/26); text(c, `${(k*.1).toFixed(1)} km · ${Math.round(grade(k*100))}%`, 0, 0, this.font(19), INK, 'center'); c.restore(); }
+    });
+    along(r, 6, 200, (p, k) => {
+      const side = rand(k) > .5 ? 1 : -1, x = p.x + side*(HALF + 2.2 + rand(k+1)*6)*p.u, u = p.u, w = Math.max(1.2, .085*u);
+      seg(c, x, p.y, x, p.y - .9*u, INK, w);
+      if (rand(k+2) > .45) for (let j = 0; j < 3; j++) poly(c, [x - (.95-j*.2)*u, p.y - (.8+j*.7)*u, x, p.y - (2+j*.7)*u, x + (.95-j*.2)*u, p.y - (.8+j*.7)*u], PAPER, INK, w);
+      else { disc(c, x, p.y - 1.7*u, .9*u, PAPER, INK, w); disc(c, x - .25*u, p.y - 1.55*u, .4*u, null, 'rgba(34,48,58,.5)', w); }
+    });
+    return r;
+  },
+  over(c) {
+    c.save(); c.globalCompositeOperation = 'multiply'; c.globalAlpha = .55; c.fillStyle = c.createPattern(grain, 'repeat'); c.fillRect(0, 0, W, H); c.restore();
+    text(c, 'the big climb', 14, VIEW.y + 34, this.font(24), INK); seg(c, 14, VIEW.y + 42, 136, VIEW.y + 40, VERMILION, 2);
+  },
+},
+];
+
+function dashes(c, r, every, long, half, color) {
+  along(r, every, 200, (p, k) => { const a = spot(r, k*every), b = spot(r, k*every + long) || a; quad(c, b, a, -half, half, color); });
+}
+
+// ---------- the parts around the road, in each look's own hand ----------
+function panels(c, L, d, t, move) {
+  const k = L.chrome, f = L.font.bind(L), g = grade(d), m = { ...MOVES[move], kmh: speedFor(MOVES[move].watts, g, WEATHERS[weather].wind) };
+  c.fillStyle = k.bg; c.fillRect(0, 0, W, VIEW.y); c.fillRect(0, VIEW.y + VIEW.h, W, H - VIEW.y - VIEW.h);
+  text(c, Math.round(g) + '%', 14, 56, f(52), k.hot); text(c, 'slope', 16, 74, f(14), k.quiet);
+  text(c, '26:20', W/2 + 4, 44, f(30), k.ink, 'center'); text(c, 'ride time', W/2 + 4, 64, f(14), k.quiet, 'center');
+  text(c, ((LENGTH-d)/1000).toFixed(1) + ' km', W-14, 44, f(30), k.ink, 'right'); text(c, 'to the top', W-14, 64, f(14), k.quiet, 'right');
+  seg(c, 0, VIEW.y, W, VIEW.y, L.id === 'night' ? '#1c2450' : k.ink, 2);
+
+  // the climb, with your place on it
+  const top = VIEW.y + VIEW.h + 26, base = top + 82, x0 = 14, x1 = W - 14;
+  const X = s => x0 + s/LENGTH*(x1-x0), Y = e => base - e/TOP*66;
+  seg(c, 0, VIEW.y + VIEW.h, W, VIEW.y + VIEW.h, L.id === 'night' ? '#1c2450' : k.ink, 2);
+  text(c, 'The climb', x0, top - 6, f(16), k.ink); text(c, `summit ${Math.round(TOP)} m`, x1, top - 6, f(14), k.quiet, 'right');
+  for (let i = 0; i < GRADES.length; i++) {
+    const a = i*500, b = a + 500, gr = GRADES[i], pts = [X(a), base, X(a), Y(at(ele, a)), X(b), Y(at(ele, b)), X(b), base], steep = gr >= 9;
+    if (L.id === 'poster') poly(c, pts, gr >= 11 ? '#8f2d20' : gr >= 9 ? '#c4472d' : gr >= 6 ? '#d99a2b' : '#7fa39a');
+    else if (L.id === 'night') { poly(c, pts, gr >= 11 ? 'rgba(255,80,60,.35)' : steep ? 'rgba(255,140,60,.3)' : 'rgba(90,130,255,.22)'); glow(c, X(b), Y(at(ele, b)), 6, 'rgba(255,200,130,.8)'); seg(c, X(a), Y(at(ele, a)), X(b), Y(at(ele, b)), '#ffc98a', 1.6); }
+    else { if (steep) for (let x = X(a)+2; x < X(b); x += 4) seg(c, x, base, x, Y(at(ele, (x-x0)/(x1-x0)*LENGTH))+2, VERMILION, gr >= 11 ? 1.6 : .8); seg(c, X(a), Y(at(ele, a)), X(b), Y(at(ele, b)), INK, 3); }
+  }
+  seg(c, x0, base, x1, base, L.id === 'night' ? '#2b356a' : k.ink, 1.2);
+  const hx = X(d), hy = Y(at(ele, d));
+  seg(c, hx, base, hx, hy, k.ink, 1.4); disc(c, hx, hy, 6, L.id === 'map' ? PAPER : L.jersey, k.ink, 2);
+  text(c, `you: ${Math.round(at(ele, d))} m`, hx, hy - 11, f(14), k.ink, 'center');
+
+  // the numbers
+  const ny = base + 50;
+  [[m.watts || 0, 'watts', 46, k.hot], [155, 'heart bpm', 30, k.ink], [m.rpm, 'cadence', 30, k.ink], [m.kmh.toFixed(1), 'km/h', 30, k.ink]].forEach(([v, name, size, col], i) => {
+    const x = [60, 164, 248, 320][i];
+    text(c, String(v), x, ny, f(size), col, 'center'); text(c, name, x, ny + 20, f(14), k.quiet, 'center');
+  });
+
+  // the small map
+  const mx = W - 104, my = VIEW.y + 10, mw = 94, mh = 118;
+  c.save(); c.beginPath(); c.roundRect(mx, my, mw, mh, L.id === 'poster' ? 3 : 12); c.clip();
+  c.fillStyle = L.id === 'night' ? '#0b1030' : L.id === 'poster' ? '#f6e9c8' : PAPER; c.fillRect(mx, my, mw, mh);
+  const i0 = d/SPACING, ex = at(east, d), no = at(north, d), s = .2;
+  if (L.id === 'map') for (let rr = 14; rr < 140; rr += 13) disc(c, mx + 70, my + 30, rr, null, 'rgba(34,48,58,.2)', 1);
+  c.beginPath(); for (let i = Math.max(0, (i0-120)|0); i < Math.min(N, i0+160); i += 2) { const x = mx + mw/2 + (east[i]-ex)*s, y = my + mh*.62 - (north[i]-no)*s; c.lineTo(x, y); }
+  c.strokeStyle = INK; c.lineWidth = 3.5; c.lineJoin = 'round'; c.stroke();
+  c.translate(mx + mw/2, my + mh*.62); c.rotate(at(head, d));
+  poly(c, [0,-9, 7,7, 0,3, -7,7], L.id === 'map' ? VERMILION : L.jersey, L.id === 'night' ? '#fff' : k.ink, 1.5);
+  c.restore();
+  c.beginPath(); c.roundRect(mx, my, mw, mh, L.id === 'poster' ? 3 : 12); c.strokeStyle = L.id === 'night' ? '#2b356a' : k.ink; c.lineWidth = 2; c.stroke();
+
+  // what the rider is doing
+  c.font = f(16); const wd = c.measureText(m.name).width + 20, bx = W - wd - 10, by = VIEW.y + VIEW.h - 40;
+  c.beginPath(); c.roundRect(bx, by, wd, 29, L.id === 'poster' ? 3 : 10); c.fillStyle = k.bg; c.fill(); c.strokeStyle = L.id === 'night' ? '#2b356a' : k.ink; c.lineWidth = 1.5; c.stroke();
+  text(c, m.name, bx + wd/2, by + 20, f(16), k.ink, 'center');
+}
+
+// ---------- putting it together ----------
+const MOVES = {
+  roll:   { name: 'Rolling', watts: 170, rpm: 90, kmh: 32, label: 'Rolling' },
+  climb:  { name: 'Climbing, seated', watts: 235, rpm: 78, kmh: 13 },
+  stand:  { name: 'Out of the saddle', watts: 295, rpm: 58, kmh: 10 },
+  sprint: { name: 'Sprinting', watts: 560, rpm: 112, kmh: 34 },
+};
+let move = 'climb';
+const cache = {};
+function frames(L, pose) {
+  return cache[L.id + pose] ||= Array.from({ length: FRAMES }, (_, i) => offscreen(SW*SS, SH*SS, c => {
+    STYLE = L; c.scale(SS, SS); drawRider(c, RIDERS['w-climber'], L.jersey, i/FRAMES, pose);
+  }));
+}
+const views = LOOKS.map(L => {
+  const fig = document.createElement('figure'), k = document.createElement('canvas'), cap = document.createElement('figcaption');
+  k.width = W*2; k.height = H*2; cap.innerHTML = `<strong>${L.name}</strong><span>${L.blurb}</span>`;
+  fig.append(k, cap); document.getElementById('row').append(fig);
+  return { L, c: k.getContext('2d') };
+});
+const buttons = Object.keys(MOVES).map(key => {
+  const b = document.createElement('button'); b.textContent = MOVES[key].name; b.setAttribute('aria-pressed', key === move);
+  b.onclick = () => { move = key; buttons.forEach(([x, k]) => x.setAttribute('aria-pressed', k === move)); };
+  document.getElementById('bar2').append(b); return [b, key];
+});
+const weatherButtons = Object.keys(WEATHERS).map(key => {
+  const b = document.createElement('button'); b.textContent = WEATHERS[key].name; b.setAttribute('aria-pressed', key === weather);
+  b.onclick = () => { weather = key; weatherButtons.forEach(([x, k]) => x.setAttribute('aria-pressed', k === weather)); };
+  document.getElementById('bar').append(b); return [b, key];
+});
+let d = 4750, pedals = 0, last = 0;
+function tick(now) {
+  const dt = Math.min(.1, (now - last)/1000 || 0), t = now/1000; last = now;
+  const kmh = speedFor(MOVES[move].watts, grade(d), WEATHERS[weather].wind);
+  d += kmh/3.6*dt; if (d > 9000) d = 4750;
+  pedals += MOVES[move].rpm/60*dt;
+  for (const { L, c } of views) {
+    STYLE = L;
+    c.setTransform(2, 0, 0, 2, 0, 0);
+    c.save(); c.beginPath(); c.rect(0, VIEW.y, W, VIEW.h); c.clip();
+    const r = L.scene(c, d, t);
+    const x = W/2, y = r.horizon + 2.4*r.focal/5.4 + 10, k = 1.35*1.95*r.focal/5.4/235;
+    const img = frames(L, move)[Math.floor(pedals*FRAMES) % FRAMES];
+    c.fillStyle = 'rgba(0,0,0,.28)'; c.beginPath(); c.ellipse(x, y, 40*k, 8*k, 0, 0, 7); c.fill();
+    if (L.id === 'poster') { c.save(); c.filter = 'brightness(0)'; c.globalAlpha = .28; c.drawImage(img, x - SW/2*k + 8, y - 290*k + 2, SW*k, SH*k); c.restore(); }
+    c.drawImage(img, x - SW/2*k, y - 290*k, SW*k, SH*k);
+    if (L.rider) L.rider(c, x, y, k);
+    sky(c, r, t);
+    c.restore();
+    panels(c, L, d, t, move);
+    L.over(c, t);
+    forecast(c, L, kmh, grade(d));
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</html>
