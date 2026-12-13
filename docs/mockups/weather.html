@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather on the ride screen</title>
+<style>
+  @font-face { font-family: Outfit; src: url('app/assets/assets/fonts/Outfit.ttf'), url('../../assets/fonts/Outfit.ttf'); }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0b0c1a; color: #fff; font-family: Outfit, system-ui, sans-serif; padding: 20px 12px 40px; }
+  main { max-width: 420px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  p { color: #c9c6e8; font-size: 14px; line-height: 1.45; }
+  h2 { font-size: 18px; margin: 30px 0 2px; }
+  .kind { position: sticky; top: 0; display: flex; gap: 6px; padding: 10px 0; background: #0b0c1a; }
+  .kind button { flex: 1; padding: 10px 2px; border-radius: 10px; border: 1px solid #3a3d66; background: none; color: #c9c6e8; font: inherit; font-size: 13px; cursor: pointer; }
+  .kind button[aria-pressed=true] { background: #2a2d55; color: #fff; border-color: #8f9bd0; }
+  svg.phone { display: block; width: 100%; margin-top: 8px; border-radius: 18px; }
+  text { font-family: Outfit, system-ui, sans-serif; fill: #fff; }
+  .quiet { fill: #c9c6e8; }
+  .blow line { stroke: #fff; stroke-width: 3; stroke-linecap: round; opacity: .55; animation: blow 1.1s linear infinite; }
+  .fall line { stroke: #bfe0ff; stroke-width: 2; opacity: .7; animation: fall .5s linear infinite; }
+  @keyframes blow { from { transform: translate(calc(var(--x) * -1), calc(var(--y) * -1)); opacity: 0; } 50% { opacity: .6; } to { transform: translate(var(--x), var(--y)); opacity: 0; } }
+  @keyframes fall { to { transform: translate(-12px, 70px); } }
+  @media (prefers-reduced-motion: reduce) { .blow line, .fall line { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Weather on the ride screen</h1>
+  <p>The weather is the real one at the route, right now. It is worked out again as the road turns, so a headwind can become a tailwind. Pick a kind of weather, then compare the three designs.</p>
+  <div class="kind" id="kinds"></div>
+  <div id="designs"></div>
+  <p style="margin-top:24px">In all three: tap the weather to switch it off for this ride. Without internet the ride goes on as it does today. The small line "Open-Meteo.com" names where the weather comes from, which the free service asks for.</p>
+</main>
+<script>
+  const weathers = {
+    head: { name: 'Headwind', effect: 'harder', color: '#ffb066', turn: 180, x: 0, y: 60, temp: '12°', sky: 'dry' },
+    tail: { name: 'Tailwind', effect: 'easier', color: '#6ee7b0', turn: 0, x: 0, y: -60, temp: '19°', sky: 'dry' },
+    side: { name: 'Side wind', effect: 'little effect', color: '#c9c6e8', turn: 90, x: 60, y: 0, temp: '16°', sky: 'dry' },
+    rain: { name: 'Headwind', effect: 'harder', color: '#ffb066', turn: 180, x: 0, y: 60, temp: '9°', sky: 'rain', rain: true }
+  };
+  const choices = { head: 'Headwind', tail: 'Tailwind', side: 'Side wind', rain: 'Rain' };
+
+  const text = (x, y, size, words, more = '') => `<text x="${x}" y="${y}" font-size="${size}" ${more}>${words}</text>`;
+  const box = (x, y, w, h, r = 18) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="#171936" opacity=".92"/>`;
+  // An arrow the way the wind blows: up is the way you ride.
+  const arrow = (cx, cy, w, size = 1) => `<g transform="translate(${cx} ${cy}) rotate(${w.turn}) scale(${size})"><path d="M0 -24 L17 -3 H7 V24 H-7 V-3 H-17 Z" fill="${w.color}"/></g>`;
+
+  function rain() {
+    let drops = '';
+    for (let i = 0; i < 90; i++) {
+      const x = 110 + (i * 97) % 520, y = 100 + (i * 53) % 600;
+      drops += `<line x1="${x}" y1="${y}" x2="${x - 4}" y2="${y + 22}" style="animation-delay:-${(i % 10) / 20}s"/>`;
+    }
+    return `<rect x="108" y="102" width="516" height="678" fill="#1b2340" opacity=".28"/><g class="fall">${drops}</g>`;
+  }
+
+  const designs = [
+    {
+      name: 'A · Small card',
+      about: 'In the free corner under the road. The ride picture stays as it is.',
+      draw: w => box(118, 660, 236, 112)
+        + arrow(154, 708, w)
+        + text(188, 694, 25, w.name, 'font-weight="700"')
+        + text(188, 720, 20, `18 km/h · ${w.effect}`, `style="fill:${w.color}"`)
+        + text(188, 744, 19, `${w.temp} · ${w.sky}`, 'class="quiet"')
+        + text(188, 764, 13, 'Open-Meteo.com', 'class="quiet"')
+    },
+    {
+      name: 'B · Wide strip',
+      about: 'The biggest words, easiest to read while riding. It takes a band of the road picture.',
+      draw: w => `<rect x="108" y="698" width="516" height="82" fill="#171936"/>`
+        + arrow(146, 739, w)
+        + text(180, 733, 27, `${w.name} 18 km/h`, 'font-weight="800"')
+        + text(180, 762, 21, w.effect, `style="fill:${w.color}" font-weight="700"`)
+        + text(606, 735, 32, w.temp, 'text-anchor="end" font-weight="800"')
+        + text(606, 756, 18, w.sky, 'text-anchor="end" class="quiet"')
+        + text(606, 774, 13, 'Open-Meteo.com', 'text-anchor="end" class="quiet"')
+        + box(530, 650, 84, 38, 12) + text(572, 675, 19, 'Rolling', 'text-anchor="middle" font-weight="700"')
+    },
+    {
+      name: 'C · In the picture',
+      about: 'You see the wind blow across the road, rain falls on screen, and a flag shows the direction. Only a small label.',
+      draw: w => {
+        let lines = '';
+        for (let i = 0; i < 16; i++) {
+          const x = 130 + (i * 173) % 460, y = 250 + (i * 89) % 420;
+          lines += `<line x1="${x}" y1="${y}" x2="${x + w.x * .7}" y2="${y + w.y * .7}" style="--x:${w.x}px;--y:${w.y}px;animation-delay:-${(i % 8) / 7}s"/>`;
+        }
+        // The flag on its pole streams with the wind: away from you, toward you, or across.
+        const tip = w.y > 0 ? '150,545' : w.y < 0 ? '206,412' : '262,470';
+        return `<g class="blow">${lines}</g>`
+          + `<line x1="182" y1="600" x2="182" y2="450" stroke="#e8e8f4" stroke-width="6"/>`
+          + `<polygon points="182,450 ${tip} 182,500" fill="${w.color}"/>`
+          + box(118, 714, 280, 58)
+          + arrow(146, 743, w, .7)
+          + text(174, 741, 21, `${w.name} 18 km/h · ${w.temp}`, 'font-weight="700"')
+          + text(174, 763, 13, 'Open-Meteo.com', 'class="quiet"');
+      }
+    }
+  ];
+
+  let kind = 'head';
+  function show() {
+    const w = weathers[kind];
+    document.getElementById('kinds').innerHTML = Object.entries(choices).map(([id, name]) =>
+      `<button data-kind="${id}" aria-pressed="${id === kind}">${name}</button>`).join('');
+    document.getElementById('designs').innerHTML = designs.map(d => `
+      <h2>${d.name}</h2><p>${d.about}</p>
+      <svg class="phone" viewBox="108 20 516 1144" role="img" aria-label="${d.name}">
+        <image href="ride-screen.jpg" width="732" height="1184"/>
+        ${w.rain ? rain() : ''}${d.draw(w)}
+      </svg>`).join('');
+  }
+  document.addEventListener('click', e => {
+    const picked = e.target.dataset.kind;
+    if (picked) { kind = picked; show(); }
+  });
+  show();
+</script>
+</body>
+</html>

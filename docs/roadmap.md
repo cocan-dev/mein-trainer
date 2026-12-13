@@ -1,6 +1,6 @@
 # Roadmap
 
-The order of the chapters was agreed on 2026-12-12. The list breaks the [requirements](requirements.md) into chapters. Each chapter ends with
+The order of the chapters was agreed on 2026-12-12. Weather moved before maps on 2026-12-13. The list breaks the [requirements](requirements.md) into chapters. Each chapter ends with
 something that works on the bike. *(new)* marks an idea that is not in the original requirements.
 
 ## 1. Slope ride (done)
@@ -63,7 +63,20 @@ best ride. The famous list has three lengths each of easy, medium and hard.
 
 **Done when:** a route you know from outdoors feels like itself, with no internet.
 
-## 7. Maps
+## 7. Weather
+
+- Live weather for the route's real location.
+- Headwind is harder, tailwind is easier.
+- Heat lowers power goals.
+- Rain and sun are shown only.
+- Without internet, the ride goes on unchanged.
+- Weather comes from Open-Meteo: free without a key while the app has no ads or subscriptions, data under CC BY 4.0,
+  named next to where it is shown. The route's location is sent rounded to about 10 km. *(new)*
+- Screen designs to pick from are in `docs/mockups/weather.html`.
+
+**Needs:** chapter 6.
+
+## 8. Maps
 
 - OpenStreetMap maps, saved on the phone ahead of time.
 - Draw a route by tapping points; the app finds the roads and hills.
@@ -71,16 +84,6 @@ best ride. The famous list has three lengths each of easy, medium and hard.
 - Record an outdoor ride and replay it on the trainer.
 
 **Needs:** chapter 6. This is the largest chapter and may be split.
-
-## 8. Weather
-
-- Live weather for the route's real location.
-- Headwind is harder, tailwind is easier.
-- Heat lowers power goals.
-- Rain and sun are shown only.
-- Without internet, the ride goes on unchanged.
-
-**Needs:** chapter 6.
 
 ## 9. Power meter
 
