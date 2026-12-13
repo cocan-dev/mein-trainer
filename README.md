@@ -10,6 +10,12 @@ Every ride is recorded on the phone as you pedal. At the end you choose whether
 to save it; a saved ride can be shared as a FIT file, which Strava and Garmin
 Connect accept.
 
+A route ride shows the weather where the route starts: the sky, rain or snow, and
+the wind, which the trainer feels too. It comes from
+[Open-Meteo](https://open-meteo.com) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), free while the app
+has no ads or subscriptions. The app sends only the place, rounded to about 10 km,
+and nothing else leaves the phone. Without internet the ride goes on without weather.
+
 ## Run
 
 With an Android phone connected over USB (USB debugging on):
@@ -36,7 +42,8 @@ flutter build web -t tool/preview.dart --no-web-resources-cdn
 python -m http.server 8765 --bind 127.0.0.1 --directory build/web
 ```
 
-Add `?at=5000` to the address to begin a route ride 5 km up, on the steep part.
+Add `?test` to the address for a screen with every rider movement, kind of weather
+and way of riding one tap away. Add `?at=5000` to the address to begin a route ride 5 km up, on the steep part.
 
 ## License
 

@@ -25,6 +25,8 @@ class TrainerController {
   static const minSlope = -10.0;
   static const maxSlope = 20.0;
   static const slopeStep = 0.5;
+  static const windStep = 2.0;
+  static const maxWind = 60.0;
 
   /// Longer gaps between two packets are dropouts and are not counted.
   static const _maxGap = Duration(seconds: 2);
@@ -51,6 +53,9 @@ class TrainerController {
   final movingTime = ValueNotifier(Duration.zero);
   final slope = ValueNotifier<double>(0);
 
+  /// The wind met head on while riding a slope, in km/h.
+  final headwind = ValueNotifier<double>(0);
+
   /// The power the trainer is holding, or null while riding a slope.
   final targetPower = ValueNotifier<int?>(null);
 
@@ -65,6 +70,7 @@ class TrainerController {
   StreamSubscription<bool>? _connection;
   Future<void> _queue = Future.value();
   double? _sentSlope;
+  double _sentWind = 0;
   int? _sentTarget;
   bool _resistanceQueued = false;
   double? _riderKg;
@@ -145,6 +151,7 @@ class TrainerController {
     if (link.value == LinkState.connected) {
       targetPower.value = null;
       slope.value = 0;
+      headwind.value = 0;
       await _enqueue(_sendResistance).catchError((_) {});
     }
     await _close();
@@ -176,6 +183,17 @@ class TrainerController {
     targetPower.value = null;
     slope.value = stepped.clamp(minSlope, maxSlope).toDouble();
     _queueResistance('The trainer did not accept the slope. Try again.');
+  }
+
+  /// Adds wind to the slope; less than nothing pushes from behind.
+  void setHeadwind(double kmh) {
+    final stepped = ((kmh / windStep).round() * windStep)
+        .clamp(-maxWind, maxWind)
+        .toDouble();
+    if (stepped == headwind.value) return;
+    headwind.value = stepped;
+    if (targetPower.value != null) return;
+    _queueResistance('The trainer did not accept the wind.');
   }
 
   /// Holds the trainer at this power instead of riding a slope.
@@ -221,9 +239,11 @@ class TrainerController {
       _sentSlope = null;
     } else {
       final wanted = slope.value;
-      if (wanted == _sentSlope) return;
-      await _protocol!.setSlope(wanted);
+      final wind = headwind.value;
+      if (wanted == _sentSlope && wind == _sentWind) return;
+      await _protocol!.setSlope(wanted, headwindKmh: wind);
       _sentSlope = wanted;
+      _sentWind = wind;
       _sentTarget = null;
     }
   }
@@ -293,6 +313,7 @@ class TrainerController {
   void _resetRide() {
     resetTotals();
     slope.value = 0;
+    headwind.value = 0;
     targetPower.value = null;
   }
 

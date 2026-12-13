@@ -392,7 +392,11 @@ const _routeData =
     'the European Union and ESA; all rights reserved.\n\n'
     'The organisations in charge of the Copernicus programme by law or by '
     'delegation do not incur any liability for any use of the Copernicus '
-    'WorldDEM-30.';
+    'WorldDEM-30.\n\n'
+    'Weather: Weather data by Open-Meteo.com (open-meteo.com), under CC BY 4.0 '
+    '(creativecommons.org/licenses/by/4.0). To get it, the app sends where the '
+    'route starts, rounded to about 10 km. The wind the trainer feels is worked '
+    'out from it.';
 
 /// The route from the side, small.
 class _Outline extends CustomPainter {

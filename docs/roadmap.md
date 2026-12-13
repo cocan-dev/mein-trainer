@@ -72,7 +72,9 @@ best ride. The famous list has three lengths each of easy, medium and hard.
 - Without internet, the ride goes on unchanged.
 - Weather comes from Open-Meteo: free without a key while the app has no ads or subscriptions, data under CC BY 4.0,
   named next to where it is shown. The route's location is sent rounded to about 10 km. *(new)*
-- Screen designs to pick from are in `docs/mockups/weather.html`.
+- Built from design A in `docs/mockups/weather.html`, with rain, snow and hail falling and a sky that matches: sun,
+  moon, clouds, fog, lightning. A tap on the card switches the weather off for the ride. *(new)*
+- On a route ride there is no power goal for heat to lower, so the temperature is only shown.
 
 **Needs:** chapter 6.
 
@@ -100,6 +102,8 @@ best ride. The famous list has three lengths each of easy, medium and hard.
 
 Left until the whole app is built.
 
+- Chapter 7: a headwind feels harder and a tailwind easier on the Neo 2T, and the weather on screen matches the
+  weather at the route.
 - Chapter 6: the drawn rider moves as you do: seated on a climb, out of the saddle when you stand, sprinting
   when you sprint, tucked when you coast.
 - Chapter 6: on Mont Ventoux the resistance follows the slope shown, through a bend and on a steep stretch.

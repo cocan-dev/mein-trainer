@@ -33,8 +33,9 @@ abstract class TrainerProtocol {
   /// Starts the live values and gets ready to take a slope.
   Future<void> open();
 
-  /// Throws if the trainer does not take the slope.
-  Future<void> setSlope(double percent);
+  /// [headwindKmh] is the wind met head on; less than nothing pushes from
+  /// behind. Throws if the trainer does not take the slope.
+  Future<void> setSlope(double percent, {double headwindKmh = 0});
 
   /// Makes the trainer hold this power whatever the speed, until a slope is
   /// set again. Throws if the trainer does not take it.

@@ -25,9 +25,18 @@ class FecProtocol extends TrainerProtocol {
     });
   }
 
+  /// The wind the trainer was last told of; it starts with none.
+  double _wind = 0;
+
   @override
-  Future<void> setSlope(double percent) =>
-      _send(trackResistance(gradePercent: percent));
+  Future<void> setSlope(double percent, {double headwindKmh = 0}) async {
+    // The wind has a page of its own, sent only when it changes.
+    if (headwindKmh != _wind) {
+      await _send(windResistance(headwindKmh: headwindKmh));
+      _wind = headwindKmh;
+    }
+    await _send(trackResistance(gradePercent: percent));
+  }
 
   @override
   Future<void> setTargetPower(int watts) => _send(targetPower(watts));

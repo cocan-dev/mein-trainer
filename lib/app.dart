@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'ble/ble_transport.dart';
+import 'weather/weather.dart';
 import 'heart_rate/heart_rate_monitor.dart';
 import 'rides/ride_exporter.dart';
 import 'rides/ride_store.dart';
@@ -29,6 +30,7 @@ class TrainerApp extends StatefulWidget {
     required this.routes,
     required this.pickRoute,
     required this.keepAwake,
+    this.weather,
     this.now = DateTime.now,
   });
 
@@ -42,6 +44,7 @@ class TrainerApp extends StatefulWidget {
 
   /// Stops the screen from turning off during a ride.
   final Future<void> Function(bool) keepAwake;
+  final WeatherSource? weather;
 
   @override
   State<TrainerApp> createState() => _TrainerAppState();
@@ -88,6 +91,7 @@ class _TrainerAppState extends State<TrainerApp> {
         routes: widget.routes,
         pickRoute: widget.pickRoute,
         keepAwake: widget.keepAwake,
+        weather: widget.weather,
       ),
     );
   }

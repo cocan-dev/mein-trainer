@@ -13,6 +13,7 @@ import '../routes/route_ride.dart';
 import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
+import '../weather/weather.dart';
 import 'effort.dart';
 import 'end_ride.dart';
 import 'format.dart';
@@ -23,6 +24,7 @@ import 'rider_art.dart';
 import 'riding_pose.dart';
 import 'route_panels.dart';
 import 'route_view.dart';
+import 'weather_card.dart';
 
 const _panel = Color(0xff11132a);
 const _quiet = Color(0xffc9c6e8);
@@ -41,6 +43,7 @@ class RouteRideScreen extends StatefulWidget {
     required this.exporter,
     required this.settings,
     required this.keepAwake,
+    this.weather,
   });
 
   /// Where on the route a ride begins; more than zero only to look at a part of
@@ -54,6 +57,9 @@ class RouteRideScreen extends StatefulWidget {
   final RideExporter exporter;
   final SettingsStore settings;
   final Future<void> Function(bool) keepAwake;
+
+  /// Where the weather at the route comes from; null rides without it.
+  final WeatherSource? weather;
 
   @override
   State<RouteRideScreen> createState() => _RouteRideScreenState();
@@ -83,6 +89,14 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   RiderChoice _choice = const RiderChoice();
   int? _ftp;
   int? _maxHeartRate;
+
+  /// The weather at the route as last heard, and whether the rider has
+  /// switched it off.
+  Weather? _weather;
+  bool _weatherOff = false;
+  Timer? _weatherTimer;
+
+  Weather? get _felt => _weatherOff ? null : _weather;
 
   Ticker? _ticker;
   Duration _tickedAt = Duration.zero;
@@ -129,6 +143,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     trainer.distanceMeters.removeListener(_onDistance);
     trainer.paused.removeListener(_onPause);
     _newsTimer?.cancel();
+    _weatherTimer?.cancel();
     _ticker?.dispose();
     _recorder.dispose();
     _motion.dispose();
@@ -195,6 +210,42 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     ]);
     _motion.move(distance: _shown, pedals: 0);
     _followSlope();
+    _askWeather();
+  }
+
+  /// Asks for the weather where the route starts, and again every while.
+  Future<void> _askWeather() async {
+    final source = widget.weather;
+    final place = _track.place;
+    if (source == null || place == null) return;
+    Weather? heard;
+    try {
+      heard = await source(place.lat, place.lon);
+    } catch (error) {
+      debugPrint('Asking for the weather failed: $error');
+    }
+    if (!mounted) return;
+    if (heard != null) {
+      setState(() => _weather = heard);
+      _followWind();
+    }
+    // Without an answer it is worth asking again soon.
+    _weatherTimer = Timer(
+      Duration(minutes: heard == null ? 1 : 15),
+      _askWeather,
+    );
+  }
+
+  /// Gives the trainer the wind met on the road under the wheels.
+  void _followWind() {
+    final ride = _ride;
+    if (ride == null || _ending) return;
+    final weather = ride.finished ? null : _felt;
+    trainer.setHeadwind(
+      weather == null
+          ? 0
+          : weather.against(_track.heading(ride.distance)) * Weather.atRider,
+    );
   }
 
   void _onPause() => _movedAt = null;
@@ -230,6 +281,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
       TrainerController.maxSlope,
     );
     if (wanted != trainer.slope.value) trainer.setSlope(wanted);
+    _followWind();
   }
 
   void _announce(String news) {
@@ -492,6 +544,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
                 art: _art,
                 rider: _choice.look,
                 jersey: Color(_choice.jersey ?? riderLook(_choice.look).jersey),
+                weather: _felt,
               ),
             ),
           ),
@@ -548,12 +601,48 @@ class _RouteRideScreenState extends State<RouteRideScreen>
           ),
         ),
       ),
-      Positioned(right: 8, bottom: 8, child: _movement()),
       Align(
         alignment: Alignment.bottomCenter,
-        child: LinkStatus(trainer: trainer, recorder: _recorder),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                spacing: 8,
+                // The card gives way on a narrow screen.
+                children: [
+                  Flexible(child: _weatherCard()),
+                  _movement(),
+                ],
+              ),
+            ),
+            LinkStatus(trainer: trainer, recorder: _recorder),
+          ],
+        ),
       ),
     ],
+  );
+
+  Widget _weatherCard() => ValueListenableBuilder(
+    valueListenable: _figuresChanged,
+    builder: (context, _, _) {
+      final weather = _weather;
+      if (weather == null) return const SizedBox.shrink();
+      return WeatherCard(
+        weather: weather,
+        heading: _track.heading(_ride!.distance),
+        off: _weatherOff,
+        onTap: () {
+          setState(() => _weatherOff = !_weatherOff);
+          _followWind();
+          _figuresChanged.value++;
+        },
+      );
+    },
   );
 
   /// What the drawn rider is doing, in words.

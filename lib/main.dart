@@ -11,6 +11,7 @@ import 'rides/ride_store.dart';
 import 'routes/pick_gpx.dart';
 import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
+import 'weather/open_meteo.dart';
 
 void main() {
   runApp(
@@ -27,6 +28,7 @@ void main() {
         return Directory('${support.path}/routes');
       }),
       pickRoute: pickGpxFile,
+      weather: openMeteo,
       keepAwake: (on) => WakelockPlus.toggle(enable: on),
     ),
   );

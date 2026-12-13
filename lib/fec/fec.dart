@@ -23,6 +23,7 @@ const _channel = 0x05;
 
 const generalPage = 0x10;
 const trainerPage = 0x19;
+const windResistancePage = 0x32;
 const trackResistancePage = 0x33;
 const userConfigurationPage = 0x37;
 const targetPowerPage = 0x31;
@@ -34,6 +35,16 @@ Uint8List fecMessage(List<int> page) {
   final body = [_sync, _payloadLength, _acknowledged, _channel, ...page];
   return Uint8List.fromList([...body, _checksum(body)]);
 }
+
+/// Data page 50: tells the trainer the wind, in whole km/h counted from -127.
+/// The wind drag and the drafting are marked as not given, so the trainer keeps
+/// its own.
+Uint8List windResistance({required double headwindKmh}) => fecMessage([
+  windResistancePage,
+  0xff, 0xff, 0xff, 0xff, 0xff, //
+  headwindKmh.round().clamp(-127, 127) + 127,
+  0xff,
+]);
 
 /// Data page 51: tells the trainer which road to feel like.
 Uint8List trackResistance({

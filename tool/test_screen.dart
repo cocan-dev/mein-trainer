@@ -17,6 +17,7 @@ import 'package:mein_trainer/trainer/trainer_controller.dart';
 import 'package:mein_trainer/ui/ride_screen.dart';
 import 'package:mein_trainer/ui/route_ride_screen.dart';
 import 'package:mein_trainer/ui/summary_screen.dart';
+import 'package:mein_trainer/weather/weather.dart';
 import 'package:mein_trainer/workouts/workout.dart';
 
 import 'pretend_trainer.dart';
@@ -40,11 +41,39 @@ const _movements = <(String, String, double, Effort)>[
   ),
 ];
 
+/// Name, what to look for, and the weather. The test road heads roughly north,
+/// so wind from the north meets the rider head on.
+final _weathers = <(String, String, Weather)>[
+  ('Sunny', 'Tailwind', _sky(0, 19, 18, from: 180)),
+  ('Some clouds', 'Side wind from the right', _sky(2, 16, 22, from: 90)),
+  ('Cloudy', 'Headwind', _sky(3, 12, 18)),
+  ('Rain', 'Headwind, harder to ride', _sky(63, 9, 26)),
+  ('Snow', 'Falls slowly, light wind', _sky(73, -2, 9, from: 300)),
+  ('Fog', 'No wind', _sky(45, 6, 3)),
+  ('Thunderstorm', 'Strong wind and lightning', _sky(95, 15, 38, from: 30)),
+  ('Clear night', 'Moon and stars', _sky(0, 11, 8, from: 270, night: true)),
+];
+
+Weather _sky(
+  int code,
+  double temperature,
+  double kmh, {
+  double from = 0,
+  bool night = false,
+}) => Weather.coded(
+  code,
+  temperature: temperature,
+  windKmh: kmh,
+  windFrom: from,
+  night: night,
+);
+
 /// Ten kilometres at one slope, winding a little.
 NamedRoute _road(String name, double percent) => NamedRoute(
   'test-$percent',
   name,
   RouteTrack(
+    place: (lat: 0, lon: 0),
     spacing: 100,
     elevations: [for (var i = 0; i <= 100; i++) 800 + i * percent],
     headings: [for (var i = 0; i <= 100; i++) 0.7 * sin(i / 5)],
@@ -84,6 +113,7 @@ class _TestScreenState extends State<TestScreen> {
     NamedRoute? route,
     Workout? workout,
     Effort? effort,
+    Weather? weather,
     bool sleepy = false,
   }) async {
     widget.ble.act(effort: effort, sleepy: sleepy);
@@ -101,6 +131,7 @@ class _TestScreenState extends State<TestScreen> {
                 exporter: widget.exporter,
                 settings: widget.settings,
                 keepAwake: (_) async {},
+                weather: weather == null ? null : (_, _) async => weather,
               )
             : RideScreen(
                 trainer: _trainer,
@@ -142,6 +173,14 @@ class _TestScreenState extends State<TestScreen> {
                 name,
                 about,
                 () => _ride(route: _road(name, percent), effort: effort),
+              ),
+          ]),
+          _card('Weather', [
+            for (final (name, about, weather) in _weathers)
+              _entry(
+                name,
+                about,
+                () => _ride(route: _road(name, 0), weather: weather),
               ),
           ]),
           _card('Without the power supply', [

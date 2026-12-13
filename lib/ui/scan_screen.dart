@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../weather/weather.dart';
 import '../ble/ble_transport.dart';
 import '../heart_rate/heart_rate_monitor.dart';
 import '../rides/ride.dart';
@@ -30,6 +31,7 @@ class ScanScreen extends StatefulWidget {
     required this.exporter,
     required this.settings,
     required this.keepAwake,
+    this.weather,
     required this.library,
     required this.onOpenRide,
     required this.visible,
@@ -48,6 +50,7 @@ class ScanScreen extends StatefulWidget {
   final RideExporter exporter;
   final SettingsStore settings;
   final Future<void> Function(bool) keepAwake;
+  final WeatherSource? weather;
   final RideLibrary library;
   final void Function(Ride) onOpenRide;
 
@@ -210,6 +213,7 @@ class _ScanScreenState extends State<ScanScreen> {
             exporter: widget.exporter,
             settings: widget.settings,
             keepAwake: widget.keepAwake,
+            weather: widget.weather,
           ),
           null => RideScreen(
             trainer: widget.trainer,

@@ -6,10 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../routes/route_track.dart';
+import '../weather/weather.dart';
 import 'effort.dart';
 import 'ride_art.dart';
 import 'rider_art.dart';
 import 'riding_pose.dart';
+import 'weather_art.dart';
 
 /// Someone else on the road.
 class OtherRider {
@@ -90,6 +92,7 @@ class RouteViewPainter extends CustomPainter {
     required this.jersey,
     this.scenery = 1,
     this.topInset = 0,
+    this.weather,
   }) : super(repaint: motion);
 
   final RouteTrack track;
@@ -105,6 +108,9 @@ class RouteViewPainter extends CustomPainter {
 
   /// Room taken at the top by panels, which the sun stays clear of.
   final double topInset;
+
+  /// The weather at the route, or null for a fair day.
+  final Weather? weather;
 
   /// Metres the eye is behind the rider and above the road.
   static const _back = 5.4;
@@ -166,8 +172,17 @@ class RouteViewPainter extends CustomPainter {
     _paintSky(canvas, w, top, horizon, here, climbed);
     _land.paint(canvas);
     _paintRoadside(canvas, count, focal);
+    paintHaze(canvas, weather, size, top, horizon);
     _paintSpeed(canvas, size, horizon);
     _paintRider(canvas, size, horizon, focal, here);
+    paintFalling(
+      canvas,
+      weather,
+      size,
+      across: weather?.across(here) ?? 0,
+      horizon: horizon,
+      clock: motion.clock,
+    );
     if (d > track.length - 60) _paintConfetti(canvas, size);
   }
 
@@ -280,7 +295,8 @@ class RouteViewPainter extends CustomPainter {
     color,
   );
 
-  /// The sky goes from morning to evening as the climb goes on.
+  /// The sky goes from morning to evening as the climb goes on, dulled or
+  /// darkened by the weather.
   void _paintSky(
     Canvas canvas,
     double w,
@@ -292,27 +308,48 @@ class RouteViewPainter extends CustomPainter {
     Color between(int a, int b, double t) => Color.lerp(Color(a), Color(b), t)!;
     final late = climbed > 0.55;
     final t = (late ? (climbed - 0.55) / 0.45 : climbed / 0.55).clamp(0.0, 1.0);
+    final (high, low) = skyColors(weather, (
+      late
+          ? between(0xff5b84c4, 0xff2c2f63, t)
+          : between(0xff6fa8dc, 0xff5b84c4, t),
+      late
+          ? between(0xffffd9a0, 0xffff8a65, t)
+          : between(0xffcfe6f5, 0xffffd9a0, t),
+    ));
     canvas.drawRect(
       Rect.fromLTWH(0, 0, w, top + 1),
       Paint()
         ..shader = ui.Gradient.linear(Offset.zero, Offset(0, horizon * 1.1), [
-          late
-              ? between(0xff5b84c4, 0xff2c2f63, t)
-              : between(0xff6fa8dc, 0xff5b84c4, t),
-          late
-              ? between(0xffffd9a0, 0xffff8a65, t)
-              : between(0xffcfe6f5, 0xffffd9a0, t),
+          high,
+          low,
         ]),
     );
     // The sun goes down.
-    canvas.drawCircle(
-      Offset(
-        (w * 0.72 - here * 140) % w,
-        topInset + horizon * (0.25 + climbed * 0.45),
-      ),
-      16,
-      Paint()..color = Color(climbed > 0.55 ? 0xffffd27a : 0xfffff6d8),
+    final sun = Offset(
+      (w * 0.72 - here * 140) % w,
+      topInset + horizon * (0.25 + climbed * 0.45),
     );
+    final sunColor = Color(climbed > 0.55 ? 0xffffd27a : 0xfffff6d8);
+    if (weather case final weather?) {
+      paintHeavens(
+        canvas,
+        weather,
+        width: w,
+        horizon: horizon,
+        topInset: topInset,
+        // Below the map in the corner, so that it is seen.
+        sun: Offset(
+          (w * 0.6 - here * 140) % w,
+          topInset + horizon * (0.3 + climbed * 0.4),
+        ),
+        sunColor: sunColor,
+        turn: here * 140,
+        across: weather.across(here),
+        clock: motion.clock,
+      );
+    } else {
+      canvas.drawCircle(sun, 16, Paint()..color = sunColor);
+    }
 
     void ridge(
       Color color,
@@ -361,7 +398,7 @@ class RouteViewPainter extends CustomPainter {
     // Snowy peaks in mountain country, low hills where the road is flat.
     final mountains = track.highest - track.lowest > 300;
     ridge(
-      between(0xff8d97b5, 0xff6a5f86, climbed),
+      farColor(weather, between(0xff8d97b5, 0xff6a5f86, climbed), low),
       0.9,
       mountains ? 0.7 : 0.22,
       90,
@@ -369,7 +406,7 @@ class RouteViewPainter extends CustomPainter {
       snow: mountains,
     );
     ridge(
-      between(0xff55795a, 0xff4d4a62, climbed),
+      farColor(weather, between(0xff55795a, 0xff4d4a62, climbed), low),
       1.04,
       mountains ? 0.34 : 0.14,
       180,
@@ -699,6 +736,7 @@ class RouteViewPainter extends CustomPainter {
       old.rider != rider ||
       old.jersey != jersey ||
       old.scenery != scenery ||
+      old.weather != weather ||
       old.topInset != topInset;
 }
 

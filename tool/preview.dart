@@ -23,6 +23,7 @@ import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 import 'package:mein_trainer/ui/route_ride_screen.dart';
+import 'package:mein_trainer/weather/open_meteo.dart';
 
 import 'pretend_trainer.dart';
 import 'test_screen.dart';
@@ -66,6 +67,7 @@ void main() {
                       routes: _PreviewRoutes(),
                       pickRoute: pickGpxFile,
                       keepAwake: (_) async {},
+                      weather: openMeteo,
                     ),
             ),
           ),

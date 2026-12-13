@@ -8,6 +8,7 @@ import 'package:mein_trainer/fec/fec.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 import 'package:mein_trainer/trainer/trainer_controller.dart';
+import 'package:mein_trainer/weather/weather.dart';
 
 import 'fake_exporter.dart';
 import 'fake_trainer.dart';
@@ -25,7 +26,9 @@ TrainerApp app(
   MemorySettings? settings,
   RouteStore? routes,
   PickRoute? pickRoute,
+  WeatherSource? weather,
 }) => TrainerApp(
+  weather: weather,
   ble: fake,
   store: store ?? MemoryRideStore(),
   exporter: exporter ?? FakeExporter(),

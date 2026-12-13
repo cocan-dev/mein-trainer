@@ -1,9 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mein_trainer/ftms/ftms.dart';
 import 'package:mein_trainer/routes/route_ride.dart';
 import 'package:mein_trainer/routes/route_track.dart';
 import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/ui/rider_art.dart';
+import 'package:mein_trainer/weather/weather.dart';
 
 import 'app_test.dart' show app;
 import 'fake_trainer.dart';
@@ -173,6 +177,65 @@ void main() {
     expect(settings.bests['own-1'], hasLength(greaterThan(20)));
   });
 
+  testWidgets('the wind on a route is shown, felt and switched off', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = FakeTrainer();
+    final routes = MemoryRouteStore();
+    // Due north, so a north wind is met head on.
+    await routes.add((id: 'own-1', name: 'North', gpx: road([(3000, 2)])));
+    final asked = <(double, double)>[];
+    await tester.pumpWidget(
+      app(
+        fake,
+        routes: routes,
+        weather: (lat, lon) async {
+          asked.add((lat, lon));
+          return const Weather(
+            temperature: 9.4,
+            windKmh: 30,
+            windFrom: 0,
+            sky: Sky.rain,
+          );
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Routes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('North'));
+    await tester.pumpAndSettle();
+
+    /// The wind of the last slope sent, in m/s.
+    double wind() =>
+        ByteData.sublistView(
+          fake.written.lastWhere((c) => c.first == Command.simulationOp),
+        ).getInt16(1, Endian.little) /
+        1000;
+
+    expect(asked, [(45.0, 6.0)]);
+    expect(find.text('Headwind'), findsOneWidget);
+    expect(find.text('30 km/h · harder'), findsOneWidget);
+    expect(find.text('9° · rain'), findsOneWidget);
+    // Six tenths of the forecast wind reaches the rider.
+    expect(wind(), 5);
+
+    await tester.tap(find.text('Headwind'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Weather off'), findsOneWidget);
+    expect(wind(), 0);
+
+    await tester.tap(find.textContaining('Weather off'));
+    await tester.pumpAndSettle();
+    expect(wind(), 5);
+  });
+
   testWidgets('a famous route is one tap away', (tester) async {
     final device = tester.platformDispatcher;
     device.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
@@ -213,7 +276,17 @@ void main() {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(app(FakeTrainer()));
+      await tester.pumpWidget(
+        app(
+          FakeTrainer(),
+          weather: (_, _) async => const Weather(
+            temperature: 15,
+            windKmh: 38,
+            windFrom: 90,
+            sky: Sky.thunder,
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Routes'));

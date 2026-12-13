@@ -42,8 +42,10 @@ class FtmsProtocol extends TrainerProtocol {
   }
 
   @override
-  Future<void> setSlope(double percent) =>
-      _command(Command.simulation(gradePercent: percent), 'Slope');
+  Future<void> setSlope(double percent, {double headwindKmh = 0}) => _command(
+    Command.simulation(gradePercent: percent, windSpeedMs: headwindKmh / 3.6),
+    'Slope',
+  );
 
   @override
   Future<void> setTargetPower(int watts) =>

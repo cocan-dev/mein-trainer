@@ -13,6 +13,7 @@ class RouteTrack {
     required this.spacing,
     required List<double> elevations,
     required List<double> headings,
+    this.place,
   }) : assert(elevations.length == headings.length && elevations.length > 1),
        _elevations = Float64List.fromList(elevations),
        _headings = Float64List.fromList(headings),
@@ -26,6 +27,9 @@ class RouteTrack {
     }
     _findBends();
   }
+
+  /// Where on earth the route starts; null for a made-up one.
+  final ({double lat, double lon})? place;
 
   /// A real road through [points], made even: a point every ten metres, and the
   /// heights smoothed, as measured ones jump where a road is cut into a slope.
@@ -73,6 +77,7 @@ class RouteTrack {
     headings[0] = headings[1];
 
     return RouteTrack(
+      place: (lat: first.lat, lon: first.lon),
       spacing: spacing,
       elevations: _smoothed(_smoothed(heights, 12), 12),
       headings: _smoothed(headings, 2),
