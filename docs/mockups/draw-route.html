@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Draw a route: three designs</title>
+<title>Draw a route</title>
 <style>
   @font-face { font-family: Outfit; src: url('app/assets/assets/fonts/Outfit.ttf'), url('../../assets/fonts/Outfit.ttf'); }
   * { box-sizing: border-box; margin: 0; }
@@ -12,13 +12,11 @@
   h1 { font-size: 22px; margin-bottom: 4px; }
   p { color: #c9c6e8; font-size: 14px; line-height: 1.45; }
   button { font: inherit; color: #fff; cursor: pointer; }
-  .kind { display: flex; gap: 6px; margin: 12px 0 6px; }
-  .kind button { flex: 1; padding: 10px 2px; border-radius: 10px; border: 1px solid #3a3d66; background: none; color: #c9c6e8; font-size: 13px; }
-  .kind button[aria-pressed=true] { background: #2a2d55; color: #fff; border-color: #8f9bd0; }
-  .phone { position: relative; height: 720px; margin-top: 10px; border-radius: 22px; overflow: hidden; background: #11132a; display: flex; flex-direction: column; }
+  .phone { position: relative; height: 760px; margin-top: 10px; border-radius: 22px; overflow: hidden; background: #11132a; display: flex; flex-direction: column; }
   .top { display: flex; align-items: center; gap: 12px; padding: 14px 16px; font-size: 19px; font-weight: 700; }
   .map { position: relative; flex: 1; min-height: 0; }
-  .map svg { display: block; width: 100%; height: 100%; touch-action: manipulation; cursor: crosshair; }
+  .map svg { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; cursor: crosshair; }
+  .map .point { cursor: grab; } .map .leg { cursor: grab; }
   .credit { position: absolute; right: 4px; bottom: 4px; font-size: 10px; background: #ffffffcc; color: #222; padding: 1px 5px; border-radius: 4px; }
   .search { position: absolute; left: 10px; right: 10px; top: 10px; background: #171936ee; border-radius: 24px; padding: 11px 16px; color: #c9c6e8; font-size: 14px; }
   .sheet { background: #171936; padding: 12px 14px 16px; }
@@ -26,32 +24,28 @@
   .figures b { font-size: 26px; font-weight: 800; }
   .figures span { font-size: 12px; color: #c9c6e8; }
   .chart { display: block; width: 100%; margin: 8px 0; }
+  .chips { display: flex; gap: 8px; margin-bottom: 10px; align-items: center; min-height: 36px; }
+  .chips button { flex: 1; height: 36px; border-radius: 18px; border: 1px solid #3a3d66; background: none; font-size: 13px; }
+  .chips strong { font-size: 15px; flex: 1.2; }
+  .chips button.drop { border-color: #ff5a5f; color: #ff8a8d; }
+  dl { margin-top: 10px; font-size: 14px; line-height: 1.45; color: #c9c6e8; }
+  dt { color: #fff; font-weight: 700; margin-top: 8px; } dd { margin: 0; }
   .row { display: flex; gap: 10px; }
   .row button { height: 52px; border-radius: 26px; border: 1px solid #8f9bd0; background: none; font-size: 16px; font-weight: 700; flex: 1; }
   .row button.go { background: linear-gradient(180deg, #3fc998, #178a65); border: 0; flex: 2; }
   button:disabled { opacity: .4; }
-  ul { list-style: none; padding: 0; max-height: 108px; overflow: auto; margin-bottom: 8px; }
-  li { display: flex; align-items: center; gap: 10px; font-size: 14px; padding: 4px 0; border-bottom: 1px solid #2c2f55; }
-  li i { width: 20px; height: 20px; border-radius: 50%; background: #2f4fa8; font-style: normal; font-size: 12px; display: flex; align-items: center; justify-content: center; }
-  li em { font-style: normal; color: #c9c6e8; margin-left: auto; }
-  li button { background: none; border: 0; font-size: 18px; color: #c9c6e8; }
-  .pill { position: absolute; left: 10px; top: 10px; background: #171936ee; border-radius: 16px; padding: 8px 14px; }
-  .pill b { font-size: 22px; } .pill span { font-size: 13px; color: #c9c6e8; }
-  .side { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 10px; }
-  .side button { width: 52px; height: 52px; border-radius: 50%; border: 0; background: #171936ee; font-size: 22px; }
-  .side small { display: block; font-size: 9px; color: #c9c6e8; line-height: 1; }
-  .drawer { position: absolute; left: 10px; right: 10px; bottom: 82px; background: #171936ee; border-radius: 16px; padding: 4px 10px; }
-  .save { position: absolute; left: 10px; right: 10px; bottom: 18px; height: 56px; border-radius: 28px; border: 0; background: linear-gradient(180deg, #3fc998, #178a65); font-size: 17px; font-weight: 700; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Draw a route: three designs</h1>
-  <p><b>Tap the map</b> to add a point. The route follows the roads between your points. This map is a made-up drawing; the app would show a real one.</p>
-  <div class="kind" id="kinds"></div>
-  <p id="about"></p>
+  <h1>Draw a route</h1>
+  <p>Try it: <b>tap</b> to add a point, <b>drag</b> a point to move it, <b>tap a point</b> to delete it, <b>drag the blue line</b> to take another road. This map is a made-up drawing; the app would show a real one.</p>
   <div class="phone" id="phone"></div>
-  <p style="margin-top:14px">In all three, you open it from the Routes tab with a <b>Draw a route</b> button next to “Add a GPX file”. Saving asks for a name, and the route then appears under “Your routes”.</p>
+  <dl>
+    <dt>Points stick to roads</dt><dd>Tap or drop a point near a road and it moves onto it.</dd>
+    <dt>Undo takes back anything</dt><dd>A new point, a move, a delete, or “Clear all”.</dd>
+    <dt>On the real map</dt><dd>Drag an empty place to move the map, and use two fingers to zoom. Dragging a point or the line changes the route.</dd>
+  </dl>
 </main>
 <script>
   // A small made-up land: crossings, the roads between them and their heights.
@@ -86,23 +80,23 @@
     return way;
   }
 
-  const designs = {
-    a: ['A · Card below', 'The map is large. Distance, climbing and the height chart stay in view below it.'],
-    b: ['B · Half and half', 'A bigger height chart and a list of your points, so you can remove any one of them. The map is smaller.'],
-    c: ['C · All map', 'Almost the whole screen is map. The height chart opens when you tap the “heights” button.']
-  };
-  let kind = 'a', picked = [26, 17, 9], chartOpen = false;
+  // The points, what they were before each change, and the point tapped.
+  let picked = [26, 17, 9], before = [], selected = null, drag = null;
 
   function figures() {
-    const way = [];
-    for (let i = 1; i < picked.length; i++) way.push(...path(picked[i - 1], picked[i]).slice(way.length ? 1 : 0));
+    const legs = [], way = [];
+    for (let i = 1; i < picked.length; i++) {
+      const leg = path(picked[i - 1], picked[i]);
+      legs.push(leg);
+      way.push(...leg.slice(way.length ? 1 : 0));
+    }
     let km = 0, up = 0; const profile = way.length ? [[0, nodes[way[0]].height]] : [];
     for (let i = 1; i < way.length; i++) {
       km += long(way[i - 1], way[i]) * .022;
       up += Math.max(0, nodes[way[i]].height - nodes[way[i - 1]].height);
       profile.push([km, nodes[way[i]].height]);
     }
-    return { way, km, up, profile };
+    return { legs, km, up, profile };
   }
 
   function chart(profile, tall) {
@@ -117,62 +111,95 @@
     return `<svg class="chart" viewBox="0 0 360 ${tall}" height="${tall}" preserveAspectRatio="none">${parts}</svg>`;
   }
 
-  function map(way) {
+  const loop = () => picked.length > 2 && picked[0] === picked.at(-1);
+
+  function map(legs) {
     const line = list => list.map(n => `${nodes[n].x},${nodes[n].y}`).join(' ');
     const streets = roads.map(r => `<polyline points="${line(r)}" stroke="#fff" stroke-width="7" stroke-linecap="round" fill="none"/>`).join('');
-    const marks = picked.map((n, i) => `<circle cx="${nodes[n].x}" cy="${nodes[n].y}" r="12" fill="${i === 0 ? '#1d9e75' : '#2f4fa8'}" stroke="#fff" stroke-width="3"/><text x="${nodes[n].x}" y="${nodes[n].y + 4}" font-size="12" text-anchor="middle" fill="#fff" font-weight="700">${i + 1}</text>`).join('');
+    const route = legs.map((leg, i) => `<polyline points="${line(leg)}" stroke="#2f4fa8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/><polyline class="leg" data-leg="${i}" points="${line(leg)}" stroke="transparent" stroke-width="24" fill="none"/>`).join('');
+    // On a loop the end lies under the start, so only the start is drawn.
+    const marks = picked.map((n, i) => loop() && i === picked.length - 1 ? '' : `<g class="point" data-point="${i}"><circle cx="${nodes[n].x}" cy="${nodes[n].y}" r="22" fill="transparent"/><circle cx="${nodes[n].x}" cy="${nodes[n].y}" r="${selected === i ? 17 : 12}" fill="${i === 0 ? '#1d9e75' : '#2f4fa8'}" stroke="${selected === i ? '#f2d34b' : '#fff'}" stroke-width="${selected === i ? 4 : 3}"/><text x="${nodes[n].x}" y="${nodes[n].y + 4}" font-size="12" text-anchor="middle" fill="#fff" font-weight="700">${i + 1}</text></g>`).join('');
     return `<svg id="land" viewBox="0 0 400 470" preserveAspectRatio="xMidYMid meet">
       <rect x="-400" y="-400" width="1200" height="1300" fill="#e8e4d6"/>
       <ellipse cx="335" cy="140" rx="120" ry="130" fill="#bdd6a8"/><ellipse cx="335" cy="140" rx="55" ry="62" fill="#a9c894"/>
       <ellipse cx="60" cy="390" rx="90" ry="65" fill="#c9deb4"/>
       <path d="M-300 180 C90 190 130 270 230 280 S360 330 700 310" stroke="#a5cbe8" stroke-width="16" fill="none"/>
       ${streets}
-      <polyline points="${line(way)}" stroke="#2f4fa8" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+      ${route}
       <g font-size="13" fill="#4a4a3a" font-weight="700"><text x="12" y="458">Riverside</text><text x="276" y="52">Old Hill</text><text x="40" y="132">Mill Town</text><text x="250" y="396">Lake End</text></g>
       ${marks}</svg>`;
   }
 
   function show() {
-    const { way, km, up, profile } = figures();
+    const { legs, km, up, profile } = figures();
     const sums = `<div class="figures"><div><b>${km.toFixed(1)}</b> <span>km</span></div><div><b>${Math.round(up)}</b> <span>m up</span></div></div>`;
-    const off = picked.length < 2 ? 'disabled' : '';
-    const credit = '<div class="credit">© OpenStreetMap contributors</div>';
-    const top = '<div class="top">← <span>Draw a route</span></div>';
-    const search = '<div class="search">🔍 Search for a town</div>';
-    const bar = `<div class="row"><button data-do="undo" ${picked.length ? '' : 'disabled'}>Undo</button><button class="go" data-do="save" ${off}>Save route</button></div>`;
-    let html;
-    if (kind === 'a') {
-      html = `${top}<div class="map">${map(way)}${search}${credit}</div><div class="sheet">${sums}${chart(profile, 74)}${bar}</div>`;
-    } else if (kind === 'b') {
-      const list = picked.map((n, i) => `<li><i>${i + 1}</i>${i === 0 ? 'Start' : 'Point ' + (i + 1)}<em>${Math.round(nodes[n].height)} m high</em><button data-remove="${i}" aria-label="Remove">×</button></li>`).join('');
-      html = `${top}<div class="map" style="flex:none;height:320px">${map(way)}${search}${credit}</div><div class="sheet" style="flex:1">${sums}${chart(profile, 104)}<ul>${list}</ul>${bar}</div>`;
-    } else {
-      html = `<div class="map">${map(way)}
-        <div class="pill"><b>${km.toFixed(1)}</b> <span>km</span> &nbsp; <b>${Math.round(up)}</b> <span>m up</span></div>
-        <div class="side"><button data-do="back" aria-label="Back">✕<small>close</small></button><button data-do="find">🔍<small>search</small></button><button data-do="undo">↶<small>undo</small></button><button data-do="chart">⛰<small>heights</small></button></div>
-        ${chartOpen ? `<div class="drawer">${chart(profile, 90)}</div>` : ''}
-        <button class="save" data-do="save" ${off}>Save route</button>
-        <div class="credit" style="bottom:2px">© OpenStreetMap contributors</div></div>`;
-    }
-    document.getElementById('phone').innerHTML = html;
-    document.getElementById('about').textContent = designs[kind][1];
-    document.getElementById('kinds').innerHTML = Object.entries(designs).map(([id, [name]]) =>
-      `<button data-kind="${id}" aria-pressed="${id === kind}">${name}</button>`).join('');
+    const chips = selected !== null
+      ? `<strong>${selected === 0 ? 'Start' : 'Point ' + (selected + 1)}</strong><button class="drop" data-do="delete">Delete point</button><button data-do="done">Done</button>`
+      : `<button data-do="loop" ${picked.length < 2 || loop() ? 'disabled' : ''}>Back to start</button><button data-do="reverse" ${picked.length < 2 ? 'disabled' : ''}>Other way round</button><button data-do="clear" ${picked.length ? '' : 'disabled'}>Clear all</button>`;
+    document.getElementById('phone').innerHTML = `<div class="top">← <span>Draw a route</span></div>
+      <div class="map">${map(legs)}<div class="search">🔍 Search for a town</div><div class="credit">© OpenStreetMap contributors</div></div>
+      <div class="sheet">${sums}${chart(profile, 70)}<div class="chips">${chips}</div>
+      <div class="row"><button data-do="undo" ${before.length ? '' : 'disabled'}>Undo</button><button class="go" data-do="save" ${picked.length < 2 ? 'disabled' : ''}>Save route</button></div></div>`;
   }
 
+  const spot = e => {
+    const land = document.getElementById('land');
+    return new DOMPoint(e.clientX, e.clientY).matrixTransform(land.getScreenCTM().inverse());
+  };
+  const nearest = at => {
+    let near = 0;
+    nodes.forEach((n, i) => { if (Math.hypot(n.x - at.x, n.y - at.y) < Math.hypot(nodes[near].x - at.x, nodes[near].y - at.y)) near = i; });
+    return near;
+  };
+  const keep = () => before.push([...picked]);
+
+  // A press on a point, the line or the open map; what it was is known when the finger lifts.
+  document.addEventListener('pointerdown', e => {
+    if (!e.target.closest('#land')) return;
+    const point = e.target.closest('[data-point]'), leg = e.target.closest('[data-leg]');
+    drag = { x: e.clientX, y: e.clientY, moved: false, point: point ? +point.dataset.point : null, leg: leg ? +leg.dataset.leg : null };
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag || (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8)) return;
+    if (!drag.moved) {
+      if (drag.point === null && drag.leg === null) return;
+      drag.moved = true;
+      drag.looped = loop() && drag.point === 0;
+      keep();
+      if (drag.point === null) {
+        drag.point = drag.leg + 1;
+        picked.splice(drag.point, 0, nearest(spot(e)));
+      }
+      selected = null;
+    }
+    picked[drag.point] = nearest(spot(e));
+    if (drag.looped) picked[picked.length - 1] = picked[0];
+    show();
+  });
+  document.addEventListener('pointerup', e => {
+    const press = drag;
+    drag = null;
+    if (!press || press.moved) return;
+    if (press.point !== null) selected = press.point;
+    else if (selected !== null) selected = null;
+    else {
+      const n = nearest(spot(e));
+      if (press.leg !== null) { keep(); picked.splice(press.leg + 1, 0, n); }
+      else if (picked.at(-1) !== n) { keep(); picked.push(n); }
+    }
+    show();
+  });
+
   document.addEventListener('click', e => {
-    const button = e.target.closest('button');
-    if (button?.dataset.kind) kind = button.dataset.kind;
-    else if (button?.dataset.remove) picked.splice(+button.dataset.remove, 1);
-    else if (button?.dataset.do === 'undo') picked.pop();
-    else if (button?.dataset.do === 'chart') chartOpen = !chartOpen;
-    else if (e.target.closest('#land')) {
-      const land = document.getElementById('land');
-      const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(land.getScreenCTM().inverse());
-      let near = 0;
-      nodes.forEach((n, i) => { if (Math.hypot(n.x - at.x, n.y - at.y) < Math.hypot(nodes[near].x - at.x, nodes[near].y - at.y)) near = i; });
-      if (picked.at(-1) !== near) picked.push(near);
-    } else return;
+    const what = e.target.closest('button')?.dataset.do;
+    if (!what || what === 'save') return;
+    if (what === 'undo') picked = before.pop();
+    else if (what !== 'done') keep();
+    if (what === 'delete') picked.splice(selected, 1);
+    if (what === 'loop') picked.push(picked[0]);
+    if (what === 'reverse') picked.reverse();
+    if (what === 'clear') picked = [];
+    selected = null;
     show();
   });
   show();
