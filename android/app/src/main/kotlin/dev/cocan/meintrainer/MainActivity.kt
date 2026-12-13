@@ -1,4 +1,4 @@
-package org.meintrainer.mein_trainer
+package dev.cocan.meintrainer
 
 import io.flutter.embedding.android.FlutterActivity
 
