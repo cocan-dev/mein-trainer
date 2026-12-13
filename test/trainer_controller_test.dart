@@ -158,6 +158,44 @@ void main() {
     },
   );
 
+  // These make their own controller: its timers must run on the test's clock.
+  testWidgets('a lost trainer is looked for until it answers', (tester) async {
+    final trainer = TrainerController(fake);
+    await trainer.connect('neo');
+    fake.drop();
+    await tester.pump();
+    expect(trainer.reconnecting.value, isTrue);
+
+    // Still asleep: nothing to hear from it.
+    fake.connectError = StateError('no answer');
+    await tester.pump(TrainerController.retryAfter);
+    await tester.pump(TrainerController.retryAfter);
+    expect(trainer.link.value, LinkState.disconnected);
+    expect(trainer.reconnecting.value, isTrue);
+
+    // Pedaling wakes it.
+    fake.connectError = null;
+    await tester.pump(TrainerController.retryAfter);
+    await tester.pump();
+    expect(trainer.link.value, LinkState.connected);
+    expect(trainer.reconnecting.value, isFalse);
+    expect(trainer.problem.value, isNull);
+    await trainer.disconnect();
+  });
+
+  testWidgets('ending the ride ends the search', (tester) async {
+    final trainer = TrainerController(fake);
+    await trainer.connect('neo');
+    fake.drop();
+    await tester.pump();
+
+    await trainer.disconnect();
+    await tester.pump(TrainerController.retryAfter * 3);
+
+    expect(trainer.reconnecting.value, isFalse);
+    expect(fake.connected, isFalse);
+  });
+
   test('ending the ride cancels a connection still being made', () async {
     final gate = Completer<void>();
     fake.connectGate = gate;

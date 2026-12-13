@@ -106,13 +106,14 @@ Left until the whole app is built.
   when you stop.
 - Chapter 4: a climb feels right at your weight, and clearly easier with a much lower one saved.
 - Chapter 2: a ride with a 30 second pause, to see whether Strava leaves it out of the moving time.
+- Without the power supply: stop pedaling until the trainer switches off, start again, and the app connects again by
+  itself with the ride intact.
 
 ## Polish, at the end
 
 - Connection errors in plain words: short, say what to do, with the technical text tucked away. *(new)*
 - Try again by itself before showing an error. Android sometimes gives up on the first attempt
   (error 147, "connection timed out"); a second attempt works. *(new)*
-- Idea: connect again by itself when an unpowered trainer wakes up after you start pedaling. *(new)*
 - Idea, parked: a paper "field map" look, sketched in `docs/mockups/whole-app.html`. The current look stays. *(new)*
 
 ## For every chapter

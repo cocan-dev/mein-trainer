@@ -35,6 +35,15 @@ class TrainerController {
   final Duration staleAfter;
 
   final link = ValueNotifier(LinkState.disconnected);
+
+  /// Whether a lost trainer is being looked for. An unpowered one switches off
+  /// when the pedaling stops, so the search goes on until it answers again or
+  /// the ride ends.
+  final reconnecting = ValueNotifier(false);
+
+  /// The rest between two tries.
+  static const retryAfter = Duration(seconds: 2);
+  Timer? _retryTimer;
   final power = ValueNotifier<int?>(null);
   final cadence = ValueNotifier<int?>(null);
   final speed = ValueNotifier<double?>(null);
@@ -91,12 +100,16 @@ class TrainerController {
       step = 'sending your weight';
       _sentRiderKg = null;
       await _enqueue(_sendRiderWeight);
+      if (_deviceId != deviceId) return;
       link.value = LinkState.connected;
+      _stopSearching();
     } catch (error) {
       if (step == 'opening the Bluetooth link' && protocol != null) {
         step = protocol.step;
       }
       debugPrint('Connecting failed while $step: $error');
+      // The ride may have ended while this try was under way.
+      if (_deviceId != deviceId) return;
       await _close();
       link.value = LinkState.disconnected;
       problem.value = error is BleProblem
@@ -128,6 +141,7 @@ class TrainerController {
 
   /// Ends the ride: flattens the road, then lets go of the trainer.
   Future<void> disconnect() async {
+    _stopSearching();
     if (link.value == LinkState.connected) {
       targetPower.value = null;
       slope.value = 0;
@@ -287,6 +301,22 @@ class TrainerController {
     _close();
     link.value = LinkState.disconnected;
     problem.value = 'Connection to the trainer was lost.';
+    reconnecting.value = true;
+    _searchLater();
+  }
+
+  void _searchLater() {
+    _retryTimer?.cancel();
+    _retryTimer = Timer(retryAfter, () async {
+      if (!reconnecting.value) return;
+      await reconnect();
+      if (reconnecting.value) _searchLater();
+    });
+  }
+
+  void _stopSearching() {
+    _retryTimer?.cancel();
+    reconnecting.value = false;
   }
 
   Future<void> _close() async {

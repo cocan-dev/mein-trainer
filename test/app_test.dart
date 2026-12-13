@@ -7,6 +7,7 @@ import 'package:mein_trainer/ble/ble_transport.dart';
 import 'package:mein_trainer/fec/fec.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
+import 'package:mein_trainer/trainer/trainer_controller.dart';
 
 import 'fake_exporter.dart';
 import 'fake_trainer.dart';
@@ -229,6 +230,25 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
     });
   }
+
+  testWidgets('a trainer that drops is found again by itself', (tester) async {
+    final fake = FakeTrainer();
+    await connect(tester, app(fake, now: tester.binding.clock.now));
+    await pedal(tester, fake);
+
+    fake.drop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('connects again by itself'), findsOneWidget);
+    expect(find.text('Reconnect'), findsNothing);
+
+    await tester.pump(TrainerController.retryAfter);
+    await tester.pumpAndSettle();
+    expect(fake.connected, isTrue);
+    expect(find.textContaining('connects again by itself'), findsNothing);
+    // Lets the last values go stale, which ends their timer.
+    await tester.pump(const Duration(seconds: 4));
+  });
 
   testWidgets('a ride not to be saved is thrown away', (tester) async {
     final fake = FakeTrainer();
