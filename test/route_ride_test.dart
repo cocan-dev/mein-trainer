@@ -199,7 +199,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining(' km'), findsWidgets);
-    expect(find.byTooltip('Pause'), findsOneWidget);
+    expect(find.text('Pause'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -237,7 +237,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.byTooltip('Pause'), findsOneWidget);
+      expect(find.text('Pause'), findsOneWidget);
     });
   }
 }

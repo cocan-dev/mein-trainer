@@ -163,12 +163,12 @@ void main() {
 
     await pedal(tester, fake);
     expect(store.samples, isNotEmpty);
-    await tap(tester, find.byTooltip('Pause'));
+    await tap(tester, find.text('Pause'));
     expect(find.textContaining('Paused'), findsOneWidget);
-    await tap(tester, find.byTooltip('Resume'));
+    await tap(tester, find.text('Resume'));
     expect(find.textContaining('Recording 00:0'), findsOneWidget);
-    await tap(tester, find.byTooltip('Pause'));
-    await tap(tester, find.byTooltip('End'));
+    await tap(tester, find.text('Pause'));
+    await tap(tester, find.text('End ride'));
 
     expect(find.text('Save this ride?'), findsOneWidget);
     await tap(tester, find.widgetWithText(FilledButton, 'Save'));
@@ -225,8 +225,8 @@ void main() {
         ),
       );
       await pedal(tester, fake);
-      await tap(tester, find.byTooltip('Pause'));
-      expect(find.byTooltip('End'), findsOneWidget);
+      await tap(tester, find.text('Pause'));
+      expect(find.text('End ride'), findsOneWidget);
       // Lets the trainer's values go stale, which ends its timer.
       await tester.pump(const Duration(seconds: 4));
     });
