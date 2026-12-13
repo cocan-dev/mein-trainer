@@ -97,6 +97,8 @@ next.
 
 Left until the whole app is built.
 
+- Chapter 6: the drawn rider moves as you do: seated on a climb, out of the saddle when you stand, sprinting
+  when you sprint, tucked when you coast.
 - Chapter 6: on the practice climb the resistance follows the slope shown, through a bend and on a 12 % stretch.
 - Chapter 5: a full workout and the fitness test work on the Neo 2T: it holds the asked watts, and the test ends
   when you stop.
