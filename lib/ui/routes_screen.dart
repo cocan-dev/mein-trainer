@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../routes/famous_climbs.dart';
 import '../routes/route_ride.dart';
 import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
@@ -23,11 +24,22 @@ class RoutesScreen extends StatefulWidget {
 
 class _RoutesScreenState extends State<RoutesScreen> {
   RiderChoice _choice = const RiderChoice();
+  List<NamedRoute> _climbs = const [];
 
   @override
   void initState() {
     super.initState();
     _load();
+    _loadClimbs();
+  }
+
+  Future<void> _loadClimbs() async {
+    try {
+      final climbs = await loadFamousClimbs();
+      if (mounted) setState(() => _climbs = climbs);
+    } catch (error) {
+      debugPrint('Reading the climbs failed: $error');
+    }
   }
 
   Future<void> _load() async {
@@ -58,6 +70,26 @@ class _RoutesScreenState extends State<RoutesScreen> {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
+          if (_climbs.isNotEmpty)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+                      child: Text(
+                        'Famous climbs',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
+                    _steepness(theme),
+                    for (final climb in _climbs) _climb(theme, climb),
+                  ],
+                ),
+              ),
+            ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -125,10 +157,109 @@ class _RoutesScreenState extends State<RoutesScreen> {
             padding: EdgeInsets.all(12),
             child: Text('Riding your own GPX files comes next.'),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            child: Text(
+              'Roads © OpenStreetMap contributors. Heights from Copernicus.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              onPressed: _aboutRoutes,
+              child: const Text('About the route data'),
+            ),
+          ),
         ],
       ),
     );
   }
+
+  /// What the colours of the little profiles mean.
+  Widget _steepness(ThemeData theme) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 14),
+    child: Wrap(
+      spacing: 12,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text('Steepness', style: theme.textTheme.bodySmall),
+        for (final (grade, name) in const [
+          (0.0, 'under 6 %'),
+          (6.0, '6–9'),
+          (9.0, '9–11'),
+          (11.0, '11 % or more'),
+        ])
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 4,
+            children: [
+              ColoredBox(
+                color: gradeColor(grade),
+                child: const SizedBox.square(dimension: 9),
+              ),
+              Text(name, style: theme.textTheme.bodySmall),
+            ],
+          ),
+      ],
+    ),
+  );
+
+  /// One climb to tap and ride.
+  Widget _climb(ThemeData theme, NamedRoute climb) {
+    final track = climb.track;
+    final rise = track.elevation(track.length) - track.elevation(0);
+    return Semantics(
+      button: true,
+      child: InkWell(
+        onTap: () => widget.onStart(climb),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            spacing: 12,
+            children: [
+              SizedBox(
+                width: 64,
+                height: 36,
+                child: CustomPaint(painter: _Outline(climb)),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(climb.name, style: theme.textTheme.titleMedium),
+                    Text(
+                      '${climb.country} · '
+                      '${(track.length / 1000).toStringAsFixed(1)} km · '
+                      '${(rise / track.length * 100).toStringAsFixed(1)} % · '
+                      '${track.ascentLeft(0).round()} m up',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.play_arrow),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The credits the route data's licences ask for.
+  void _aboutRoutes() => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('About the route data'),
+      content: const SingleChildScrollView(child: SelectableText(_routeData)),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    ),
+  );
 
   Widget _rider(ThemeData theme, RiderLook look) {
     final chosen = look.id == _choice.look;
@@ -224,6 +355,16 @@ class _RoutesScreenState extends State<RoutesScreen> {
     );
   }
 }
+
+const _routeData =
+    'Roads: © OpenStreetMap contributors, openstreetmap.org/copyright. The '
+    'route files are made available under the Open Database License (ODbL).\n\n'
+    'Heights: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and '
+    '© Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by '
+    'the European Union and ESA; all rights reserved.\n\n'
+    'The organisations in charge of the Copernicus programme by law or by '
+    'delegation do not incur any liability for any use of the Copernicus '
+    'WorldDEM-30.';
 
 /// A rider seen from behind, as tall as there is room.
 class _Portrait extends CustomPainter {

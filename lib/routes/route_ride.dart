@@ -8,11 +8,14 @@ import 'route_track.dart';
 
 /// A route to choose.
 class NamedRoute {
-  NamedRoute(this.id, this.name, this.track);
+  NamedRoute(this.id, this.name, this.track, {this.country});
 
   final String id;
   final String name;
   final RouteTrack track;
+
+  /// Where the road really is; null for a made-up one.
+  final String? country;
 }
 
 /// The made-up climb that comes with the app.

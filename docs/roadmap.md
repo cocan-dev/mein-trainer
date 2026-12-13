@@ -52,9 +52,9 @@ Connect the Neo 2T, see live numbers, ride with a slope.
 
 ## 6. GPX routes
 
-So far the route ride itself works, on a made-up practice climb: the road from behind your rider, a map, the height
-profile, four women and four men to choose from, crowds, riders to chase and your best ride. Importing GPX files is
-next.
+So far the route ride works, on nine famous climbs built from open data and a made-up practice climb: the road from
+behind your rider, a map, the height profile, four women and four men to choose from, crowds, riders to chase and your
+best ride. Importing your own GPX files is next.
 
 - Import a GPX file and keep it on the phone.
 - The trainer slope follows the route as you ride it.
@@ -100,6 +100,7 @@ Left until the whole app is built.
 - Chapter 6: the drawn rider moves as you do: seated on a climb, out of the saddle when you stand, sprinting
   when you sprint, tucked when you coast.
 - Chapter 6: on the practice climb the resistance follows the slope shown, through a bend and on a 12 % stretch.
+- Chapter 6: on a famous climb the slopes feel like the real road's, with no sudden jumps.
 - Chapter 5: a full workout and the fitness test work on the Neo 2T: it holds the asked watts, and the test ends
   when you stop.
 - Chapter 4: a climb feels right at your weight, and clearly easier with a much lower one saved.

@@ -113,6 +113,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).last,
     );
+    await tester.ensureVisible(find.byKey(const ValueKey('w-sprinter')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('w-sprinter')));
     await tester.pumpAndSettle();
     expect(settings.rider, isA<RiderChoice>());
@@ -123,6 +125,9 @@ void main() {
       -200,
       scrollable: find.byType(Scrollable).last,
     );
+    // Built ahead of the screen is not yet on it.
+    await tester.ensureVisible(find.text('Ride it'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ride it'));
     await tester.pumpAndSettle();
 
@@ -166,6 +171,28 @@ void main() {
     expect(settings.bests['practice-climb'], hasLength(greaterThan(20)));
   });
 
+  testWidgets('a famous climb is one tap away', (tester) async {
+    final device = tester.platformDispatcher;
+    device.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+      disableAnimations: true,
+    );
+    addTearDown(device.clearAccessibilityFeaturesTestValue);
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = FakeTrainer();
+    await tester.pumpWidget(app(fake));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Routes'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text("Alpe d'Huez"));
+    await tester.pumpAndSettle();
+
+    expect(find.text('13.8 km'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final size in const [Size(360, 640), Size(800, 360), Size(1024, 1366)]) {
     testWidgets('the route ride fits $size', (tester) async {
       final device = tester.platformDispatcher;
@@ -187,6 +214,8 @@ void main() {
         100,
         scrollable: find.byType(Scrollable).last,
       );
+      await tester.ensureVisible(find.text('Ride it'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Ride it'));
       await tester.pumpAndSettle();
 

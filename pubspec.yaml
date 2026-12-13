@@ -63,6 +63,10 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  # The famous climbs, built by tool/routes; licences in their README.
+  assets:
+    - assets/routes/
+
   # Outfit, under the SIL Open Font License; from github.com/google/fonts.
   fonts:
     - family: Outfit

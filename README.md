@@ -39,4 +39,5 @@ Add `?at=5000` to the address to begin a route ride 5 km up, on the steep part.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE).
+Apache License 2.0, see [LICENSE](LICENSE). The route data in `assets/routes` is not code and has its own licences,
+see [assets/routes/README.md](assets/routes/README.md).
