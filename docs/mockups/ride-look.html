@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mein Trainer - ride look</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0a0b16; color: #fff; font: 14px/1.35 system-ui, sans-serif;
+         display: flex; flex-wrap: wrap; gap: 14px; padding: 12px; justify-content: center; align-items: flex-start; }
+  #controls { width: 100%; max-width: 700px; display: grid; gap: 8px; }
+  @media (min-width: 900px) { #controls { width: 320px; } }
+  .group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .group b { width: 76px; color: #9d9ac2; font-weight: 600; font-size: 12px; }
+  button { font: inherit; color: #fff; background: #1d2040; border: 2px solid #1d2040; border-radius: 10px; padding: 6px 10px; cursor: pointer; }
+  button[aria-pressed="true"] { border-color: #2fd39a; background: #16333a; }
+  button.who { display: flex; flex-direction: column; align-items: center; padding: 2px 8px 4px; font-size: 12px; }
+  button.swatch { width: 26px; height: 26px; border-radius: 50%; padding: 0; }
+  #holder { position: relative; }
+  #phone { width: 400px; height: 860px; background: #11132a; border-radius: 30px; border: 6px solid #2a2c45;
+           overflow: hidden; display: flex; flex-direction: column; transform-origin: top left;
+           position: absolute; font-variant-numeric: tabular-nums; }
+  canvas { display: block; touch-action: manipulation; }
+  #top { display: flex; justify-content: space-between; align-items: center; padding: 8px 18px 6px; height: 78px; flex: none; }
+  #grade { font-size: 50px; font-weight: 800; line-height: 1; }
+  #gradeNote, .small { color: #b9b6da; font-size: 12px; }
+  #mid { text-align: center; font-size: 24px; font-weight: 700; }
+  #right { text-align: right; font-size: 20px; font-weight: 700; }
+  #mapBox { height: 240px; flex: none; position: relative; }
+  #viewBox { flex: 1; position: relative; min-height: 0; }
+  #view, #map, #profile { width: 100%; height: 100%; }
+  #profileBox { height: 134px; flex: none; position: relative; border-top: 1px solid #2a2c45; }
+  #numbers { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; padding: 6px 8px 12px; flex: none; text-align: center; }
+  #numbers span { display: block; font-size: 34px; font-weight: 800; line-height: 1.1; }
+  #watts { font-size: 48px !important; }
+  #mini { position: absolute; right: 8px; top: 8px; width: 104px; height: 132px; border-radius: 12px; border: 2px solid #2a2c45; cursor: pointer; }
+  .card { position: absolute; left: 8px; background: #11132af2; border-radius: 12px; padding: 7px 11px; }
+  #chase { top: 8px; display: none; }
+  #chase strong { font-size: 24px; display: block; }
+  #section { bottom: 10px; display: none; width: 190px; }
+  #bar { height: 7px; background: #2a2c45; border-radius: 4px; margin-top: 5px; overflow: hidden; }
+  #bar i { display: block; height: 100%; background: #2fd39a; }
+  #pop { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: 30px; font-weight: 900;
+         text-shadow: 0 3px 0 #000, 0 0 14px #000; opacity: 0; pointer-events: none; }
+  #tip { position: absolute; display: none; background: #000; border-radius: 8px; padding: 4px 8px; font-size: 12px; pointer-events: none; white-space: nowrap; }
+  #full { position: absolute; inset: 0; background: #11132a; display: none; flex-direction: column; z-index: 3; }
+  #full canvas { width: 100%; }
+  /* layouts */
+  #phone.a #mapBox, #phone.c #mapBox { display: none; }
+  #phone.b #mini { display: none; }
+  #phone.b #top { height: 68px; }
+  #phone.c #viewBox { position: absolute; inset: 0; }
+  #phone.c #top { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 2; background: #11132aee; border-radius: 16px; }
+  #phone.c #profileBox { position: absolute; left: 8px; right: 8px; bottom: 112px; height: 76px; z-index: 2; background: #11132ae0; border-radius: 12px; border: 0; }
+  #phone.c #numbers { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 2; background: #11132aee; border-radius: 16px; }
+  #phone.c #mini { top: 94px; }
+  #phone.c #chase { top: 94px; }
+  #phone.c #section { bottom: 196px; }
+</style>
+
+<div id="controls">
+  <div class="group" id="who"><b>Rider</b></div>
+  <div class="group" id="kit"><b>Jersey</b></div>
+  <div class="group" id="fun"><b>Excitement</b></div>
+  <div class="group" id="layouts"><b>Layout</b></div>
+  <div class="group" id="demo"><b>Demo</b></div>
+  <div class="small">Tap the profile to switch between the whole climb and the next 1 km. Tap the map to change its zoom. In layout C, tap the small map for the full screen map.</div>
+</div>
+
+<div id="holder">
+  <div id="phone" class="a">
+    <div id="top">
+      <div><div id="grade">0%</div><div id="gradeNote">slope</div></div>
+      <div id="mid"><div id="time">0:00</div><div class="small">ride time</div></div>
+      <div id="right"><div id="left">14.0 km</div><div class="small" id="climbLeft"></div></div>
+    </div>
+    <div id="mapBox"><canvas id="map"></canvas></div>
+    <div id="viewBox">
+      <canvas id="view"></canvas>
+      <canvas id="mini"></canvas>
+      <div class="card" id="chase"><strong id="gap"></strong><span class="small" id="place"></span></div>
+      <div class="card" id="section"><div id="secName"></div><div class="small" id="secInfo"></div><div id="bar"><i></i></div></div>
+      <div id="pop"></div>
+    </div>
+    <div id="profileBox"><canvas id="profile"></canvas><div id="tip"></div></div>
+    <div id="numbers">
+      <div><span id="watts">0</span><div class="small" id="zone">watts</div></div>
+      <div><span id="bpm" style="color:#ff8a80">0</span><div class="small">heart bpm</div></div>
+      <div><span id="rpm">0</span><div class="small">cadence</div></div>
+      <div><span id="kmh">0</span><div class="small">km/h</div></div>
+    </div>
+    <div id="full"><canvas id="fullMap" style="flex:1;min-height:0"></canvas><canvas id="fullProfile" style="height:190px;flex:none"></canvas>
+      <button id="close" style="margin:10px;padding:16px">Back to the road</button></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = n => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+
+// ---------- the made-up climb, the same as in the app ----------
+const GRADES = [2,6,9,10,11,9,10,8,9,11,12,9,8,7,9,10,8,6,9,11,9,8,10,7,6,9,5,3];
+const SPACING = 5, N = GRADES.length * 100;
+const ele = [0], head = [0], east = [0], north = [0];
+for (let i = 1; i <= N; i++) {
+  const at = i * SPACING;
+  ele.push(ele[i-1] + GRADES[((i-1)/100)|0] / 100 * SPACING);
+  head.push(1.35 * clamp(3 * Math.sin(Math.PI * at / 650), -1, 1));
+  east.push(east[i-1] + Math.sin(head[i]) * SPACING);
+  north.push(north[i-1] + Math.cos(head[i]) * SPACING);
+}
+const LENGTH = N * SPACING, TOP = ele[N];
+const at = (a, d) => { const p = clamp(d / SPACING, 0, N), i = Math.min(p|0, N-1); return a[i] + (a[i+1]-a[i]) * (p-i); };
+const grade = d => { const f = clamp(d, 0, LENGTH-10); return (at(ele, f+10) - at(ele, f)) * 10; };
+const bends = []; for (let k = 650; k < LENGTH; k += 650) bends.push(k);
+const gradeColor = g => g >= 11 ? '#c9342b' : g >= 9 ? '#f0622f' : g >= 6 ? '#f59a3c' : '#f5d042';
+
+// ---------- choices ----------
+const RIDERS = {
+  climber:  { label: 'Climber',  skin: '#d9a07a', hair: '#7a3f1d', jersey: '#1d9e75', shoulder: 25, hip: 17, thigh: 10.5, helmet: 'road', ponytail: true, lid: '#f4f4f8' },
+  sprinter: { label: 'Sprinter', skin: '#c6845c', hair: '#2a1a10', jersey: '#d8362f', shoulder: 36, hip: 21, thigh: 15, helmet: 'aero', lid: '#20222e' },
+  rouleur:  { label: 'Rouleur',  skin: '#7a4a30', hair: '#171010', jersey: '#7a4fd0', shoulder: 31, hip: 19, thigh: 12.5, helmet: 'road', lid: '#ffb02e' },
+  classic:  { label: 'Classic',  skin: '#e3b08c', hair: '#8c8c8c', jersey: '#e8dcc0', shoulder: 29, hip: 18, thigh: 12, helmet: 'cap', lid: '#8c2f2a', steel: true },
+};
+const KITS = [null, '#1d9e75', '#d8362f', '#2f6fd8', '#f0862f', '#d8508f'];
+const state = { who: 'climber', kit: null, layout: 'a', speed: 1,
+  fun: { crowd: true, chase: true, section: false, land: true } };
+
+// ---------- the rider, drawn once into pictures and then only shown ----------
+const SW = 200, SH = 300, SS = 1.6, FRAMES = 32;
+let sprites = {};
+
+function limb(c, x1, y1, r1, x2, y2, r2, color) {
+  const a = Math.atan2(y2-y1, x2-x1), p = Math.PI/2;
+  c.beginPath();
+  c.arc(x1, y1, r1, a+p, a-p);
+  c.arc(x2, y2, r2, a-p, a+p);
+  c.closePath();
+  c.fillStyle = color; c.fill();
+  // Light from the left, shade to the right.
+  c.save(); c.clip();
+  const m = Math.max(r1, r2), mx = (x1+x2)/2;
+  const g = c.createLinearGradient(mx-m, 0, mx+m, 0);
+  g.addColorStop(0, 'rgba(255,255,255,.22)'); g.addColorStop(.45, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.38)');
+  c.fillStyle = g; c.fillRect(0, 0, SW, SH);
+  c.restore();
+}
+function shape(c, pts, color) {
+  c.beginPath(); c.moveTo(pts[0], pts[1]);
+  for (let i = 2; i < pts.length; i += 6) c.bezierCurveTo(pts[i], pts[i+1], pts[i+2], pts[i+3], pts[i+4], pts[i+5]);
+  c.closePath(); c.fillStyle = color; c.fill();
+}
+const line = (c, x1, y1, x2, y2, w, color) => { c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.lineWidth = w; c.strokeStyle = color; c.lineCap = 'round'; c.stroke(); };
+const oval = (c, x, y, rx, ry, color) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fillStyle = color; c.fill(); };
+
+function drawRider(c, r, jersey, phase, standing) {
+  const turn = phase * Math.PI * 2;
+  const rock = standing ? Math.sin(turn) : 0;
+  const lift = standing ? 22 : 0;
+  const hipY = 158 - lift, shY = 100 - lift, headY = 74 - lift;
+  const sway = standing ? -rock * 9 : Math.sin(turn) * 1.6;
+  const cx = 100 + sway;
+  const frame = r.steel ? '#b9c3cf' : '#23263a';
+
+  // The bike leans under a rider who stands on the pedals.
+  c.save(); c.translate(100, 290); c.rotate(rock * .09); c.translate(-100, -290);
+  line(c, 62, 138, 138, 138, 6, '#15161f');
+  line(c, 62, 138, 60, 152, 6, '#15161f'); line(c, 138, 138, 140, 152, 6, '#15161f');
+  c.restore();
+
+  // Arms reach forward to the bar.
+  for (const s of [-1, 1]) {
+    const sx = cx + s * (r.shoulder - 3), ex = 100 + s * (r.shoulder + 14) + sway*.5, ey = shY + 27 + (standing ? s*rock*4 : 0);
+    const hx = 100 + s * 37 + rock*8, hy = 143;
+    limb(c, ex, ey, 6, hx, hy, 4.5, r.skin);
+    limb(c, sx, shY+6, 9, ex, ey, 6, r.skin);
+    limb(c, sx, shY+6, 10, sx + (ex-sx)*.55, shY+6 + (ey-shY-6)*.55, 8, jersey);
+    oval(c, hx, hy, 6, 5, '#14151d');
+  }
+
+  // Legs.
+  for (const s of [-1, 1]) {
+    const a = turn + (s > 0 ? Math.PI : 0);
+    const up = (1 + Math.sin(a)) / 2;                     // 1 at the top of the stroke
+    const footY = 268 - up * 46 + rock * s * 3;
+    const footX = 100 + s * 25 + rock * 7;
+    const hx = cx + s * (r.hip - 6), hy = hipY + s * Math.sin(turn) * 2.5;
+    const kx = 100 + s * (27 + up * 9) + sway*.4, ky = (hy + footY) / 2 - 2 - up * 13;
+    const ax = footX, ay = footY - 12;
+    limb(c, kx, ky, r.thigh*.62, ax, ay, 4.6, r.skin);
+    oval(c, kx + (ax-kx)*.3 + s*1.5, ky + (ay-ky)*.3, r.thigh*.56, 16, r.skin);   // calf
+    limb(c, ax, ay-3, 4.8, ax, ay+7, 4.8, '#f4f4f8');                              // sock
+    line(c, footX-9, footY+7, footX+9, footY+7, 4, '#0d0e14');                     // pedal
+    shape(c, [footX-8,footY+5, footX-9,footY-6, footX+9,footY-6, footX+8,footY+5, footX+3,footY+8, footX-3,footY+8, footX-8,footY+5], '#e9ebf2');
+    line(c, footX-5, footY+1, footX+5, footY+1, 2.5, jersey);
+    limb(c, hx, hy, r.thigh, kx, ky, r.thigh*.66, r.skin);
+    const tx = hx + (kx-hx)*.72, ty = hy + (ky-hy)*.72;
+    limb(c, hx, hy, r.thigh+1.2, tx, ty, r.thigh*.82, '#171a2e');                  // shorts
+    line(c, hx + s*r.thigh*.8, hy, tx + s*r.thigh*.55, ty, 2.5, jersey);
+  }
+
+  // Seat.
+  c.save(); c.translate(100, 290); c.rotate(rock * .09); c.translate(-100, -290);
+  line(c, 100, 168, 100, 204, 7, frame);
+  line(c, 94, 236, 100, 196, 5, frame); line(c, 106, 236, 100, 196, 5, frame);
+  shape(c, [88,165, 92,159, 108,159, 112,165, 108,173, 92,173, 88,165], r.steel ? '#8a5a35' : '#0f1018');
+  c.restore();
+
+  // Seat of the shorts and the back.
+  const h = r.hip, w = r.shoulder;
+  shape(c, [cx-h-2,hipY-12, cx-h-6,hipY+14, cx-8,hipY+16, cx,hipY+7, cx+8,hipY+16, cx+h+6,hipY+14, cx+h+2,hipY-12, cx+6,hipY-18, cx-6,hipY-18, cx-h-2,hipY-12], '#171a2e');
+  const back = [cx-h-1,hipY-8, cx-h+1,hipY-26, cx-w-4,shY+22, cx-w,shY+2, cx-w+4,shY-10, cx-12,shY-15, cx,shY-15,
+                cx+12,shY-15, cx+w-4,shY-10, cx+w,shY+2, cx+w+4,shY+22, cx+h-1,hipY-26, cx+h+1,hipY-8, cx+8,hipY-4, cx-8,hipY-4, cx-h-1,hipY-8];
+  shape(c, back, jersey);
+  c.save(); c.clip();
+  const g = c.createLinearGradient(cx-w, 0, cx+w, 0);
+  g.addColorStop(0, 'rgba(255,255,255,.25)'); g.addColorStop(.4, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.4)');
+  c.fillStyle = g; c.fillRect(0, 0, SW, SH);
+  c.fillStyle = r.steel ? '#8c2f2a' : 'rgba(255,255,255,.85)';
+  c.fillRect(cx-60, shY+9, 120, r.steel ? 10 : 5);
+  if (r.steel) { c.fillStyle = '#23263a'; c.fillRect(cx-60, shY+22, 120, 4); }
+  c.restore();
+  line(c, cx, shY-12, cx, hipY-28, 1.2, 'rgba(0,0,0,.25)');
+  line(c, cx-h+3, hipY-22, cx+h-3, hipY-22, 1.6, 'rgba(0,0,0,.4)');                // pockets
+  line(c, cx-h/3, hipY-22, cx-h/3, hipY-9, 1.2, 'rgba(0,0,0,.3)');
+  line(c, cx+h/3, hipY-22, cx+h/3, hipY-9, 1.2, 'rgba(0,0,0,.3)');
+  c.fillStyle = '#fff'; c.fillRect(cx-9, hipY-20, 18, 13);                          // number
+  c.fillStyle = '#15161f'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText('21', cx, hipY-10);
+
+  // Head.
+  const hx = cx + (standing ? rock*2 : 0);
+  limb(c, hx, headY+22, 8.5, hx, headY+10, 8, r.skin);
+  oval(c, hx-15, headY+8, 3.5, 5, r.skin); oval(c, hx+15, headY+8, 3.5, 5, r.skin);
+  oval(c, hx, headY+5, 14, 15, r.hair);
+  if (r.ponytail) {
+    const swing = Math.sin(turn*2) * 4 + rock*8;
+    limb(c, hx, headY+9, 6.5, hx+swing, headY+36, 3, r.hair);
+    oval(c, hx, headY+11, 5, 3, jersey);
+  }
+  if (r.helmet === 'aero') {
+    shape(c, [hx-17,headY+7, hx-21,headY-18, hx+21,headY-18, hx+17,headY+7, hx+8,headY+10, hx+4,headY+20, hx,headY+22,
+              hx-4,headY+20, hx-8,headY+10, hx-17,headY+7], r.lid);
+    line(c, hx, headY-11, hx, headY+17, 3, jersey);
+  } else if (r.helmet === 'cap') {
+    shape(c, [hx-15,headY+3, hx-16,headY-17, hx+16,headY-17, hx+15,headY+3, hx+5,headY+6, hx-5,headY+6, hx-15,headY+3], r.lid);
+    line(c, hx-14, headY+3, hx+14, headY+3, 3.5, '#e8dcc0');
+    line(c, hx, headY-12, hx, headY+1, 3, '#e8dcc0');
+  } else {
+    shape(c, [hx-17,headY+6, hx-21,headY-21, hx+21,headY-21, hx+17,headY+6, hx+9,headY+10, hx-9,headY+10, hx-17,headY+6], r.lid);
+    for (const vx of [-9, 0, 9]) line(c, hx+vx*.8, headY-9, hx+vx, headY+2, 3.6, 'rgba(0,0,0,.55)');
+    line(c, hx-16, headY+6, hx+16, headY+6, 2.5, jersey);
+  }
+
+  // The rear wheel is nearest of all.
+  c.save(); c.translate(100, 290); c.rotate(rock * .09); c.translate(-100, -290);
+  oval(c, 100, 237, 8.5, 53, '#101018');
+  oval(c, 100, 237, 4.2, 45, r.steel ? '#c9ced8' : '#34384f');
+  line(c, 98.6, 196, 98.6, 280, 1.2, 'rgba(255,255,255,.35)');
+  line(c, 100, 232, 100, 244, 15, '#6d7286');
+  line(c, 108, 232, 110, 252, 5, '#8d93a8'); oval(c, 110, 254, 3.5, 5, '#2a2c3c');
+  line(c, 93, 237, 100, 196, 3.5, frame); line(c, 107, 237, 100, 196, 3.5, frame);
+  c.fillStyle = '#ff3b30'; c.fillRect(96, 183, 8, 6);
+  c.restore();
+}
+
+function bake(key, jersey) {
+  const r = RIDERS[key], out = { sit: [], stand: [] };
+  for (const [name, standing] of [['sit', false], ['stand', true]]) {
+    for (let i = 0; i < FRAMES; i++) {
+      const k = document.createElement('canvas');
+      k.width = SW*SS; k.height = SH*SS;
+      const c = k.getContext('2d'); c.scale(SS, SS);
+      drawRider(c, r, jersey || r.jersey, i / FRAMES, standing);
+      out[name].push(k);
+    }
+  }
+  return out;
+}
+const spriteFor = (key, jersey) => sprites[key + jersey] ||= bake(key, jersey);
+
+// ---------- scenery, also drawn once ----------
+function picture(w, h, draw) { const k = document.createElement('canvas'); k.width = w; k.height = h; draw(k.getContext('2d')); return k; }
+const PINES = ['#1f4a2c', '#285a33', '#356b38'].map(col => picture(120, 200, c => {
+  c.fillStyle = '#4a3526'; c.fillRect(54, 165, 12, 35);
+  for (const [y, w, h] of [[175, 56, 62], [138, 47, 58], [102, 37, 54], [66, 26, 56]]) {
+    c.fillStyle = col; c.beginPath(); c.moveTo(60-w, y); c.lineTo(60, y-h); c.lineTo(60+w, y); c.quadraticCurveTo(60, y-13, 60-w, y); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.10)'; c.beginPath(); c.moveTo(60-w, y); c.lineTo(60, y-h); c.lineTo(58, y-9); c.fill();
+  }
+}));
+const ROCK = picture(200, 120, c => {
+  shape(c, [10,118, 20,60, 55,20, 100,18, 150,30, 185,70, 190,118, 10,118], '#8f8a80');
+  shape(c, [55,20, 100,18, 90,50, 70,80, 30,90, 30,60, 55,20], '#bdb8ac');
+});
+const HOUSE = picture(160, 140, c => {
+  c.fillStyle = '#ecdfcc'; c.fillRect(20, 62, 120, 78);
+  c.fillStyle = '#9b4433'; c.beginPath(); c.moveTo(6, 66); c.lineTo(80, 8); c.lineTo(154, 66); c.fill();
+  c.fillStyle = '#5b3a2a'; c.fillRect(68, 96, 24, 44);
+  c.fillStyle = '#f6c65a'; c.fillRect(34, 80, 22, 20); c.fillRect(104, 80, 22, 20);
+});
+const FANS = [];
+const FAN_COLORS = ['#e8453c', '#2f8fe0', '#f2c230', '#ffffff', '#8b5fd6', '#21b47e'];
+for (let v = 0; v < 6; v++) for (let f = 0; f < 2; f++) FANS.push(picture(90, 150, c => {
+  const col = FAN_COLORS[v], hop = f * 8;
+  line(c, 38, 100-hop, 34, 144-hop, 11, '#22263c'); line(c, 52, 100-hop, 56, 144-hop, 11, '#22263c');
+  limb0(c, 45, 58-hop, 45, 102-hop, 30, col);
+  oval(c, 45, 40-hop, 13, 14, ['#d9a07a', '#7a4a30', '#e3b08c'][v%3]);
+  oval(c, 45, 32-hop, 14, 9, ['#2a1a10', '#8c4a1d', '#d9b25c'][v%3]);
+  line(c, 34, 62-hop, 16, f ? 30 : 48, 8, col); line(c, 56, 62-hop, 74, f ? 48 : 22, 8, col);
+  if (v % 2 === 0) { line(c, 74, f ? 48 : 22, 76, 2, 3, '#ddd'); c.fillStyle = FAN_COLORS[(v+2)%6]; c.fillRect(f ? 42 : 76, 2, f ? 34 : 14, 22); }
+}));
+function limb0(c, x1, y1, x2, y2, w, col) { line(c, x1, y1, x2, y2, w, col); }
+
+// ---------- canvases ----------
+const sizes = new Map();
+function ready(canvas) {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return null;
+  const dpr = Math.min(2, devicePixelRatio || 1), key = w + 'x' + h + 'x' + dpr;
+  if (sizes.get(canvas) !== key) { canvas.width = w*dpr; canvas.height = h*dpr; sizes.set(canvas, key); }
+  const c = canvas.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { c, w, h };
+}
+
+// ---------- the road ahead ----------
+const BACK = 5.4, EYE = 2.4, CUTS = 66;
+const mix = (a, b, t) => '#' + [1,3,5].map(i => Math.round(parseInt(a.slice(i,i+2),16)*(1-t) + parseInt(b.slice(i,i+2),16)*t).toString(16).padStart(2,'0')).join('');
+function skyAt(p) {
+  const stops = [['#6fa8dc','#cfe6f5'], ['#5b84c4','#ffd9a0'], ['#2c2f63','#ff8a65']];
+  const i = p < .55 ? 0 : 1, t = clamp(i ? (p-.55)/.45 : p/.55, 0, 1);
+  return [mix(stops[i][0], stops[i+1][0], t), mix(stops[i][1], stops[i+1][1], t)];
+}
+
+function paintRoad(now) {
+  const s = ready($('view')); if (!s) return;
+  const { c, w, h } = s;
+  const d = ride.d, full = state.layout === 'c';
+  const horizon = h * .36, focal = Math.min(h * (full ? .56 : .72), w * 1.6);
+  const here = at(head, d), base = at(ele, d), prog = d / LENGTH;
+  const land = state.fun.land;
+
+  // cuts
+  const cut = [];
+  let z = 2.5, aside = 0, last = BACK;
+  while (z < 320 && cut.length < CUTS) {
+    const s_ = d - BACK + z;
+    if (z > BACK) { aside += Math.sin(clamp(at(head, s_) - here, -1.1, 1.1)) * (z - last); last = z; }
+    const scale = focal / z;
+    cut.push({ s: s_, z, scale, x: w/2 + aside*scale, y: horizon - ((at(ele, s_) - base)*2 - EYE)*scale, below: 0 });
+    z *= 1.08;
+  }
+
+  // sky
+  const [skyHi, skyLo] = land ? skyAt(prog) : ['#7fa6cf', '#a9c4de'];
+  const sky = c.createLinearGradient(0, 0, 0, horizon*1.1);
+  sky.addColorStop(0, skyHi); sky.addColorStop(1, skyLo);
+  c.fillStyle = sky; c.fillRect(0, 0, w, h);
+  if (land) oval(c, ((w*.72 - here*140) % w + w) % w, horizon*(.3 + prog*.5), 16, 16, prog > .55 ? '#ffd27a' : '#fff6d8');
+  const ridge = (color, foot, tall, pace, seed, snow) => {
+    const gap = w/4, shift = -here*pace, first = Math.floor(-shift/gap) - 1;
+    const pts = [];
+    for (let i = first; i < first+8; i++) pts.push([i*gap + shift, horizon*foot - rand(i+seed)*horizon*tall]);
+    c.beginPath(); c.moveTo(-gap*2, h); pts.forEach(p => c.lineTo(p[0], p[1])); c.lineTo(w+gap*2, h); c.fillStyle = color; c.fill();
+    if (snow) pts.forEach((p, i) => { if (i && i < pts.length-1 && p[1] < pts[i-1][1] && p[1] < pts[i+1][1]) {
+      const a = pts[i-1], b = pts[i+1];
+      c.beginPath(); c.moveTo(p[0], p[1]);
+      c.lineTo(p[0]+(b[0]-p[0])*.3, p[1]+(b[1]-p[1])*.3); c.lineTo(p[0]+4, p[1]+(b[1]-p[1])*.2); c.lineTo(p[0]-6, p[1]+(a[1]-p[1])*.33);
+      c.lineTo(p[0]+(a[0]-p[0])*.3, p[1]+(a[1]-p[1])*.3); c.fillStyle = '#f2f4fb'; c.fill(); } });
+  };
+  ridge(land ? mix('#8d97b5', '#6a5f86', prog) : '#8d86a0', .9, .7, 90, 3, land);
+  ridge(land ? mix('#55795a', '#4d4a62', prog) : '#4f7048', 1.04, .34, 180, 11);
+
+  // ground, road and dashes, near to far
+  const rocky = prog > .66, snowy = land && prog > .86;
+  const poly = (color, ...p) => { c.beginPath(); c.moveTo(p[0], p[1]); for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i+1]); c.fillStyle = color; c.fill(); };
+  let top = h + 2;
+  const ground = [], dashes = [];
+  for (let i = 0; i < cut.length-1; i++) {
+    const a = cut[i], b = cut[i+1];
+    a.below = top;
+    if (b.y >= top) continue;
+    const span = (from, to, lay) => {
+      const part = s_ => (a.scale - focal/(a.z + s_ - a.s)) / (a.scale - b.scale);
+      const p = part(from), q = part(to);
+      const fy = a.y + (b.y-a.y)*q; if (fy >= top) return;
+      let nx = a.x + (b.x-a.x)*p, ny = a.y + (b.y-a.y)*p, ns = a.scale + (b.scale-a.scale)*p;
+      const fx = a.x + (b.x-a.x)*q, fs = a.scale + (b.scale-a.scale)*q;
+      if (ny > top) { const hid = (ny-top)/(ny-fy); nx += (fx-nx)*hid; ns += (fs-ns)*hid; ny = top; }
+      lay(nx, ny, ns, fx, fy, fs);
+    };
+    // the grey reaches a hair further than the colored edge under it, so no lines show across
+    const strip = (color, half, over = 0) => (nx, ny, ns, fx, fy, fs) => poly(color, nx-half*ns, ny+over, fx-half*fs, fy-.6-over, fx+half*fs, fy-.6-over, nx+half*ns, ny+over);
+    const edge = gradeColor(grade(a.s));
+    for (let s0 = a.s; s0 < b.s;) {
+      const band = Math.floor(s0/10), s1 = Math.min(b.s, (band+1)*10), odd = band & 1;
+      span(s0, s1, (nx, ny, ns, fx, fy, fs) => ground.push(() => {
+        c.fillStyle = snowy ? (odd ? '#dfe4ee' : '#d3d9e6') : rocky ? (odd ? '#77765f' : '#6e6d58') : (odd ? '#568039' : '#4c7234');
+        c.fillRect(0, fy - .8, w, ny - fy + .8);
+        strip(edge, 2.75)(nx, ny, ns, fx, fy, fs);
+        strip(odd ? '#3b3e4e' : '#373a49', 2.45, .7)(nx, ny, ns, fx, fy, fs);
+      }));
+      s0 = s1;
+    }
+    for (let n = Math.floor(a.s/8); n*8+4 < b.s; n++) {
+      const s0 = Math.max(a.s, n*8+4), s1 = Math.min(b.s, n*8+8);
+      if (s1 > s0 && a.z < 130) span(s0, s1, (...q) => dashes.push(() => strip('#e8e8ee', .09)(...q)));
+    }
+    top = b.y;
+  }
+  ground.reverse().forEach(f => f());
+  dashes.forEach(f => f());
+
+  const spot = s_ => {
+    let i = 0; if (s_ <= cut[0].s || s_ >= cut[cut.length-1].s) return null;
+    while (cut[i+1].s < s_) i++;
+    const a = cut[i], b = cut[i+1], t = (s_-a.s)/(b.s-a.s);
+    const y = a.y + (b.y-a.y)*t; if (y > a.below + 1) return null;
+    return { x: a.x + (b.x-a.x)*t, y, u: a.scale + (b.scale-a.scale)*t, z: a.z + (b.z-a.z)*t };
+  };
+  const stamp = (img, x, y, wide, tall) => c.drawImage(img, x - wide/2, y - tall, wide, tall);
+
+  // everything that stands by the road, far to near
+  const things = [];
+  const scatter = (every, fn) => { for (let n = Math.ceil((cut[cut.length-1].s)/every) - 1; n*every >= cut[0].s && n >= 0; n--) fn(n, n*every); };
+  scatter(9, (n, s_) => {
+    if (rand(n) < .22) return;
+    const p = spot(s_); if (!p) return;
+    const side = rand(n+5) < .5 ? -1 : 1, x = p.x + side*(5 + rand(n+9)*13)*p.u;
+    const high = s_/LENGTH > (land ? .7 : 2);
+    if (high) things.push([p.z, () => stamp(ROCK, x, p.y, p.u*(2 + rand(n+3)*2.5), p.u*(1.2 + rand(n+4)*1.6))]);
+    else if (rand(n+2) < .04) things.push([p.z, () => stamp(HOUSE, x + side*3*p.u, p.y, p.u*6, p.u*5.2)]);
+    else things.push([p.z, () => stamp(PINES[n%3], x, p.y, p.u*(2.6 + rand(n+1)), p.u*(4.6 + rand(n+1)*2))]);
+  });
+  if (state.fun.crowd) {
+    scatter(2.6, (n, s_) => {
+      if (grade(s_) < 9 && s_ < LENGTH - 900) return;
+      if (rand(n+31) < .35) return;
+      const p = spot(s_); if (!p) return;
+      const side = rand(n+32) < .5 ? -1 : 1, x = p.x + side*(3.2 + rand(n+33)*1.6)*p.u;
+      const f = FANS[(n%6)*2 + ((Math.floor(now/260 + rand(n)*4)) & 1)];
+      things.push([p.z, () => stamp(f, x, p.y, p.u*1.2, p.u*2)]);
+    });
+    // chalk on the road
+    scatter(70, (n, s_) => {
+      if (grade(s_) < 9) return;
+      const p = spot(s_); if (!p || p.z < 5) return;
+      things.push([p.z + .1, () => {
+        c.save(); c.translate(p.x, p.y); c.scale(p.u/40, p.u/40 * clamp(EYE*3.2/p.z, .12, .9));
+        c.font = '900 62px system-ui'; c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,.6)';
+        c.fillText(['ALLEZ!', 'GO GO GO', 'HOPP!', 'FORZA'][n%4], 0, 0); c.restore();
+      }]);
+    });
+    const arch = (s_, text, color) => {
+      const p = spot(s_); if (!p) return;
+      things.push([p.z, () => {
+        const half = 3.3*p.u, high = 4.2*p.u, thick = .9*p.u;
+        c.fillStyle = color;
+        c.fillRect(p.x-half-.35*p.u, p.y-high, .35*p.u, high); c.fillRect(p.x+half, p.y-high, .35*p.u, high);
+        c.fillRect(p.x-half-.35*p.u, p.y-high-thick, 2*half+.7*p.u, thick);
+        c.save(); c.translate(p.x, p.y-high-thick/2); c.scale(p.u/60, p.u/60);
+        c.font = '900 38px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.fillText(text, 0, 2); c.restore();
+      }]);
+    };
+    arch(LENGTH - 1000, '1 KM TO THE TOP', '#c9342b');
+    arch(LENGTH - 5, 'SUMMIT', '#11132a');
+    for (const k of [2000, 5000, 9000]) arch(k, k/1000 + ' KM', '#2f4fa8');
+  }
+  // bend signs
+  bends.forEach((bend, i) => {
+    const p = spot(bend); if (!p) return;
+    things.push([p.z, () => {
+      const x = p.x - 4.3*p.u;
+      c.fillStyle = '#ddd'; c.fillRect(x - .06*p.u, p.y - 2*p.u, .12*p.u, 2*p.u);
+      c.fillStyle = '#fff'; c.fillRect(x - 1.5*p.u, p.y - 3.1*p.u, 3*p.u, 1.2*p.u);
+      c.save(); c.translate(x, p.y - 2.5*p.u); c.scale(p.u*.75/40, p.u*.75/40);
+      c.fillStyle = '#11132a'; c.font = '700 40px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText('bend ' + (bends.length - i), 0, 0); c.restore();
+    }]);
+  });
+  // others on the road
+  const other = (s_, lane, key, jersey, alpha, tag) => {
+    const p = spot(s_); if (!p || p.z < BACK + 1.5) return;
+    things.push([p.z, () => {
+      const set = spriteFor(key, jersey).sit, img = set[Math.floor(ride.phase*.93*FRAMES + lane*7 + 64) % FRAMES];
+      const k = 1.95*p.u/235, x = p.x + lane*p.u;
+      c.globalAlpha = alpha; c.drawImage(img, x - SW/2*k, p.y - 290*k, SW*k, SH*k); c.globalAlpha = 1;
+      if (tag && p.z < 90) { c.font = '700 13px system-ui'; c.textAlign = 'center'; const wd = c.measureText(tag).width + 12;
+        c.fillStyle = '#11132ae6'; c.fillRect(x - wd/2, p.y - 255*k - 18, wd, 18); c.fillStyle = '#fff'; c.fillText(tag, x, p.y - 255*k - 5); }
+    }]);
+  };
+  other(d + ride.ghost, -1.25, state.who, '#c9d4ff', .5, 'your best');
+  if (state.fun.chase) ride.rivals.forEach(r => other(r.d, r.lane, r.key, r.jersey, 1, r.name));
+
+  things.sort((a, b) => b[0] - a[0]).forEach(t => t[1]());
+
+  // speed streaks
+  if (land && ride.kmh > 19) {
+    c.strokeStyle = 'rgba(255,255,255,' + clamp((ride.kmh-19)/30, 0, .4) + ')'; c.lineWidth = 2;
+    for (let i = 0; i < 14; i++) {
+      const t = (now/300 + rand(i)) % 1, side = i & 1 ? 1 : -1, y = horizon + (h-horizon)*rand(i+40);
+      const x = w/2 + side*(w*.2 + t*w*.4); c.beginPath(); c.moveTo(x, y); c.lineTo(x + side*30*t, y + 14*t); c.stroke();
+    }
+  }
+
+  // the rider
+  const g = grade(d), standing = g >= 10.5;
+  const set = spriteFor(state.who, state.kit)[standing ? 'stand' : 'sit'];
+  const img = set[Math.floor(((ride.phase % 1) + 1) % 1 * FRAMES)];
+  const foot = horizon + EYE*focal/BACK, k = 1.95*focal/BACK/235;
+  const lean = clamp(at(head, d+30) - here, -1, 1) * .2;
+  oval(c, w/2, foot, 40*k, 8*k, 'rgba(0,0,0,.4)');
+  c.save(); c.translate(w/2, foot); c.rotate(lean);
+  c.drawImage(img, -SW/2*k, -290*k, SW*k, SH*k);
+  c.restore();
+
+  // confetti at the top
+  if (state.fun.crowd && d > LENGTH - 60) for (let i = 0; i < 70; i++) {
+    c.fillStyle = FAN_COLORS[i%6]; c.fillRect((rand(i)*w + Math.sin(now/300+i)*12), (rand(i+9)*h + now*.12*(1+rand(i+3))) % h, 5, 9);
+  }
+}
+
+// ---------- the map, drawn once and then only moved ----------
+const PPM = .42, PAD = 700;
+const minE = Math.min(...east), maxE = Math.max(...east), maxN = Math.max(...north);
+const MW = (maxE - minE + 2*PAD)*PPM, MH = (maxN + 2*PAD)*PPM;
+const mx = i => (east[i] - minE + PAD)*PPM, my = i => (maxN - north[i] + PAD)*PPM;
+const MAP = picture(MW|0, MH|0, c => {
+  c.fillStyle = '#dfe6d2'; c.fillRect(0, 0, MW, MH);
+  for (let i = 0; i < 90; i++) oval(c, rand(i)*MW, MH*(.25 + .75*rand(i+100)), 30 + rand(i+200)*60, 20 + rand(i+300)*40, '#c3d6ae');
+  for (let i = 0; i < 40; i++) oval(c, rand(i+400)*MW, MH*.3*rand(i+500), 25 + rand(i+600)*55, 16 + rand(i+700)*30, '#e9e8e2');
+  c.strokeStyle = 'rgba(120,100,70,.28)'; c.lineWidth = 1.2;
+  for (let r = 1; r < 30; r++) {
+    c.beginPath();
+    for (let a = 0; a <= 64; a++) {
+      const t = a/64*Math.PI*2, k = r*55*(1 + .13*Math.sin(3*t + r*.35) + .08*Math.sin(7*t));
+      const x = MW*.62 + Math.cos(t)*k*.85, y = MH*.08 + Math.sin(t)*k;
+      a ? c.lineTo(x, y) : c.moveTo(x, y);
+    }
+    c.stroke();
+  }
+  shape(c, [MW*.05,MH*.72, MW*.2,MH*.66, MW*.34,MH*.74, MW*.24,MH*.8, MW*.16,MH*.86, MW*.0,MH*.8, MW*.05,MH*.72], '#9cc7e6');
+  c.strokeStyle = '#8fc0e4'; c.lineWidth = 6; c.beginPath(); c.moveTo(MW*.6, MH*.06);
+  c.bezierCurveTo(MW*.95, MH*.3, MW*.6, MH*.5, MW*.3, MH*.72); c.stroke();
+  const path = () => { c.beginPath(); c.moveTo(mx(0), my(0)); for (let i = 1; i <= N; i++) c.lineTo(mx(i), my(i)); };
+  c.lineJoin = c.lineCap = 'round';
+  path(); c.lineWidth = 17; c.strokeStyle = '#fff'; c.stroke();
+  for (let i = 0; i < N; i += 20) {
+    c.beginPath(); c.moveTo(mx(i), my(i)); for (let j = i+1; j <= Math.min(N, i+20); j++) c.lineTo(mx(j), my(j));
+    c.lineWidth = 10; c.strokeStyle = gradeColor(grade(i*SPACING + 50)); c.stroke();
+  }
+});
+const PLACES = [['Village', .02], ['Forest hut', .34], ['Alp', .66], ['Summit ' + Math.round(TOP) + ' m', 1]];
+let mapZoom = 0;                      // 0 follows the rider, 1 shows it all
+function paintMap(canvas, follow) {
+  const s = ready(canvas); if (!s) return;
+  const { c, w, h } = s;
+  const i = Math.round(ride.d / SPACING);
+  const px = (ride.d/SPACING), a = Math.min(N-1, px|0), t = px - a;
+  const x = mx(a) + (mx(a+1)-mx(a))*t, y = my(a) + (my(a+1)-my(a))*t;
+  c.fillStyle = '#dfe6d2'; c.fillRect(0, 0, w, h);
+  c.save();
+  let k, turned = 0;
+  if (follow) {
+    // The way the road goes on is up.
+    k = Math.min(w, h*1.4) / (900*PPM);
+    turned = -ride.mapHead; c.translate(w/2, h*.68); c.rotate(turned); c.scale(k, k); c.translate(-x, -y);
+  } else {
+    // The whole climb, turned on its side when the box is wide.
+    const side = w > h;
+    const xs = [mx(0), Math.min(...east.map((_, j) => mx(j))), Math.max(...east.map((_, j) => mx(j)))];
+    const bw = xs[2] - xs[1] + 160, bh = my(0) - my(N) + 110;
+    k = side ? Math.min(w/bh, h/bw) : Math.min(w/bw, h/bh);
+    c.translate(w/2, h/2); if (side) { turned = Math.PI/2; c.rotate(turned); } c.scale(k, k);
+    c.translate(-(xs[1] + xs[2])/2 - 20, -(my(0) + my(N))/2);
+  }
+  c.drawImage(MAP, 0, 0);
+  c.beginPath(); c.moveTo(mx(0), my(0)); for (let j = 1; j <= i; j += 2) c.lineTo(mx(j), my(j)); c.lineTo(x, y);
+  c.lineWidth = Math.max(5, 3/k); c.strokeStyle = '#11132a'; c.lineJoin = c.lineCap = 'round'; c.stroke();
+  const dot = (px_, py, r, col) => { oval(c, px_, py, (r+2.5)/k, (r+2.5)/k, '#fff'); oval(c, px_, py, r/k, r/k, col); };
+  if (state.fun.chase) ride.rivals.forEach(r => { const j = clamp(Math.round(r.d/SPACING), 0, N); dot(mx(j), my(j), 4, r.jersey); });
+  const g = clamp(Math.round((ride.d + ride.ghost)/SPACING), 0, N); dot(mx(g), my(g), 4, '#8f9bd0');
+  dot(x, y, 7, '#1d9e75');
+  // Names stay upright and readable however the map is turned.
+  if (w > 150) for (const [name, f] of PLACES) {
+    const j = Math.round(f*N);
+    c.save(); c.translate(mx(j), my(j)); c.rotate(-turned); c.scale(1/k, 1/k);
+    oval(c, 0, 0, 5, 5, '#4a4636');
+    c.font = '700 13px system-ui'; c.textAlign = f === 1 ? 'right' : 'left'; c.lineWidth = 3.5; c.strokeStyle = '#fff'; c.lineJoin = 'round';
+    const off = f === 1 ? -10 : 10;
+    c.strokeText(name, off, 4); c.fillStyle = '#2f2c20'; c.fillText(name, off, 4); c.restore();
+  }
+  c.restore();
+}
+
+// ---------- the altitude profile ----------
+let near = false, hover = null;
+function paintProfile(canvas, small) {
+  const s = ready(canvas); if (!s) return;
+  const { c, w, h } = s;
+  c.clearRect(0, 0, w, h);
+  const d = ride.d;
+  c.font = '11px system-ui'; c.textBaseline = 'alphabetic';
+  if (near && !small) {
+    // The next kilometre in hundreds of metres.
+    c.fillStyle = '#b9b6da'; c.textAlign = 'left'; c.fillText('next 1 km, slope of each 100 m', 10, 14);
+    const bw = (w - 20)/10;
+    for (let n = 0; n < 10; n++) {
+      const from = d + n*100; if (from >= LENGTH) break;
+      const g = (at(ele, from+100) - at(ele, from)), tall = clamp(g/13, .04, 1)*(h - 56);
+      c.fillStyle = gradeColor(g); c.beginPath(); c.roundRect(10 + n*bw + 1, h - 20 - tall, bw - 2, tall, [4, 4, 0, 0]); c.fill();
+      c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText(Math.round(g) + '%', 10 + n*bw + bw/2, h - 24 - tall);
+      c.fillStyle = '#b9b6da'; c.fillText((n+1)*100 + ' m', 10 + n*bw + bw/2, h - 6);
+    }
+    return;
+  }
+  const L = 44, R = 12, T = small ? 8 : 33, B = small ? 6 : 17;
+  const X = v => L + v/LENGTH*(w-L-R), Y = e => h - B - e/TOP*(h-T-B);
+  if (!small) {
+    c.textAlign = 'left'; c.fillStyle = '#b9b6da';
+    c.fillText(Math.round(at(ele, d)) + ' m now · top ' + Math.round(TOP) + ' m', 8, 14);
+    c.textAlign = 'right';
+    let lx = w - 8;
+    for (const [col, name] of [['#c9342b','11%+'], ['#f0622f','9–11'], ['#f59a3c','6–9'], ['#f5d042','under 6']]) {
+      c.fillStyle = '#b9b6da'; c.fillText(name, lx, 14); lx -= c.measureText(name).width + 4;
+      c.fillStyle = col; c.fillRect(lx - 8, 7, 8, 8); lx -= 16;
+    }
+  }
+  c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 1; c.textAlign = 'right';
+  for (const e of [0, 500, 1000]) {
+    c.beginPath(); c.moveTo(L, Y(e)); c.lineTo(w-R, Y(e)); c.stroke();
+    if (!small) { c.fillStyle = '#b9b6da'; c.fillText(e + ' m', L-4, Y(e)+4); }
+  }
+  for (let i = 0; i < N; i += 100) {
+    c.beginPath(); c.moveTo(X(i*SPACING), h-B);
+    for (let j = i; j <= i+100; j += 20) c.lineTo(X(j*SPACING), Y(ele[j]));
+    c.lineTo(X((i+100)*SPACING) + .5, h-B);
+    c.globalAlpha = (i+100)*SPACING <= d ? .35 : 1;
+    c.fillStyle = gradeColor(GRADES[i/100]); c.fill(); c.globalAlpha = 1;
+  }
+  if (!small) { c.fillStyle = '#b9b6da'; c.textAlign = 'center'; for (const km of [2, 4, 6, 8, 10, 12]) c.fillText(km + ' km', X(km*1000), h-4); }
+  if (state.fun.crowd) { c.fillStyle = '#fff'; c.fillRect(X(LENGTH)-1, Y(TOP)-12, 2, 12); c.fillRect(X(LENGTH)-10, Y(TOP)-12, 9, 6); }
+  const gx = clamp(d + ride.ghost, 0, LENGTH);
+  oval(c, X(gx), Y(at(ele, gx)), 4, 4, '#aab4e8');
+  c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(X(d), h-B); c.lineTo(X(d), Y(at(ele, d))); c.stroke();
+  oval(c, X(d), Y(at(ele, d)), 7, 7, '#fff'); oval(c, X(d), Y(at(ele, d)), 5, 5, '#1d9e75');
+  if (hover !== null && !small) {
+    const v = clamp((hover - L)/(w-L-R)*LENGTH, 0, LENGTH);
+    c.strokeStyle = 'rgba(255,255,255,.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(X(v), T); c.lineTo(X(v), h-B); c.stroke();
+    const tip = $('tip'); tip.style.display = 'block'; tip.style.left = clamp(X(v) - 60, 4, w - 150) + 'px'; tip.style.top = '20px';
+    tip.textContent = `${(v/1000).toFixed(1)} km · ${Math.round(at(ele, v))} m · ${Math.round(grade(v))}%`;
+  }
+}
+
+// ---------- the ride itself ----------
+const ride = { d: 4600, phase: 0, time: 0, ghost: 22, kmh: 12, watts: 220, mapHead: 0, rivals: [], passed: 0, section: -1, sectionAt: 0 };
+function setRivals() {
+  ride.rivals = [
+    { name: 'Lea', d: ride.d + 45, lane: .9, key: 'climber', jersey: '#2f6fd8', pace: .8 },
+    { name: 'Tom', d: ride.d + 120, lane: -.7, key: 'sprinter', jersey: '#f0862f', pace: .72 },
+    { name: 'Sam', d: ride.d + 230, lane: .5, key: 'rouleur', jersey: '#d8508f', pace: .84 },
+  ].map(r => ({ ...r, passed: false }));
+  ride.passed = 0;
+}
+function pop(text, color) {
+  const p = $('pop'); p.textContent = text; p.style.color = color;
+  p.animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.1)', offset: .15 },
+             { opacity: 1, transform: 'scale(1)', offset: .8 }, { opacity: 0, transform: 'translateY(-30px)' }], { duration: 2200 });
+}
+const clock = t => Math.floor(t/60) + ':' + String(Math.floor(t%60)).padStart(2, '0');
+let lastNow = 0, lastText = 0;
+function tick(now) {
+  const dt = Math.min(.1, (now - lastNow)/1000 || 0); lastNow = now;
+  const g = grade(ride.d), v = Math.max(7, 28 - 1.9*g);
+  ride.kmh = v;
+  ride.d += v/3.6*dt*state.speed; ride.time += dt*state.speed;
+  if (ride.d >= LENGTH) { pop('SUMMIT!', '#ffd27a'); ride.d = 0; ride.time = 0; setRivals(); }
+  ride.phase += dt*(86 - g)/60;
+  ride.ghost = 22 + 30*Math.sin(ride.d/420);
+  const target = at(head, ride.d + 120);
+  ride.mapHead += (target - ride.mapHead)*Math.min(1, dt*2.5);
+  if (state.fun.chase) for (const r of ride.rivals) {
+    r.d += v*r.pace/3.6*dt*state.speed;
+    if (!r.passed && ride.d > r.d) { r.passed = true; ride.passed++; pop('YOU PASSED ' + r.name.toUpperCase() + '!', '#2fd39a'); }
+  }
+  const sec = Math.floor(ride.d/500);
+  if (sec !== ride.section) {
+    if (state.fun.section && ride.section >= 0 && sec === ride.section + 1) {
+      const beat = Math.round((rand(ride.section + 7) - .35)*14);
+      pop(beat >= 0 ? `★ SECTION DONE  ${beat} s faster` : `SECTION DONE  ${-beat} s slower`, beat >= 0 ? '#ffd27a' : '#fff');
+    }
+    ride.section = sec; ride.sectionAt = ride.time;
+  }
+
+  paintRoad(now);
+  if (state.layout === 'b') paintMap($('map'), mapZoom === 0);
+  else paintMap($('mini'), mapZoom === 0);
+  paintProfile($('profile'), state.layout === 'c');
+  if ($('full').style.display === 'flex') { paintMap($('fullMap'), false); paintProfile($('fullProfile'), false); }
+
+  if (now - lastText > 100) {
+    lastText = now;
+    const watts = Math.round(205 + g*3 + Math.sin(now/700)*9);
+    $('grade').textContent = Math.round(g) + '%'; $('grade').style.color = gradeColor(g);
+    const toBend = bends.find(b => b > ride.d);
+    $('gradeNote').textContent = toBend && toBend - ride.d < 300 ? `bend in ${Math.round((toBend - ride.d)/10)*10} m` : g >= 10.5 ? 'steep! out of the saddle' : 'slope';
+    $('time').textContent = clock(ride.time);
+    $('left').textContent = ((LENGTH - ride.d)/1000).toFixed(1) + ' km';
+    $('climbLeft').textContent = Math.round(TOP - at(ele, ride.d)) + ' m still to climb';
+    $('watts').textContent = watts;
+    const zone = watts >= 235 ? ['#f0862f', 'watts · threshold'] : watts >= 220 ? ['#f5d042', 'watts · tempo'] : ['#2fd39a', 'watts · steady'];
+    $('watts').style.color = zone[0]; $('zone').textContent = zone[1];
+    $('bpm').textContent = Math.round(136 + g*1.7 + Math.sin(now/900)*2);
+    $('rpm').textContent = Math.round(86 - g + Math.sin(now/600)*3);
+    $('kmh').textContent = v.toFixed(1);
+    $('chase').style.display = state.fun.chase ? 'block' : 'none';
+    const gap = Math.round(ride.ghost/(v/3.6));
+    $('gap').textContent = gap > 0 ? `▼ ${gap} s` : `▲ ${-gap} s`; $('gap').style.color = gap > 0 ? '#ff8a80' : '#2fd39a';
+    const ahead = ride.rivals.filter(r => !r.passed).sort((a, b) => a.d - b.d)[0];
+    $('place').textContent = (gap > 0 ? 'behind your best' : 'ahead of your best') + (ahead ? ` · ${ahead.name} ${Math.round(ahead.d - ride.d)} m` : ' · leading!');
+    $('section').style.display = state.fun.section ? 'block' : 'none';
+    const into = ride.d - sec*500;
+    $('secName').textContent = `Section ${sec+1} of ${LENGTH/500} · ${GRADES[Math.min(sec, 27)]}%`;
+    $('secInfo').textContent = `${clock(ride.time - ride.sectionAt)} · ${Math.round(500 - into)} m to go`;
+    $('bar').firstChild.style.width = into/5 + '%';
+  }
+  requestAnimationFrame(tick);
+}
+
+// ---------- controls ----------
+function group(id, items, isOn, pick, make) {
+  const box = $(id);
+  const buttons = items.map(item => {
+    const b = document.createElement('button');
+    make(b, item);
+    b.onclick = () => { pick(item); refresh(); };
+    box.append(b); return [b, item];
+  });
+  return () => buttons.forEach(([b, item]) => b.setAttribute('aria-pressed', isOn(item)));
+}
+const thumbs = [];
+const updates = [
+  group('who', Object.keys(RIDERS), k => state.who === k, k => state.who = k, (b, k) => {
+    b.className = 'who'; const t = document.createElement('canvas'); t.width = 88; t.height = 112; thumbs.push([t, k]); b.append(t, RIDERS[k].label);
+    t.style.width = '44px'; t.style.height = '56px'; }),
+  group('kit', KITS, k => state.kit === k, k => state.kit = k, (b, k) => {
+    b.className = 'swatch'; b.style.background = k || 'conic-gradient(#1d9e75,#d8362f,#7a4fd0,#e8dcc0,#1d9e75)'; b.title = k ? 'jersey ' + k : 'own jersey';
+    b.setAttribute('aria-label', b.title); }),
+  group('fun', [['crowd','Race day'], ['chase','Chase'], ['section','Section challenge'], ['land','Living mountain']],
+    i => state.fun[i[0]], i => state.fun[i[0]] = !state.fun[i[0]], (b, i) => b.textContent = i[1]),
+  group('layouts', [['a','A · road + profile'], ['b','B · big map'], ['c','C · full screen']], i => state.layout === i[0],
+    i => { state.layout = i[0]; $('phone').className = i[0]; }, (b, i) => b.textContent = i[1]),
+  group('demo', [['Speed x1', () => state.speed = 1], ['x6', () => state.speed = 6],
+                 ['Start', () => jump(0)], ['Steep', () => jump(5050)], ['Last km', () => jump(12900)]],
+    i => (i[0] === 'Speed x1' && state.speed === 1) || (i[0] === 'x6' && state.speed === 6),
+    i => i[1](), (b, i) => b.textContent = i[0]),
+];
+function refresh() {
+  updates.forEach(u => u());
+  for (const [t, k] of thumbs) {
+    const c = t.getContext('2d'); c.clearRect(0, 0, 88, 112);
+    c.drawImage(spriteFor(k, state.kit).sit[4], 40*SS, 40*SS, 120*SS, 255*SS, 18, 0, 53, 112);
+  }
+}
+function jump(d) { ride.d = d; ride.section = -1; ride.time = d/3.2; setRivals(); ride.mapHead = at(head, d + 120); }
+$('profile').onclick = () => { near = !near; hover = null; $('tip').style.display = 'none'; };
+$('profile').onmousemove = e => hover = near ? null : e.offsetX;
+$('profile').onmouseleave = () => { hover = null; $('tip').style.display = 'none'; };
+$('map').onclick = () => mapZoom ^= 1;
+$('mini').onclick = () => { if (state.layout === 'c') $('full').style.display = 'flex'; else mapZoom ^= 1; };
+$('close').onclick = () => $('full').style.display = 'none';
+
+function fit() {
+  const wide = innerWidth >= 900;
+  const h = wide ? innerHeight - 24 : innerHeight - $('controls').offsetHeight - 38;
+  const k = clamp(Math.min(h/872, (innerWidth - 24)/412), .45, 1.3);
+  $('phone').style.transform = `scale(${k})`;
+  $('holder').style.width = 412*k + 'px'; $('holder').style.height = 872*k + 'px';
+}
+addEventListener('resize', fit);
+setRivals(); jump(5050); refresh(); fit();
+requestAnimationFrame(tick);
+</script>
+</html>
