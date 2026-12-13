@@ -43,7 +43,7 @@ class RideControls extends StatelessWidget {
         final workout = runner == null || runner!.done ? null : runner;
         final slope = trainer.slope.value;
         return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [

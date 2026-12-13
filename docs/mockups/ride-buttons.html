@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ride buttons: three styles</title>
+<style>
+  @font-face { font-family: Outfit; src: url('app/assets/assets/fonts/Outfit.ttf'), url('../../assets/fonts/Outfit.ttf'); }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0b0c1a; color: #fff; font-family: Outfit, system-ui, sans-serif; padding: 20px 12px 40px; }
+  main { max-width: 420px; margin: 0 auto; }
+  h1 { font-size: 22px; }
+  p { color: #c9c6e8; font-size: 14px; line-height: 1.45; }
+  h2 { font-size: 18px; margin: 28px 0 2px; }
+  .kind { display: flex; gap: 8px; margin-top: 14px; }
+  .kind button { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid #3a3d66; background: none; color: #c9c6e8; font: inherit; font-size: 14px; cursor: pointer; }
+  .kind button[aria-pressed=true] { background: #2a2d55; color: #fff; border-color: #8f9bd0; }
+  .panel { background: #11132a; border-radius: 18px; margin-top: 10px; overflow: hidden; }
+  .profile { display: block; width: 100%; height: 44px; }
+  .numbers { display: flex; text-align: center; padding: 6px 8px 0; }
+  .numbers div { flex: 1; }
+  .numbers b { display: block; font-size: 30px; font-weight: 800; line-height: 46px; }
+  .numbers div:first-child { flex: 1.3; }
+  .numbers div:first-child b { font-size: 46px; color: #f2d34b; }
+  .numbers span { font-size: 12px; color: #c9c6e8; }
+  .controls { display: flex; align-items: center; justify-content: center; gap: 22px; padding: 22px 20px; min-height: 132px; }
+  .controls button { font: inherit; color: #fff; cursor: pointer; border: 0; display: flex; align-items: center; justify-content: center; }
+  .controls button:active { transform: scale(.95); }
+  svg.icon { width: 30px; height: 30px; fill: currentColor; }
+  .with { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: #c9c6e8; }
+  .side { margin: 0 auto 0 0; } .side.right { margin: 0 0 0 auto; }
+  .hidden { display: none !important; }
+
+  /* A: a ring that fills as the route goes by */
+  .ring { width: 92px; height: 92px; border-radius: 50%; padding: 7px; background: conic-gradient(#1d9e75 0 27%, #2c2f55 27% 100%); }
+  .ring button { width: 100%; height: 100%; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #3b3f70, #1b1e3d 70%); }
+  .ring.go button { background: radial-gradient(circle at 35% 28%, #4fd3a6, #14815e 75%); }
+  .ring.stop { background: #5a2733; }
+  .ring.stop button { background: radial-gradient(circle at 35% 28%, #ff8a8d, #d8363f 75%); }
+  .ring.small { width: 74px; height: 74px; padding: 4px; }
+
+  /* B: one wide bar */
+  .bar { height: 68px; border-radius: 34px; flex: 1; gap: 10px; font-size: 20px !important; font-weight: 700; letter-spacing: .3px; }
+  .bar.pause { background: linear-gradient(180deg, #34376a, #24274d); box-shadow: inset 0 1px 0 #ffffff2e, 0 6px 16px #0007; }
+  .bar.go { background: linear-gradient(180deg, #3fc998, #178a65); box-shadow: inset 0 1px 0 #ffffff55, 0 6px 16px #0007; flex: 1.5; }
+  .bar.stop { background: none; border: 2px solid #ff5a5f !important; color: #ff8a8d !important; }
+  .key { width: 60px; height: 68px; border-radius: 20px; background: #24274d; box-shadow: inset 0 1px 0 #ffffff22; font-size: 30px !important; flex: none; }
+  .b .controls { gap: 12px; padding-left: 16px; padding-right: 16px; }
+
+  /* C: glowing discs */
+  .disc { width: 78px; height: 78px; border-radius: 50%; }
+  .disc.pause { background: linear-gradient(145deg, #ffe27a, #e8a21f); color: #191a2e !important; box-shadow: 0 0 0 6px #f2d34b22, 0 0 28px #f2b63466; }
+  .disc.go { background: linear-gradient(145deg, #6ff0c2, #14916a); box-shadow: 0 0 0 6px #1d9e7526, 0 0 30px #2fd6a077; animation: breathe 1.8s ease-in-out infinite; }
+  .disc.stop { background: linear-gradient(145deg, #ff9193, #cf2f3a); box-shadow: 0 0 0 6px #ff5a5f22, 0 0 24px #ff5a5f55; }
+  .disc.step { width: 62px; height: 62px; background: #1b1e3d; border: 2px solid #8f9bd0 !important; font-size: 30px !important; box-shadow: 0 0 16px #8f9bd044; }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 12px #1d9e7512, 0 0 40px #2fd6a0aa; } }
+  @media (prefers-reduced-motion: reduce) { .disc.go { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Ride buttons: three styles</h1>
+  <p>Tap a Pause button to see how it looks while paused, and Resume to go back. All three already have the extra space above and below.</p>
+  <div class="kind">
+    <button id="route" aria-pressed="true">On a route</button>
+    <button id="slope" aria-pressed="false">Slope ride (with − and +)</button>
+  </div>
+  <div id="styles"></div>
+</main>
+<script>
+  const icon = {
+    pause: '<svg class="icon" viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>',
+    go: '<svg class="icon" viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.9l12-7.5a1 1 0 0 0 0-1.800l-12-7.500A1 1 0 0 0 7 4.500z"/></svg>',
+    stop: '<svg class="icon" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2.5"/></svg>'
+  };
+  const styles = [
+    { id: 'a', name: 'A · Progress ring', text: 'The ring around Pause fills up as you get further along the route.' },
+    { id: 'b', name: 'B · Wide bar', text: 'One big bar, the easiest to hit with tired, sweaty hands.' },
+    { id: 'c', name: 'C · Glowing buttons', text: 'Bright colours. Resume gently pulses so you notice you are paused.' }
+  ];
+  const state = { a: false, b: false, c: false };
+  let slope = false;
+
+  const worded = (inner, word) => `<div class="with">${inner}<span>${word}</span></div>`;
+  function button(style, kind, word) {
+    const act = kind === 'pause' || kind === 'go' ? `data-toggle="${style}"` : '';
+    if (style === 'a') {
+      const look = kind === 'pause' ? '' : kind;
+      return worded(`<div class="ring ${look}"><button ${act} aria-label="${word}">${icon[kind]}</button></div>`, word);
+    }
+    if (style === 'b') return `<button class="bar ${kind}" ${act}>${icon[kind]}${word}</button>`;
+    return worded(`<button class="disc ${kind}" ${act} aria-label="${word}">${icon[kind]}</button>`, word);
+  }
+  function step(style, sign) {
+    const word = sign === '+' ? 'Steeper' : 'Flatter';
+    const side = sign === '+' ? 'side right' : 'side';
+    if (style === 'b') return `<button class="key" aria-label="${word}">${sign}</button>`;
+    if (style === 'c') return `<div class="with ${side}"><button class="disc step">${sign}</button><span>${word}</span></div>`;
+    return `<div class="with ${side}"><div class="ring small"><button>${sign === '+' ? '<b style="font-size:30px">+</b>' : '<b style="font-size:30px">−</b>'}</button></div><span>${word}</span></div>`;
+  }
+  const profile = '<svg class="profile" viewBox="0 0 400 44" preserveAspectRatio="none"><path d="M0 44V34l30-3 25-12 20 4 30 9 40-2 45-9 30 3 35 12 50-4 45 3 50-6v17z" fill="#f2d34b"/><circle cx="108" cy="31" r="6" fill="#1d9e75" stroke="#fff" stroke-width="2"/></svg>';
+  const numbers = '<div class="numbers"><div><b>167</b><span>watts</span></div><div><b>–</b><span>heart bpm</span></div><div><b>87</b><span>cadence</span></div><div><b>27.0</b><span>km/h</span></div></div>';
+
+  function draw() {
+    document.getElementById('styles').innerHTML = styles.map(s => {
+      const paused = state[s.id];
+      const middle = paused ? button(s.id, 'go', 'Resume') + button(s.id, 'stop', 'End ride') : button(s.id, 'pause', 'Pause');
+      const controls = slope && !paused ? step(s.id, '−') + middle + step(s.id, '+') : middle;
+      return `<section class="${s.id}"><h2>${s.name}</h2><p>${s.text}</p><div class="panel">${profile}${numbers}<div class="controls">${controls}</div></div></section>`;
+    }).join('');
+  }
+  document.addEventListener('click', e => {
+    const toggle = e.target.closest('[data-toggle]');
+    if (toggle) { state[toggle.dataset.toggle] = !state[toggle.dataset.toggle]; draw(); }
+    const kind = e.target.closest('.kind button');
+    if (kind) {
+      slope = kind.id === 'slope';
+      for (const b of document.querySelectorAll('.kind button')) b.setAttribute('aria-pressed', b === kind);
+      draw();
+    }
+  });
+  draw();
+</script>
+</body>
+</html>
