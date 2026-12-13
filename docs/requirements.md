@@ -17,7 +17,7 @@ Used by the owner and a few friends. No public store release. The source code is
 
 - Talks to the Neo 2T over Bluetooth using FTMS.
 - Shows live power, cadence, speed, distance and time.
-- Connects to a Bluetooth heart rate strap and a separate Bluetooth power meter.
+- Connects to a Bluetooth heart rate strap.
 
 ## Riding modes
 
@@ -55,11 +55,10 @@ Everything works without internet except live weather.
 | Later, order not decided | Fixed power workouts and fitness test |
 | Later, order not decided | Saving a FIT file |
 | Later, order not decided | Routes with weather and body adjustments |
-| Later, order not decided | Heart rate strap and power meter |
+| Later, order not decided | Heart rate strap |
 
 ## Open questions
 
-- What does the separate power meter do: replace the trainer's power reading, or only get recorded next to it?
 - What is the order of work after version 1? (Decided: see [roadmap.md](roadmap.md).)
 - iPhone apps for friends need a paid Apple developer account. Who pays, or does Android come first?
   (Decided: Android first.)

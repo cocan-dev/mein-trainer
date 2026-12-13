@@ -102,12 +102,7 @@ Part 1 is drawing a route. Screen designs to pick from are in `docs/mockups/draw
 To check on the phone: tapping, dragging points and the line, moving and zooming the map, and searching for a town.
 The map is shown by another engine there than in the browser preview.
 
-## 9. Power meter
-
-- Connect a separate Bluetooth power meter.
-- Proposal: its reading replaces the trainer's on screen and in the saved file.
-
-## 10. iPhone and iPad
+## 9. iPhone and iPad
 
 - The same app on iOS.
 
@@ -138,6 +133,10 @@ Left until the whole app is built.
   (error 147, "connection timed out"); a second attempt works. *(done)*
 - Idea, parked: a paper "field map" look, sketched in `docs/mockups/whole-app.html`. The current look stays. *(new)*
 
+## Dropped
+
+- A separate power meter: not needed, the trainer measures power itself. Dropped on 2026-12-13.
+
 ## For every chapter
 
 - Only open source libraries and open data.
@@ -150,6 +149,5 @@ Left until the whole app is built.
 1. Heat lowers power goals, but a workout has no route and so no weather. Should weather apply to workouts,
    for example using where you are now, or only to route rides?
 2. Too high heart rate lowers the target power. A slope or route ride has no target. Show only a warning there?
-3. Power meter: replace the trainer's reading, as proposed, or record both?
-4. Should a workout be able to run on top of a route, or are they separate ways to ride?
-5. What is the app called?
+3. Should a workout be able to run on top of a route, or are they separate ways to ride?
+4. What is the app called?
