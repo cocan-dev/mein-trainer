@@ -9,6 +9,7 @@ import '../routes/route_track.dart';
 import 'effort.dart';
 import 'ride_art.dart';
 import 'rider_art.dart';
+import 'riding_pose.dart';
 
 /// Someone else on the road.
 class OtherRider {
@@ -44,6 +45,12 @@ class RideMotion extends ChangeNotifier {
   /// Turns of the pedals.
   double pedals = 0;
 
+  /// How the rider followed is moving.
+  Pose pose = Pose.rolling;
+
+  /// Turns of the others' pedals, who keep a steady leg speed while going.
+  double company = 0;
+
   /// Seconds the view has been alive, for flags and confetti.
   double clock = 0;
 
@@ -57,11 +64,15 @@ class RideMotion extends ChangeNotifier {
     required double pedals,
     double? clock,
     double? speed,
+    Pose? pose,
   }) {
+    final passed = clock == null ? 0.0 : clock - this.clock;
     this.distance = distance;
     this.pedals = pedals;
     this.clock = clock ?? this.clock;
     this.speed = speed ?? this.speed;
+    this.pose = pose ?? this.pose;
+    if (this.speed > 1) company += passed * 1.3;
     notifyListeners();
   }
 }
@@ -106,9 +117,6 @@ class RouteViewPainter extends CustomPainter {
   static const _first = 2.5;
   static const _growth = 1.08;
   static const _cuts = 64;
-
-  /// From this slope on the rider stands on the pedals.
-  static const _standing = 10.5;
 
   final _distance = Float64List(_cuts);
   final _x = Float64List(_cuts);
@@ -562,14 +570,19 @@ class RouteViewPainter extends CustomPainter {
         () {
           final k = 1.95 * p.unit / riderHeight;
           final x = p.x + other.lane * p.unit;
+          final uphill = track.grade(other.distance) >= climbingGrade;
           art
-              .rider(other.look, other.jersey)
+              .rider(
+                other.look,
+                other.jersey,
+                pose: uphill ? Pose.climbing : Pose.rolling,
+              )
               .paint(
                 canvas,
                 Offset(x, p.y),
                 k,
                 // Each pedals at its own place in the stroke.
-                motion.pedals * 0.93 + i * 0.22,
+                motion.company + i * 0.22,
                 other.faded
                     ? (Paint()..color = const Color(0x80ffffff))
                     : _sprite,
@@ -637,9 +650,17 @@ class RouteViewPainter extends CustomPainter {
       ..save()
       ..translate(foot.dx, foot.dy)
       ..rotate(lean);
+    final pose = motion.pose;
     art
-        .rider(rider, jersey, standing: track.grade(d) >= _standing, own: true)
-        .paint(canvas, Offset.zero, k, motion.pedals, _sprite);
+        .rider(rider, jersey, pose: pose, own: true)
+        .paint(
+          canvas,
+          Offset.zero,
+          k,
+          // Coasting, the wind still moves the hair.
+          pose == Pose.tucked ? motion.clock * 1.2 : motion.pedals,
+          _sprite,
+        );
     canvas.restore();
   }
 

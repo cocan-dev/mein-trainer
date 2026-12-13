@@ -31,27 +31,28 @@ const fanColors = [
 ];
 
 class RideArt {
-  final _riders = <(String, int, bool, bool), RiderSprite>{};
+  final _riders = <(String, int, Pose, bool), RiderSprite>{};
   final _words = <(String, double, int), TextPainter>{};
   Image? _scenery;
 
   Image get scenery => _scenery ??= _drawScenery();
 
-  /// The pedal turn of a rider. [own] is the big one followed; the others are
-  /// seen from further off and need less.
+  /// The pedal turn of a rider, drawn the first time it is asked for. [own] is
+  /// the big one followed; the others are seen from further off and need less.
   RiderSprite rider(
     String look,
     Color jersey, {
-    bool standing = false,
+    Pose pose = Pose.rolling,
     bool own = false,
   }) => _riders.putIfAbsent(
-    (look, jersey.toARGB32(), standing, own),
+    (look, jersey.toARGB32(), pose, own),
     () => RiderSprite(
       riderLook(look),
       jersey,
-      standing: standing,
-      frames: own ? 32 : 16,
-      scale: own ? 1.7 : 1,
+      pose: pose,
+      // A tucked rider only has hair to move.
+      frames: own && pose != Pose.tucked ? 32 : 16,
+      scale: own ? 1.5 : 1,
     ),
   );
 

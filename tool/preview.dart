@@ -52,7 +52,8 @@ void main() {
   );
 }
 
-/// Pedals steadily; a steeper slope means more power and less speed.
+/// Pedals steadily; a steeper slope means more power, slower legs and less
+/// speed.
 class _PretendTrainer implements BleTransport {
   final _values = StreamController<Uint8List>.broadcast();
   final _random = Random();
@@ -126,10 +127,11 @@ class _PretendTrainer implements BleTransport {
   }
 
   void _tick() {
-    _power += ((_target ?? max(80, 160 + _grade * 18)) - _power) * 0.3;
+    _power += ((_target ?? max(80, 160 + _grade * 7)) - _power) * 0.3;
     _speed += (max(6, 28 - _grade * 2.1) - _speed) * 0.2;
     final watts = (_power + _random.nextInt(11) - 5).round();
-    final rpm = 86 + _random.nextInt(5);
+    // Legs slow down as the road gets steeper.
+    final rpm = max(55, 88 - _grade * 2).round() + _random.nextInt(3);
     final millimetresPerSecond = (_speed / 0.0036).round();
     _send([
       generalPage, 25, 0, 0, //

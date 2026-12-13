@@ -125,6 +125,8 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
     if (_distance > _track.length - 400) _distance = 300;
     _pedals += seconds * (86 - grade) / 60;
     _seconds += seconds;
+    // Every movement in turn, so that drawing each for the first time counts.
+    final pose = Pose.values[_seconds ~/ 8 % Pose.values.length];
     // The others stay in sight, so there is always as much to draw.
     for (final (i, ahead) in const [25.0, 45.0, 90.0, 180.0].indexed) {
       _motion.others[i].distance = _distance + ahead;
@@ -132,6 +134,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
     _motion.move(
       distance: _distance,
       pedals: _pedals,
+      pose: pose,
       clock: _seconds,
       speed: max(7, 28 - 1.9 * grade),
     );

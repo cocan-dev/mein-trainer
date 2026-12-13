@@ -19,6 +19,7 @@ import 'link_status.dart';
 import 'ride_art.dart';
 import 'ride_controls.dart';
 import 'rider_art.dart';
+import 'riding_pose.dart';
 import 'route_panels.dart';
 import 'route_view.dart';
 import 'summary_screen.dart';
@@ -71,6 +72,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   late final _map = RouteMapImage(_track);
   final _art = RideArt();
   final _motion = RideMotion();
+  final _pose = PoseHold();
 
   /// Ticks when the figures around the view need drawing again.
   final _figuresChanged = ValueNotifier(0);
@@ -279,11 +281,23 @@ class _RouteRideScreenState extends State<RouteRideScreen>
       }
     }
     final rpm = moving ? (trainer.cadence.value ?? 0) : 0;
+    final wanted = poseFor(
+      watts: trainer.power.value ?? 0,
+      rpm: trainer.cadence.value,
+      kmh: moving ? kmh : 0,
+      grade: _track.grade(_shown),
+      ftp: _ftp,
+    );
+    final before = _pose.pose;
+    final pose = _pose.follow(wanted, dt);
+    // The name of the movement under the road changes with it.
+    if (pose != before) _figuresChanged.value++;
     _motion.move(
       distance: _shown,
       pedals: _motion.pedals + rpm / 60 * dt,
       clock: _motion.clock + dt,
       speed: moving ? kmh : 0,
+      pose: pose,
     );
   }
 
@@ -562,11 +576,34 @@ class _RouteRideScreenState extends State<RouteRideScreen>
           ),
         ),
       ),
+      Positioned(right: 8, bottom: 8, child: _movement()),
       Align(
         alignment: Alignment.bottomCenter,
         child: LinkStatus(trainer: trainer, recorder: _recorder),
       ),
     ],
+  );
+
+  /// What the drawn rider is doing, in words.
+  Widget _movement() => ValueListenableBuilder(
+    valueListenable: _figuresChanged,
+    builder: (context, _, _) => _ride == null
+        ? const SizedBox.shrink()
+        : Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xee11132a),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              _pose.pose.label,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
+            ),
+          ),
   );
 
   /// How the ride compares with the best one, and who is next to be caught.

@@ -193,31 +193,133 @@ const jerseyColors = [
 
 /// The part of the drawing that holds the rider, with the road under the
 /// wheel at [riderFoot].
-const riderBox = Rect.fromLTRB(36, 30, 164, 296);
+const riderBox = Rect.fromLTRB(36, 22, 164, 296);
 const riderFoot = Offset(100, 290);
 
 /// How tall a rider stands in the drawing's units.
 const riderHeight = 235.0;
 
+/// How a rider is moving, seen from behind.
+enum Pose {
+  rolling(
+    'Rolling',
+    lift: 0,
+    torso: 49,
+    rock: 0,
+    sway: 0.8,
+    handX: 37,
+    handY: 143,
+    elbow: 11,
+    head: 24,
+    knee: 27,
+  ),
+  climbing(
+    'Climbing, seated',
+    lift: 0,
+    torso: 66,
+    rock: 0,
+    sway: 5,
+    handX: 16,
+    handY: 138,
+    elbow: 7,
+    head: 29,
+    knee: 28,
+  ),
+  standing(
+    'Out of the saddle',
+    lift: 22,
+    torso: 61,
+    rock: 0.06,
+    sway: -6,
+    handX: 37,
+    handY: 143,
+    elbow: 8,
+    head: 25,
+    knee: 27,
+  ),
+  sprinting(
+    'Sprinting',
+    lift: 14,
+    torso: 36,
+    rock: 0.17,
+    sway: -7,
+    handX: 38,
+    handY: 158,
+    elbow: 25,
+    head: 17,
+    knee: 29,
+  ),
+
+  /// Low on the bike with the legs still.
+  tucked(
+    'Descending',
+    lift: 5,
+    torso: 30,
+    rock: 0,
+    sway: 0,
+    handX: 13,
+    handY: 141,
+    elbow: -4,
+    head: 13,
+    knee: 15,
+  );
+
+  const Pose(
+    this.label, {
+    required this.lift,
+    required this.torso,
+    required this.rock,
+    required this.sway,
+    required this.handX,
+    required this.handY,
+    required this.elbow,
+    required this.head,
+    required this.knee,
+  });
+
+  final String label;
+
+  /// Hips above the saddle, and hip to shoulder, which is short when bent low.
+  final double lift;
+  final double torso;
+
+  /// How far the bike swings, in radians, and how far the body moves.
+  final double rock;
+  final double sway;
+
+  /// Where the hands hold the bar, and how far out the elbows go.
+  final double handX;
+  final double handY;
+  final double elbow;
+
+  /// Shoulders to head, and how far out the knees are.
+  final double head;
+  final double knee;
+}
+
 const _shorts = 0xff171a2e;
 const _dark = 0xff15161f;
 
-/// Draws [look] at one moment of the pedal stroke, [phase] running from 0 to
-/// 1, sitting or [standing] on the pedals.
+/// Draws [look] in [pose] at one moment of the pedal stroke, [phase] running
+/// from 0 to 1. A tucked rider does not pedal, and only the hair moves.
 void paintRider(
   Canvas c,
   RiderLook look,
   Color jersey,
   double phase, {
-  bool standing = false,
+  Pose pose = Pose.rolling,
 }) {
-  final turn = phase * 2 * pi;
-  final rock = standing ? sin(turn) : 0.0;
-  final lift = standing ? 22.0 : 0.0;
-  final hipY = 158 - lift;
-  final shY = 100 - lift;
-  final headY = 74 - lift;
-  final sway = standing ? -rock * 9 : sin(turn) * 1.6;
+  final flutter = phase * 2 * pi;
+  final tucked = pose == Pose.tucked;
+  final turn = tucked ? 0.0 : flutter;
+  final rock = sin(turn);
+  final lean = rock * pose.rock;
+  final hipY = 158 - pose.lift;
+  final shY = hipY - pose.torso;
+  final headY = shY - pose.head;
+  // How much shorter than upright the back looks.
+  final squash = pose.torso / 58;
+  final sway = sin(turn) * pose.sway;
   final cx = 100 + sway;
   final skin = Color(look.skin);
   final frame = Color(look.steel ? 0xffb9c3cf : 0xff23263a);
@@ -295,12 +397,12 @@ void paintRider(
     return path..close();
   }
 
-  /// The bike leans under a rider who stands on the pedals.
+  /// The bike swings under a rider who is out of the saddle.
   void leaning(void Function() draw) {
     c
       ..save()
       ..translate(riderFoot.dx, riderFoot.dy)
-      ..rotate(rock * 0.09)
+      ..rotate(lean)
       ..translate(-riderFoot.dx, -riderFoot.dy);
     draw();
     c.restore();
@@ -316,10 +418,10 @@ void paintRider(
   final arm = look.woman ? 0.85 : 1.0;
   for (final s in const [-1.0, 1.0]) {
     final sx = cx + s * (look.shoulder - 3);
-    final ex = 100 + s * (look.shoulder + 14) + sway * 0.5;
-    final ey = shY + 27 + (standing ? s * rock * 4 : 0);
-    final hx = 100 + s * 37 + rock * 8;
-    const hy = 143.0;
+    final ex = 100 + s * (look.shoulder + pose.elbow) + sway * 0.5;
+    final hy = pose.handY;
+    final hx = 100 + s * pose.handX + lean * (riderFoot.dy - hy);
+    final ey = (shY + hy) / 2 + 5;
     limb(ex, ey, 6 * arm, hx, hy, 4.5 * arm, skin);
     limb(sx, shY + 6, 9 * arm, ex, ey, 6 * arm, skin);
     limb(
@@ -338,11 +440,11 @@ void paintRider(
   for (final s in const [-1.0, 1.0]) {
     final a = turn + (s > 0 ? pi : 0);
     final up = (1 + sin(a)) / 2; // 1 at the top of the stroke
-    final footY = 268 - up * 46 + rock * s * 3;
-    final footX = 100 + s * 25 + rock * 7;
+    final footY = 268 - up * 46 + rock * s * pose.rock * 30;
+    final footX = 100 + s * 25 + lean * (riderFoot.dy - footY);
     final hx = cx + s * (look.hip - 6);
     final hy = hipY + s * sin(turn) * 2.5;
-    final kx = 100 + s * (27 + up * 9) + sway * 0.4;
+    final kx = 100 + s * (pose.knee + (tucked ? 0 : up * 9)) + sway * 0.4;
     final ky = (hy + footY) / 2 - 2 - up * 13;
     final ax = footX;
     final ay = footY - 12;
@@ -421,12 +523,14 @@ void paintRider(
   );
 
   // The back, drawn in at the waist.
+  final waistY = hipY - 28 * squash;
+  final sideY = shY + 24 * squash;
   final back = curve([
     cx - h - 1, hipY - 8, //
-    cx - waist, hipY - 28, cx - w - 3, shY + 24, cx - w, shY + 2,
+    cx - waist, waistY, cx - w - 3, sideY, cx - w, shY + 2,
     cx - w + 4, shY - 10, cx - 12, shY - 15, cx, shY - 15,
     cx + 12, shY - 15, cx + w - 4, shY - 10, cx + w, shY + 2,
-    cx + w + 3, shY + 24, cx + waist, hipY - 28, cx + h + 1, hipY - 8,
+    cx + w + 3, sideY, cx + waist, waistY, cx + h + 1, hipY - 8,
     cx + 8, hipY - 4, cx - 8, hipY - 4, cx - h - 1, hipY - 8,
   ]);
   c.drawPath(back, fill(jersey));
@@ -437,34 +541,35 @@ void paintRider(
   if (look.steel) {
     c
       ..drawRect(
-        Rect.fromLTWH(cx - 60, shY + 9, 120, 10),
+        Rect.fromLTWH(cx - 60, shY + 9 * squash, 120, 10),
         fill(const Color(0xff8c2f2a)),
       )
-      ..drawRect(Rect.fromLTWH(cx - 60, shY + 22, 120, 4), fill(frame));
+      ..drawRect(
+        Rect.fromLTWH(cx - 60, shY + 22 * squash, 120, 4),
+        fill(frame),
+      );
   } else {
     c.drawRect(
-      Rect.fromLTWH(cx - 60, shY + 9, 120, 5),
+      Rect.fromLTWH(cx - 60, shY + 9 * squash, 120, 5),
       fill(const Color(0xd9ffffff)),
     );
   }
   c.restore();
   // Pockets and the start number.
-  line(
-    cx - h + 3,
-    hipY - 22,
-    cx + h - 3,
-    hipY - 22,
-    1.6,
-    const Color(0x66000000),
-  );
-  c.drawRect(Rect.fromLTWH(cx - 9, hipY - 20, 18, 13), fill(white));
-  line(cx - 3, hipY - 17, cx - 3, hipY - 10, 2.4, const Color(_dark));
-  line(cx + 3, hipY - 17, cx + 3, hipY - 10, 2.4, const Color(_dark));
+  final pocketY = hipY - 22 * squash;
+  line(cx - h + 3, pocketY, cx + h - 3, pocketY, 1.6, const Color(0x66000000));
+  final numberY = hipY - 20 * squash - 1;
+  c.drawRect(Rect.fromLTWH(cx - 9, numberY, 18, 12), fill(white));
+  line(cx - 3, numberY + 3, cx - 3, numberY + 9, 2.4, const Color(_dark));
+  line(cx + 3, numberY + 3, cx + 3, numberY + 9, 2.4, const Color(_dark));
 
   // Head.
-  final hx = cx + (standing ? rock * 2 : 0);
+  final hx = cx + lean * 20;
   final hairColor = Color(look.hairColor);
-  limb(hx, headY + 24, look.woman ? 6.5 : 8.5, hx, headY + 10, 7, skin);
+  // Bent low, the shoulders hide the neck.
+  if (shY - 2 > headY + 10) {
+    limb(hx, shY - 2, look.woman ? 6.5 : 8.5, hx, headY + 10, 7, skin);
+  }
   oval(hx - 14, headY + 8, 3.5, 5, skin);
   oval(hx + 14, headY + 8, 3.5, 5, skin);
   oval(hx, headY + 5, 13.5, 15, hairColor);
@@ -531,7 +636,8 @@ void paintRider(
   }
 
   // Long hair falls over the back, and swings.
-  final swing = sin(turn * 2) * 4 + rock * 8;
+  final windy = tucked || pose == Pose.sprinting;
+  final swing = sin(flutter * 2) * (windy ? 6 : 3) + lean * 55;
   switch (look.hair) {
     case Hair.ponytail:
       limb(hx, headY + 8, 10, hx + swing * 1.4, headY + 40, 9, hairColor);
@@ -589,12 +695,12 @@ void paintRider(
   });
 }
 
-/// One pedal turn of a rider, kept as pictures side by side.
+/// One pedal turn of a rider in one pose, kept as pictures side by side.
 class RiderSprite {
   RiderSprite(
     RiderLook look,
     Color jersey, {
-    required bool standing,
+    required Pose pose,
     required this.frames,
     required double scale,
   }) : _width = (riderBox.width * scale).ceilToDouble(),
@@ -608,7 +714,7 @@ class RiderSprite {
         ..clipRect(Rect.fromLTWH(0, 0, _width, _height))
         ..scale(scale)
         ..translate(-riderBox.left, -riderBox.top);
-      paintRider(canvas, look, jersey, i / frames, standing: standing);
+      paintRider(canvas, look, jersey, i / frames, pose: pose);
       canvas.restore();
     }
     final picture = recorder.endRecording();
