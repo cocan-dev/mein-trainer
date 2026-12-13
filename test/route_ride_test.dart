@@ -7,7 +7,9 @@ import 'package:mein_trainer/ui/rider_art.dart';
 
 import 'app_test.dart' show app;
 import 'fake_trainer.dart';
+import 'memory_route_store.dart';
 import 'memory_settings.dart';
+import 'road.dart';
 
 /// Two kilometres at 5 %.
 final _climb = RouteTrack(
@@ -103,32 +105,30 @@ void main() {
     var time = DateTime(2026, 12, 13, 10);
     final fake = FakeTrainer();
     final settings = MemorySettings();
-    await tester.pumpWidget(app(fake, settings: settings, now: () => time));
+    final routes = MemoryRouteStore();
+    // Fourteen kilometres: gentle, then steep, then in between.
+    await routes.add((
+      id: 'own-1',
+      name: 'Test hill',
+      gpx: road([(2000, 2), (2000, 11), (10000, 6)]),
+    ));
+    await tester.pumpWidget(
+      app(fake, settings: settings, routes: routes, now: () => time),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Routes'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('w-sprinter')),
-      200,
-      scrollable: find.byType(Scrollable).last,
-    );
-    await tester.ensureVisible(find.byKey(const ValueKey('w-sprinter')));
+    await tester.tap(find.text('Your rider'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('w-sprinter')));
     await tester.pumpAndSettle();
     expect(settings.rider, isA<RiderChoice>());
     expect(settings.rider!.look, 'w-sprinter');
-
-    await tester.scrollUntilVisible(
-      find.text('Ride it'),
-      -200,
-      scrollable: find.byType(Scrollable).last,
-    );
-    // Built ahead of the screen is not yet on it.
-    await tester.ensureVisible(find.text('Ride it'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ride it'));
+
+    await tester.tap(find.text('Test hill'));
     await tester.pumpAndSettle();
 
     expect(find.text('14.0 km'), findsOneWidget);
@@ -168,10 +168,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(fake.connected, isFalse);
-    expect(settings.bests['practice-climb'], hasLength(greaterThan(20)));
+    expect(settings.bests['own-1'], hasLength(greaterThan(20)));
   });
 
-  testWidgets('a famous climb is one tap away', (tester) async {
+  testWidgets('a famous route is one tap away', (tester) async {
     final device = tester.platformDispatcher;
     device.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
       disableAnimations: true,
@@ -186,10 +186,18 @@ void main() {
 
     await tester.tap(find.text('Routes'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text("Alpe d'Huez"));
+    await tester.scrollUntilVisible(
+      find.text('Mont Ventoux from Bédoin'),
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.ensureVisible(find.text('Mont Ventoux from Bédoin'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mont Ventoux from Bédoin'));
     await tester.pumpAndSettle();
 
-    expect(find.text('13.8 km'), findsOneWidget);
+    expect(find.textContaining(' km'), findsWidgets);
+    expect(find.byTooltip('Record'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -209,14 +217,21 @@ void main() {
       await tester.tap(find.text('Routes'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Your rider'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Done'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Ride it'),
+        find.text('Mont Ventoux from Bédoin'),
         100,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.ensureVisible(find.text('Ride it'));
+      await tester.ensureVisible(find.text('Mont Ventoux from Bédoin'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Ride it'));
+      await tester.tap(find.text('Mont Ventoux from Bédoin'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);

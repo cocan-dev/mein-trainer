@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mein_trainer/app.dart';
+import 'package:mein_trainer/routes/pick_gpx.dart';
+import 'package:mein_trainer/routes/route_store.dart';
 import 'package:mein_trainer/ble/ble_transport.dart';
 import 'package:mein_trainer/fec/fec.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
@@ -9,6 +11,7 @@ import 'package:mein_trainer/settings/settings_store.dart';
 import 'fake_exporter.dart';
 import 'fake_trainer.dart';
 import 'memory_ride_store.dart';
+import 'memory_route_store.dart';
 import 'memory_settings.dart';
 import 'ride_samples.dart';
 
@@ -19,6 +22,8 @@ TrainerApp app(
   Future<void> Function(bool)? keepAwake,
   DateTime Function()? now,
   MemorySettings? settings,
+  RouteStore? routes,
+  PickRoute? pickRoute,
 }) => TrainerApp(
   ble: fake,
   store: store ?? MemoryRideStore(),
@@ -26,6 +31,8 @@ TrainerApp app(
   keepAwake: keepAwake ?? (_) async {},
   now: now ?? DateTime.now,
   settings: settings ?? MemorySettings(),
+  routes: routes ?? MemoryRouteStore(),
+  pickRoute: pickRoute ?? () async => null,
 );
 
 void main() {

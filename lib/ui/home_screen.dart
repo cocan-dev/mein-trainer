@@ -5,6 +5,8 @@ import '../heart_rate/heart_rate_monitor.dart';
 import '../rides/ride.dart';
 import '../rides/ride_exporter.dart';
 import '../rides/ride_store.dart';
+import '../routes/pick_gpx.dart';
+import '../routes/route_store.dart';
 import '../routes/route_ride.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
@@ -26,6 +28,8 @@ class HomeScreen extends StatefulWidget {
     required this.store,
     required this.exporter,
     required this.settings,
+    required this.routes,
+    required this.pickRoute,
     required this.keepAwake,
   });
 
@@ -35,6 +39,8 @@ class HomeScreen extends StatefulWidget {
   final RideStore store;
   final RideExporter exporter;
   final SettingsStore settings;
+  final RouteStore routes;
+  final PickRoute pickRoute;
   final Future<void> Function(bool) keepAwake;
 
   @override
@@ -128,7 +134,13 @@ class _HomeScreenState extends State<HomeScreen> {
               settings: widget.settings,
               onStart: _start,
             ),
-            RoutesScreen(settings: widget.settings, onStart: _ride),
+            RoutesScreen(
+              settings: widget.settings,
+              routes: widget.routes,
+              pickRoute: widget.pickRoute,
+              now: widget.trainer.now,
+              onStart: _ride,
+            ),
             RidesScreen(
               library: _library,
               now: widget.trainer.now,

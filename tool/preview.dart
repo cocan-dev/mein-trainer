@@ -1,10 +1,13 @@
 /// The real app in a browser, with a pretend trainer: for trying out screens
-/// without a phone or a bike. Nothing is kept after the page is closed.
+/// without a phone or a bike. Only the routes you add are kept when the page is
+/// closed.
 ///
 ///     flutter build web -t tool/preview.dart
 library;
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:js_interop';
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -16,6 +19,8 @@ import 'package:mein_trainer/heart_rate/heart_rate.dart';
 import 'package:mein_trainer/rides/ride.dart';
 import 'package:mein_trainer/rides/ride_exporter.dart';
 import 'package:mein_trainer/rides/ride_store.dart';
+import 'package:mein_trainer/routes/pick_gpx.dart';
+import 'package:mein_trainer/routes/route_store.dart';
 import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
@@ -42,6 +47,8 @@ void main() {
                 store: _PreviewStore(),
                 exporter: _PreviewExporter(),
                 settings: _PreviewSettings(),
+                routes: _PreviewRoutes(),
+                pickRoute: pickGpxFile,
                 keepAwake: (_) async {},
               ),
             ),
@@ -201,6 +208,54 @@ class _PreviewStore implements RideStore {
 
   @override
   Future<void> delete(String id) async => _rides.remove(id);
+}
+
+@JS('localStorage.getItem')
+external JSString? _getItem(JSString key);
+
+@JS('localStorage.setItem')
+external void _setItem(JSString key, JSString value);
+
+/// The added routes, kept in the browser.
+class _PreviewRoutes implements RouteStore {
+  static const _key = 'routes';
+
+  late final Map<String, dynamic> _routes = () {
+    try {
+      final saved = _getItem(_key.toJS)?.toDart;
+      if (saved != null) return jsonDecode(saved) as Map<String, dynamic>;
+    } catch (error) {
+      debugPrint('Reading the saved routes failed: $error');
+    }
+    return <String, dynamic>{};
+  }();
+
+  @override
+  Future<List<StoredRoute>> list() async => [
+    for (final MapEntry(:key, :value) in _routes.entries)
+      (id: key, name: value[0] as String, gpx: value[1] as String),
+  ]..sort((a, b) => b.id.compareTo(a.id));
+
+  @override
+  Future<void> add(StoredRoute route) async {
+    _routes[route.id] = [route.name, route.gpx];
+    _keep();
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    _routes.remove(id);
+    _keep();
+  }
+
+  void _keep() {
+    try {
+      _setItem(_key.toJS, jsonEncode(_routes).toJS);
+    } catch (error) {
+      // The browser keeps only a few megabytes; the route stays until reload.
+      debugPrint('Keeping the routes failed: $error');
+    }
+  }
 }
 
 /// A browser preview writes no files; the message on screen is the same.

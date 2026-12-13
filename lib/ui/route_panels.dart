@@ -92,37 +92,26 @@ class RouteMapImage {
       c.drawPath(path, contour);
     }
 
-    final line = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    Path stretch(double from, double to) {
-      final start = spot(from);
-      final path = Path()..moveTo(start.dx, start.dy);
-      for (var s = from + 15; s < to; s += 15) {
-        final p = spot(s);
-        path.lineTo(p.dx, p.dy);
-      }
-      final end = spot(to);
-      return path..lineTo(end.dx, end.dy);
-    }
-
-    c.drawPath(
-      stretch(0, track.length),
-      line
-        ..strokeWidth = 13
-        ..color = Colors.white,
-    );
-    line.strokeWidth = 8;
-    for (var s = 0.0; s < track.length; s += 100) {
-      final to = min(s + 100, track.length);
-      c.drawPath(stretch(s, to), line..color = gradeColor(track.grade(s + 50)));
-    }
     final picture = recorder.endRecording();
     final image = picture.toImageSync(width.ceil(), height.ceil());
     picture.dispose();
     return image;
   }
+
+  /// The road between two distances, a point every [step] metres.
+  Path stretch(double from, double to, [double step = 15]) {
+    final start = spot(from);
+    final path = Path()..moveTo(start.dx, start.dy);
+    for (var s = from + step; s < to; s += step) {
+      final p = spot(s);
+      path.lineTo(p.dx, p.dy);
+    }
+    final end = spot(to);
+    return path..lineTo(end.dx, end.dy);
+  }
+
+  /// The whole road, coarse enough to draw all at once.
+  late final Path whole = stretch(0, track.length, max(15, track.length / 600));
 
   void dispose() => image.dispose();
 }
@@ -160,9 +149,7 @@ class RouteMapPainter extends CustomPainter {
         ..scale(k)
         ..translate(-here.dx, -here.dy);
     } else {
-      k =
-          min(size.width / map.image.width, size.height / map.image.height) *
-          1.3;
+      k = min(size.width / map.image.width, size.height / map.image.height);
       canvas
         ..translate(size.width / 2, size.height / 2)
         ..scale(k)
@@ -173,6 +160,45 @@ class RouteMapPainter extends CustomPainter {
       Offset.zero,
       Paint()..filterQuality = FilterQuality.low,
     );
+
+    // Widths are in pixels of the screen, whatever the scale.
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final wide = follow ? 6.0 : 3.0;
+    if (follow) {
+      // Only the road near enough to be seen.
+      final from = max(0.0, d - 800), to = min(track.length, d + 1200);
+      canvas.drawPath(
+        map.stretch(from, to),
+        line
+          ..strokeWidth = (wide + 3) / k
+          ..color = Colors.white,
+      );
+      line.strokeWidth = wide / k;
+      for (var s = from; s < to; s += 100) {
+        final end = min(s + 100, to);
+        canvas.drawPath(
+          map.stretch(s, end),
+          line..color = gradeColor(track.grade((s + end) / 2)),
+        );
+      }
+    } else {
+      canvas
+        ..drawPath(
+          map.whole,
+          line
+            ..strokeWidth = (wide + 3) / k
+            ..color = Colors.white,
+        )
+        ..drawPath(
+          map.whole,
+          line
+            ..strokeWidth = wide / k
+            ..color = const Color(0xffe8843c),
+        );
+    }
 
     void dot(Offset at, double r, Color color) => canvas
       ..drawCircle(at, (r + 2) / k, Paint()..color = Colors.white)
@@ -293,7 +319,13 @@ class RouteProfilePainter extends CustomPainter {
     double y(double e) =>
         size.height - below - (e - low) / rise * (size.height - above - below);
 
-    _text(canvas, 'The climb', const Offset(8, 4), color: Colors.white);
+    final climb = track.isClimb;
+    _text(
+      canvas,
+      climb ? 'The climb' : 'The route',
+      const Offset(8, 4),
+      color: Colors.white,
+    );
     var at = size.width - 8;
     for (final (grade, name) in const [
       (11.0, '11%+'),
@@ -388,7 +420,7 @@ class RouteProfilePainter extends CustomPainter {
     );
     _text(
       canvas,
-      'summit ${track.highest.round()} m',
+      '${climb ? 'summit' : 'highest'} ${track.highest.round()} m',
       Offset(size.width - right, y(track.highest) - 15),
       color: Colors.white,
       align: 1,

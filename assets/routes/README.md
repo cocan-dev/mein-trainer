@@ -1,6 +1,6 @@
 # Route data
 
-The GPX files here are built by `tool/routes`: each climb is traced along OpenStreetMap roads and given heights from
+The GPX files here are built by `tool/routes`: each route is traced along OpenStreetMap roads and given heights from
 the Copernicus elevation model. They are data, not code, and have their own licences.
 
 - Roads: © OpenStreetMap contributors (<https://www.openstreetmap.org/copyright>). These files are made available

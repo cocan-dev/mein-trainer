@@ -6,24 +6,31 @@ import 'dart:math';
 
 import 'route_track.dart';
 
+/// How hard a route is: flat or downhill, flat with some climbing, or long
+/// climbs.
+enum RouteLevel { easy, medium, hard }
+
+/// The level of a road nobody has given one, from how much it climbs for its
+/// length.
+RouteLevel levelOf(RouteTrack track) {
+  final perKm = track.ascentLeft(0) / (track.length / 1000);
+  if (perKm < 8) return RouteLevel.easy;
+  return perKm < 20 ? RouteLevel.medium : RouteLevel.hard;
+}
+
 /// A route to choose.
 class NamedRoute {
-  NamedRoute(this.id, this.name, this.track, {this.country});
+  NamedRoute(this.id, this.name, this.track, {this.country, this.level});
 
   final String id;
   final String name;
   final RouteTrack track;
 
-  /// Where the road really is; null for a made-up one.
+  /// Where a famous road is; null for the rider's own.
   final String? country;
-}
 
-/// The made-up climb that comes with the app.
-final practiceClimb = NamedRoute(
-  'practice-climb',
-  'Practice climb',
-  RouteTrack.demoClimb(),
-);
+  final RouteLevel? level;
+}
 
 /// How fast [watts] carry [massKg] of rider and bike up [grade] percent, in
 /// metres per second.
@@ -127,7 +134,9 @@ class RouteRide {
         news = '${rival.name} is back in front';
       }
     }
-    if (finished) news = 'You made it to the top!';
+    if (finished) {
+      news = 'You made it to the ${track.isClimb ? 'top' : 'finish'}!';
+    }
     return news;
   }
 

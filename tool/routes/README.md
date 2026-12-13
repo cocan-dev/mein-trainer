@@ -17,5 +17,5 @@ The route files in `assets/routes` are built here. Python 3 with `numpy`, `Pillo
    python build_routes.py <roads folder> <tiles folder> ../../assets/routes
    ```
 
-To add a climb, give it a line in `climbs.py` and one in `lib/routes/famous_climbs.dart`, then run the three steps and
-`flutter test test/famous_climbs_test.dart`.
+To add a route, give it a line in `climbs.py` and one in `lib/routes/famous_routes.dart`, then run the three steps and
+`flutter test test/famous_routes_test.dart`. The app lists a route without a file as not downloaded yet.

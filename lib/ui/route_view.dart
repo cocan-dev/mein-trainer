@@ -358,15 +358,23 @@ class RouteViewPainter extends CustomPainter {
       }
     }
 
+    // Snowy peaks in mountain country, low hills where the road is flat.
+    final mountains = track.highest - track.lowest > 300;
     ridge(
       between(0xff8d97b5, 0xff6a5f86, climbed),
       0.9,
-      0.7,
+      mountains ? 0.7 : 0.22,
       90,
       3,
-      snow: true,
+      snow: mountains,
     );
-    ridge(between(0xff55795a, 0xff4d4a62, climbed), 1.04, 0.34, 180, 11);
+    ridge(
+      between(0xff55795a, 0xff4d4a62, climbed),
+      1.04,
+      mountains ? 0.34 : 0.14,
+      180,
+      11,
+    );
   }
 
   /// A number from 0 to 1 that is the same every time for the same [n].
@@ -429,7 +437,8 @@ class RouteViewPainter extends CustomPainter {
       final side = _random(n + 5) < 0.5 ? -1 : 1;
       final u = p.unit;
       final x = p.x + side * (5 + _random(n + 9) * 13) * u;
-      final high = s > track.length * 0.7;
+      // Bare rock near the top of a mountain, trees and houses elsewhere.
+      final high = track.isClimb && s > track.length * 0.7;
       things.add((
         p.z,
         () {
@@ -526,14 +535,19 @@ class RouteViewPainter extends CustomPainter {
       ));
     }
 
-    arch(track.length - 1000, '1 KM TO THE TOP', 0xffc9342b);
-    arch(track.length - 5, 'SUMMIT', 0xff11132a);
+    final climb = track.isClimb;
+    arch(
+      track.length - 1000,
+      climb ? '1 KM TO THE TOP' : '1 KM TO GO',
+      0xffc9342b,
+    );
+    arch(track.length - 5, climb ? 'SUMMIT' : 'FINISH', 0xff11132a);
     for (var s = 2000.0; s < track.length - 1500; s += 3000) {
       arch(s, '${s ~/ 1000} KM', 0xff2f4fa8);
     }
 
-    // A sign at each hairpin, counted down to the top.
-    for (var b = 0; b < track.bends.length; b++) {
+    // A sign at each hairpin of a climb, counted down to the top.
+    for (var b = 0; climb && b < track.bends.length; b++) {
       final p = _spot(track.bends[b], count, focal);
       if (p == null) continue;
       things.add((

@@ -4,6 +4,8 @@ import 'ble/ble_transport.dart';
 import 'heart_rate/heart_rate_monitor.dart';
 import 'rides/ride_exporter.dart';
 import 'rides/ride_store.dart';
+import 'routes/pick_gpx.dart';
+import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
 import 'trainer/trainer_controller.dart';
 import 'ui/home_screen.dart';
@@ -15,6 +17,8 @@ class TrainerApp extends StatefulWidget {
     required this.store,
     required this.exporter,
     required this.settings,
+    required this.routes,
+    required this.pickRoute,
     required this.keepAwake,
     this.now = DateTime.now,
   });
@@ -24,6 +28,8 @@ class TrainerApp extends StatefulWidget {
   final RideStore store;
   final RideExporter exporter;
   final SettingsStore settings;
+  final RouteStore routes;
+  final PickRoute pickRoute;
 
   /// Stops the screen from turning off during a ride.
   final Future<void> Function(bool) keepAwake;
@@ -76,6 +82,8 @@ class _TrainerAppState extends State<TrainerApp> {
         store: widget.store,
         exporter: widget.exporter,
         settings: widget.settings,
+        routes: widget.routes,
+        pickRoute: widget.pickRoute,
         keepAwake: widget.keepAwake,
       ),
     );

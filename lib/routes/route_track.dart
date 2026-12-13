@@ -162,6 +162,9 @@ class RouteTrack {
 
   double elevation(double distance) => _at(_elevations, distance);
 
+  /// Whether the road ends well above where it began: it has a summit.
+  bool get isClimb => elevation(length) - elevation(0) > length * 0.03;
+
   double heading(double distance) => _at(_headings, distance);
 
   /// The slope under the wheels, in percent.

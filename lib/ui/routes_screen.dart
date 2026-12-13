@@ -1,21 +1,32 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
-import '../routes/famous_climbs.dart';
+import '../routes/famous_routes.dart';
+import '../routes/own_routes.dart';
+import '../routes/pick_gpx.dart';
 import '../routes/route_ride.dart';
+import '../routes/route_store.dart';
 import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
 import 'effort.dart';
-import 'rider_art.dart';
+import 'rider_picker.dart';
 
-/// The Routes tab: the climbs to ride, and who rides them.
+/// The Routes tab: who rides, the rider's own routes and the famous ones.
 class RoutesScreen extends StatefulWidget {
   const RoutesScreen({
     super.key,
     required this.settings,
+    required this.routes,
+    required this.pickRoute,
+    required this.now,
     required this.onStart,
   });
 
   final SettingsStore settings;
+  final RouteStore routes;
+  final PickRoute pickRoute;
+  final DateTime Function() now;
   final void Function(NamedRoute) onStart;
 
   @override
@@ -24,30 +35,48 @@ class RoutesScreen extends StatefulWidget {
 
 class _RoutesScreenState extends State<RoutesScreen> {
   RiderChoice _choice = const RiderChoice();
-  List<NamedRoute> _climbs = const [];
+  List<NamedRoute> _own = const [];
+  List<FamousRoute> _famous = const [];
 
   @override
   void initState() {
     super.initState();
-    _load();
-    _loadClimbs();
+    _loadRider();
+    _loadOwn();
+    _loadFamous();
   }
 
-  Future<void> _loadClimbs() async {
-    try {
-      final climbs = await loadFamousClimbs();
-      if (mounted) setState(() => _climbs = climbs);
-    } catch (error) {
-      debugPrint('Reading the climbs failed: $error');
-    }
-  }
-
-  Future<void> _load() async {
+  Future<void> _loadRider() async {
     try {
       final choice = await widget.settings.readRider();
       if (mounted && choice != null) setState(() => _choice = choice);
     } catch (error) {
       debugPrint('Reading the rider failed: $error');
+    }
+  }
+
+  Future<void> _loadOwn() async {
+    try {
+      final routes = <NamedRoute>[];
+      for (final stored in await widget.routes.list()) {
+        try {
+          routes.add(ownRoute(stored));
+        } on FormatException catch (error) {
+          debugPrint('Reading ${stored.name} failed: $error');
+        }
+      }
+      if (mounted) setState(() => _own = routes);
+    } catch (error) {
+      debugPrint('Reading your routes failed: $error');
+    }
+  }
+
+  Future<void> _loadFamous() async {
+    try {
+      final routes = await loadFamousRoutes();
+      if (mounted) setState(() => _famous = routes);
+    } catch (error) {
+      debugPrint('Reading the famous routes failed: $error');
     }
   }
 
@@ -60,105 +89,114 @@ class _RoutesScreenState extends State<RoutesScreen> {
     }
   }
 
+  Future<void> _add() async {
+    String news;
+    try {
+      final picked = await widget.pickRoute();
+      if (picked == null) return;
+      final route = await addRoute(
+        widget.routes,
+        picked.name,
+        picked.bytes,
+        widget.now(),
+      );
+      if (mounted) setState(() => _own = [route, ..._own]);
+      news = 'Added ${route.name}';
+    } on FormatException catch (error) {
+      news = error.message;
+    } catch (error) {
+      debugPrint('Adding a route failed: $error');
+      news = 'Could not add that file.';
+    }
+    _say(news);
+  }
+
+  Future<void> _delete(NamedRoute route) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Delete ${route.name}?'),
+        content: const Text('The file you added it from stays where it is.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Keep it'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
+    try {
+      await widget.routes.delete(route.id);
+      if (mounted) {
+        setState(() => _own = [..._own.where((r) => r.id != route.id)]);
+      }
+    } catch (error) {
+      debugPrint('Deleting a route failed: $error');
+      _say('Could not delete it.');
+    }
+  }
+
+  void _say(String news) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(news)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final route = practiceClimb;
-    final track = route.track;
     return Scaffold(
       appBar: AppBar(title: const Text('Routes')),
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          if (_climbs.isNotEmpty)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
-                      child: Text(
-                        'Famous climbs',
-                        style: theme.textTheme.titleLarge,
-                      ),
-                    ),
-                    _steepness(theme),
-                    for (final climb in _climbs) _climb(theme, climb),
-                  ],
+          RiderRow(choice: _choice, onChoose: _choose),
+          _card(theme, 'Your routes', [
+            if (_own.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 14),
+                child: Text(
+                  'Add a GPX file from your bike computer, Strava or a race '
+                  'website, and ride it here.',
                 ),
               ),
-            ),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  Text(route.name, style: theme.textTheme.titleLarge),
-                  Text(
-                    '${(track.length / 1000).toStringAsFixed(1)} km, '
-                    '${track.ascentLeft(0).round()} m of climbing. '
-                    'A made-up mountain with hairpins.',
-                  ),
-                  SizedBox(
-                    height: 72,
-                    child: CustomPaint(painter: _Outline(route)),
-                  ),
-                  SizedBox(
-                    height: 52,
-                    child: FilledButton(
-                      onPressed: () => widget.onStart(route),
-                      child: const Text('Ride it'),
-                    ),
-                  ),
-                ],
+            for (final route in _own) _ownRow(theme, route),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+              child: OutlinedButton.icon(
+                onPressed: _add,
+                icon: const Icon(Icons.add),
+                label: const Text('Add a GPX file'),
               ),
             ),
-          ),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 8,
-                children: [
-                  Text('Your rider', style: theme.textTheme.titleLarge),
-                  for (final (title, woman) in const [
-                    ('Women', true),
-                    ('Men', false),
-                  ]) ...[
-                    Text(title, style: theme.textTheme.bodySmall),
-                    Row(
-                      spacing: 8,
-                      children: [
-                        for (final look in riderLooks)
-                          if (look.woman == woman)
-                            Expanded(child: _rider(theme, look)),
-                      ],
+          ]),
+          if (_famous.isNotEmpty)
+            _card(theme, 'Famous routes', [
+              _steepness(theme),
+              for (final (level, name, means) in const [
+                (RouteLevel.easy, 'Easy', 'flat or downhill'),
+                (RouteLevel.medium, 'Medium', 'flat with some climbing'),
+                (RouteLevel.hard, 'Hard', 'long climbs'),
+              ]) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 2),
+                  child: Text(
+                    '$name · $means',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.primary,
                     ),
-                  ],
-                  Text('Jersey', style: theme.textTheme.bodySmall),
-                  Wrap(
-                    spacing: 4,
-                    children: [
-                      _jersey(theme, null, 'Own jersey'),
-                      for (final (i, color) in jerseyColors.indexed)
-                        _jersey(theme, color, _jerseyNames[i]),
-                    ],
                   ),
-                ],
-              ),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text('Riding your own GPX files comes next.'),
-          ),
+                ),
+                for (final famous in _famous)
+                  if (famous.level == level) _famousRow(theme, famous),
+              ],
+            ]),
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
             child: Text(
               'Roads © OpenStreetMap contributors. Heights from Copernicus.',
               style: theme.textTheme.bodySmall,
@@ -175,6 +213,22 @@ class _RoutesScreenState extends State<RoutesScreen> {
       ),
     );
   }
+
+  Widget _card(ThemeData theme, String title, List<Widget> children) => Card(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 6),
+            child: Text(title, style: theme.textTheme.titleLarge),
+          ),
+          ...children,
+        ],
+      ),
+    ),
+  );
 
   /// What the colours of the little profiles mean.
   Widget _steepness(ThemeData theme) => Padding(
@@ -205,40 +259,91 @@ class _RoutesScreenState extends State<RoutesScreen> {
     ),
   );
 
-  /// One climb to tap and ride.
-  Widget _climb(ThemeData theme, NamedRoute climb) {
-    final track = climb.track;
-    final rise = track.elevation(track.length) - track.elevation(0);
+  Widget _famousRow(ThemeData theme, FamousRoute famous) {
+    final route = famous.route;
+    if (route == null) {
+      return _row(
+        theme,
+        name: famous.name,
+        about:
+            '${famous.place} · about ${famous.about} km · not downloaded yet',
+      );
+    }
+    return _row(
+      theme,
+      route: route,
+      name: route.name,
+      about: '${famous.place} · ${_size(route)}',
+      end: const Icon(Icons.play_arrow),
+    );
+  }
+
+  Widget _ownRow(ThemeData theme, NamedRoute route) {
+    final level = switch (route.level) {
+      RouteLevel.easy => 'Easy',
+      RouteLevel.medium => 'Medium',
+      _ => 'Hard',
+    };
+    return _row(
+      theme,
+      route: route,
+      name: route.name,
+      about: '$level · ${_size(route)}',
+      end: IconButton(
+        tooltip: 'Delete ${route.name}',
+        icon: const Icon(Icons.delete_outline),
+        onPressed: () => _delete(route),
+      ),
+    );
+  }
+
+  String _size(NamedRoute route) =>
+      '${(route.track.length / 1000).toStringAsFixed(1)} km · '
+      '${route.track.ascentLeft(0).round()} m up';
+
+  /// One route to tap and ride; without a [route] it can only be seen.
+  Widget _row(
+    ThemeData theme, {
+    NamedRoute? route,
+    required String name,
+    required String about,
+    Widget? end,
+  }) {
+    final faded = route == null ? theme.disabledColor : null;
     return Semantics(
-      button: true,
+      button: route != null,
       child: InkWell(
-        onTap: () => widget.onStart(climb),
+        onTap: route == null ? null : () => widget.onStart(route),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           child: Row(
             spacing: 12,
             children: [
               SizedBox(
                 width: 64,
                 height: 36,
-                child: CustomPaint(painter: _Outline(climb)),
+                child: route == null
+                    ? null
+                    : CustomPaint(painter: _Outline(route)),
               ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(climb.name, style: theme.textTheme.titleMedium),
                     Text(
-                      '${climb.country} · '
-                      '${(track.length / 1000).toStringAsFixed(1)} km · '
-                      '${(rise / track.length * 100).toStringAsFixed(1)} % · '
-                      '${track.ascentLeft(0).round()} m up',
-                      style: theme.textTheme.bodySmall,
+                      name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: faded,
+                      ),
+                    ),
+                    Text(
+                      about,
+                      style: theme.textTheme.bodySmall?.copyWith(color: faded),
                     ),
                   ],
                 ),
               ),
-              const Icon(Icons.play_arrow),
+              SizedBox.square(dimension: 40, child: Center(child: end)),
             ],
           ),
         ),
@@ -260,100 +365,6 @@ class _RoutesScreenState extends State<RoutesScreen> {
       ],
     ),
   );
-
-  Widget _rider(ThemeData theme, RiderLook look) {
-    final chosen = look.id == _choice.look;
-    return Semantics(
-      button: true,
-      selected: chosen,
-      label: '${look.woman ? 'Woman' : 'Man'}, ${look.name}',
-      excludeSemantics: true,
-      child: InkWell(
-        key: ValueKey(look.id),
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _choose(RiderChoice(look.id, _choice.jersey)),
-        child: Ink(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            color: chosen ? theme.colorScheme.secondaryContainer : null,
-            border: Border.all(
-              width: 2,
-              color: chosen ? theme.colorScheme.primary : Colors.transparent,
-            ),
-          ),
-          child: Column(
-            children: [
-              SizedBox(
-                height: 92,
-                width: double.infinity,
-                child: CustomPaint(
-                  painter: _Portrait(look, _choice.jersey ?? look.jersey),
-                ),
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(look.name, style: theme.textTheme.bodySmall),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  static const _jerseyNames = [
-    'Green jersey',
-    'Red jersey',
-    'Blue jersey',
-    'Orange jersey',
-    'Pink jersey',
-    'Purple jersey',
-  ];
-
-  Widget _jersey(ThemeData theme, int? color, String name) {
-    final chosen = color == _choice.jersey;
-    return Semantics(
-      button: true,
-      selected: chosen,
-      label: name,
-      excludeSemantics: true,
-      child: Tooltip(
-        message: name,
-        child: InkResponse(
-          onTap: () => _choose(RiderChoice(_choice.look, color)),
-          child: SizedBox.square(
-            dimension: 44,
-            child: Center(
-              child: Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: color == null ? null : Color(color),
-                  gradient: color != null
-                      ? null
-                      : const SweepGradient(
-                          colors: [
-                            Color(0xff1d9e75),
-                            Color(0xffd8362f),
-                            Color(0xff7a4fd0),
-                            Color(0xffe8dcc0),
-                            Color(0xff1d9e75),
-                          ],
-                        ),
-                  border: Border.all(
-                    width: 3,
-                    color: chosen ? Colors.white : Colors.transparent,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 const _routeData =
@@ -366,29 +377,6 @@ const _routeData =
     'delegation do not incur any liability for any use of the Copernicus '
     'WorldDEM-30.';
 
-/// A rider seen from behind, as tall as there is room.
-class _Portrait extends CustomPainter {
-  _Portrait(this.look, this.jersey);
-
-  final RiderLook look;
-  final int jersey;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final k = size.height / riderBox.height;
-    canvas
-      ..save()
-      ..translate(size.width / 2, 0)
-      ..scale(k)
-      ..translate(-riderFoot.dx, -riderBox.top);
-    paintRider(canvas, look, Color(jersey), 0.1);
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_Portrait old) => old.look != look || old.jersey != jersey;
-}
-
 /// The route from the side, small.
 class _Outline extends CustomPainter {
   _Outline(this.route);
@@ -399,9 +387,10 @@ class _Outline extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final track = route.track;
     final low = track.lowest;
-    final rise = track.highest - low;
+    // Small differences in height must not look like mountains.
+    final rise = max(200.0, track.highest - low);
     double y(double s) =>
-        size.height - (track.elevation(s) - low) / rise * (size.height - 4);
+        size.height - 5 - (track.elevation(s) - low) / rise * (size.height - 7);
     const parts = 56;
     final piece = track.length / parts;
     for (var i = 0; i < parts; i++) {

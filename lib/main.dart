@@ -8,6 +8,8 @@ import 'app.dart';
 import 'ble/universal_ble_transport.dart';
 import 'rides/phone_ride_exporter.dart';
 import 'rides/ride_store.dart';
+import 'routes/pick_gpx.dart';
+import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
 
 void main() {
@@ -20,6 +22,11 @@ void main() {
       }),
       exporter: PhoneRideExporter(),
       settings: FileSettingsStore(getApplicationSupportDirectory),
+      routes: FileRouteStore(() async {
+        final support = await getApplicationSupportDirectory();
+        return Directory('${support.path}/routes');
+      }),
+      pickRoute: pickGpxFile,
       keepAwake: (on) => WakelockPlus.toggle(enable: on),
     ),
   );
