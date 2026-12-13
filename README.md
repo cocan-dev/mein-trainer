@@ -29,6 +29,21 @@ With an Android phone connected over USB (USB debugging on):
 flutter run --release
 ```
 
+## Build the app
+
+Once, make the key that signs it (it asks you for a password):
+
+```
+.\tool\make_signing_key.ps1
+```
+
+Keep a copy of the key file and the password away from the computer: an update only installs over an app signed with
+the same key. Then:
+
+```
+flutter build apk --release --target-platform android-arm64
+```
+
 ## Test
 
 ```

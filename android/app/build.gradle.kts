@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -7,6 +9,14 @@ plugins {
 // `--android-project-arg=idSuffix=speedtest` builds a copy of the app that
 // installs beside the real one.
 val idSuffix = project.findProperty("idSuffix") as String?
+
+// The key that signs the app, made once by tool/make_signing_key.ps1. Without
+// it a release is signed with this computer's debug key, which is enough to try
+// the code but will not install over an app signed with the real one.
+val keyFile = rootProject.file("key.properties")
+val releaseKey = Properties().apply {
+    if (keyFile.exists()) keyFile.reader().use { load(it) }
+}
 
 android {
     namespace = "org.meintrainer.mein_trainer"
@@ -47,11 +57,21 @@ android {
         }
     }
 
+    signingConfigs {
+        if (keyFile.exists()) {
+            create("release") {
+                storeFile = file(releaseKey.getProperty("storeFile"))
+                storePassword = releaseKey.getProperty("storePassword")
+                keyAlias = releaseKey.getProperty("keyAlias")
+                keyPassword = releaseKey.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release")
+                ?: signingConfigs.getByName("debug")
         }
     }
 }
