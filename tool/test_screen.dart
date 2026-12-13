@@ -1,0 +1,193 @@
+/// Every way of riding, one tap away, with a pretend rider who does just that.
+/// Only in the browser preview.
+library;
+
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:mein_trainer/ble/ble_transport.dart';
+import 'package:mein_trainer/heart_rate/heart_rate_monitor.dart';
+import 'package:mein_trainer/rides/ride.dart';
+import 'package:mein_trainer/rides/ride_exporter.dart';
+import 'package:mein_trainer/rides/ride_store.dart';
+import 'package:mein_trainer/routes/route_ride.dart';
+import 'package:mein_trainer/routes/route_track.dart';
+import 'package:mein_trainer/settings/settings_store.dart';
+import 'package:mein_trainer/trainer/trainer_controller.dart';
+import 'package:mein_trainer/ui/ride_screen.dart';
+import 'package:mein_trainer/ui/route_ride_screen.dart';
+import 'package:mein_trainer/ui/summary_screen.dart';
+import 'package:mein_trainer/workouts/workout.dart';
+
+import 'pretend_trainer.dart';
+
+/// Name, what to look for, the slope of the test road, and the rider.
+const _movements = <(String, String, double, Effort)>[
+  ('Rolling', 'Flat road, steady pedaling', 0, (watts: 160, rpm: 88, kmh: 30)),
+  ('Climbing, seated', '6 % uphill', 6, (watts: 190, rpm: 80, kmh: 15)),
+  (
+    'Out of the saddle',
+    '10 % uphill, slow and hard',
+    10,
+    (watts: 260, rpm: 58, kmh: 11),
+  ),
+  ('Sprinting', 'All out on the flat', 0, (watts: 420, rpm: 105, kmh: 46)),
+  (
+    'Downhill, not pedaling',
+    '6 % down, tucked in',
+    -6,
+    (watts: 0, rpm: 0, kmh: 48),
+  ),
+];
+
+/// Ten kilometres at one slope, winding a little.
+NamedRoute _road(String name, double percent) => NamedRoute(
+  'test-$percent',
+  name,
+  RouteTrack(
+    spacing: 100,
+    elevations: [for (var i = 0; i <= 100; i++) 800 + i * percent],
+    headings: [for (var i = 0; i <= 100; i++) 0.7 * sin(i / 5)],
+  ),
+);
+
+class TestScreen extends StatefulWidget {
+  const TestScreen({
+    super.key,
+    required this.ble,
+    required this.store,
+    required this.exporter,
+    required this.settings,
+  });
+
+  final PretendTrainer ble;
+  final RideStore store;
+  final RideExporter exporter;
+  final SettingsStore settings;
+
+  @override
+  State<TestScreen> createState() => _TestScreenState();
+}
+
+class _TestScreenState extends State<TestScreen> {
+  late final _trainer = TrainerController(widget.ble);
+  late final _heartRate = HeartRateMonitor(widget.ble);
+
+  @override
+  void initState() {
+    super.initState();
+    _heartRate.use(const FoundDevice('strap', 'Polar H10 (pretend)'));
+  }
+
+  /// Connects and rides, as the Ride tab would.
+  Future<void> _ride({
+    NamedRoute? route,
+    Workout? workout,
+    Effort? effort,
+    bool sleepy = false,
+  }) async {
+    widget.ble.act(effort: effort, sleepy: sleepy);
+    await _trainer.connect('preview');
+    if (!mounted || _trainer.link.value != LinkState.connected) return;
+    final navigator = Navigator.of(context);
+    final ride = await navigator.push(
+      MaterialPageRoute<Ride>(
+        builder: (_) => route != null
+            ? RouteRideScreen(
+                route: route,
+                trainer: _trainer,
+                heartRate: _heartRate,
+                store: widget.store,
+                exporter: widget.exporter,
+                settings: widget.settings,
+                keepAwake: (_) async {},
+              )
+            : RideScreen(
+                trainer: _trainer,
+                heartRate: _heartRate,
+                store: widget.store,
+                exporter: widget.exporter,
+                settings: widget.settings,
+                keepAwake: (_) async {},
+                workout: workout,
+              ),
+      ),
+    );
+    if (ride == null || !mounted) return;
+    await navigator.push(
+      MaterialPageRoute<void>(
+        builder: (_) => SummaryScreen(
+          ride: ride,
+          store: widget.store,
+          exporter: widget.exporter,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Test screen')),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          const Text(
+            'Tap one to ride it with a pretend rider. The ✕ at the top brings '
+            'you back here.',
+          ),
+          _card('Rider movements', [
+            for (final (name, about, percent, effort) in _movements)
+              _entry(
+                name,
+                about,
+                () => _ride(route: _road(name, percent), effort: effort),
+              ),
+          ]),
+          _card('Without the power supply', [
+            _entry(
+              'Trainer switches off',
+              'Rides 10 s, sleeps 8 s, then connects again by itself',
+              () => _ride(route: _road('Sleepy trainer', 0), sleepy: true),
+            ),
+          ]),
+          _card('Other ways to ride', [
+            _entry('Slope ride', 'You set the slope with − and +', _ride),
+            _entry(
+              'Workout: 30/30s',
+              'The trainer sets the power',
+              () => _ride(
+                workout: workouts.singleWhere((w) => w.name == '30/30s'),
+              ),
+            ),
+            _entry(
+              'Fitness test',
+              'Ramps up until you stop',
+              () => _ride(workout: rampTest),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _card(String title, List<Widget> entries) => Card(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+          child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+        ),
+        ...entries,
+      ],
+    ),
+  );
+
+  Widget _entry(String name, String about, VoidCallback onTap) => ListTile(
+    title: Text(name),
+    subtitle: Text(about),
+    trailing: const Icon(Icons.play_arrow),
+    onTap: onTap,
+  );
+}

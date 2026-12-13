@@ -10,6 +10,15 @@ import 'settings/settings_store.dart';
 import 'trainer/trainer_controller.dart';
 import 'ui/home_screen.dart';
 
+/// How the app looks.
+final appTheme = ThemeData(
+  fontFamily: 'Outfit',
+  colorScheme: ColorScheme.fromSeed(
+    seedColor: Colors.teal,
+    brightness: Brightness.dark,
+  ),
+);
+
 class TrainerApp extends StatefulWidget {
   const TrainerApp({
     super.key,
@@ -68,13 +77,7 @@ class _TrainerAppState extends State<TrainerApp> {
     return MaterialApp(
       title: 'Mein Trainer',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        fontFamily: 'Outfit',
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.teal,
-          brightness: Brightness.dark,
-        ),
-      ),
+      theme: appTheme,
       home: HomeScreen(
         ble: widget.ble,
         trainer: _trainer,
