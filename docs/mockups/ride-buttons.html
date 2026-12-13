@@ -38,6 +38,7 @@
   .ring.stop { background: #5a2733; }
   .ring.stop button { background: radial-gradient(circle at 35% 28%, #ff8a8d, #d8363f 75%); }
   .ring.small { width: 74px; height: 74px; padding: 4px; }
+  .ring.small, .flat .ring:not(.go):not(.stop) { background: #2c2f55; }
 
   /* B: one wide bar */
   .bar { height: 68px; border-radius: 34px; flex: 1; gap: 10px; font-size: 20px !important; font-weight: 700; letter-spacing: .3px; }
@@ -74,7 +75,7 @@
     stop: '<svg class="icon" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="2.5"/></svg>'
   };
   const styles = [
-    { id: 'a', name: 'A · Progress ring', text: 'The ring around Pause fills up as you get further along the route.' },
+    { id: 'a', name: 'A · Progress ring', text: 'The ring around Pause fills up as you get further along the route. A slope ride has no end, so its ring stays plain.' },
     { id: 'b', name: 'B · Wide bar', text: 'One big bar, the easiest to hit with tired, sweaty hands.' },
     { id: 'c', name: 'C · Glowing buttons', text: 'Bright colours. Resume gently pulses so you notice you are paused.' }
   ];
@@ -106,7 +107,7 @@
       const paused = state[s.id];
       const middle = paused ? button(s.id, 'go', 'Resume') + button(s.id, 'stop', 'End ride') : button(s.id, 'pause', 'Pause');
       const controls = slope && !paused ? step(s.id, '−') + middle + step(s.id, '+') : middle;
-      return `<section class="${s.id}"><h2>${s.name}</h2><p>${s.text}</p><div class="panel">${profile}${numbers}<div class="controls">${controls}</div></div></section>`;
+      return `<section class="${s.id}${slope ? ' flat' : ''}"><h2>${s.name}</h2><p>${s.text}</p><div class="panel">${profile}${numbers}<div class="controls">${controls}</div></div></section>`;
     }).join('');
   }
   document.addEventListener('click', e => {
