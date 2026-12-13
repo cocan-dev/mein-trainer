@@ -580,7 +580,10 @@ function paintMap(canvas, follow) {
   const dot = (px_, py, r, col) => { oval(c, px_, py, (r+2.5)/k, (r+2.5)/k, '#fff'); oval(c, px_, py, r/k, r/k, col); };
   if (state.fun.chase) ride.rivals.forEach(r => { const j = clamp(Math.round(r.d/SPACING), 0, N); dot(mx(j), my(j), 4, r.jersey); });
   const g = clamp(Math.round((ride.d + ride.ghost)/SPACING), 0, N); dot(mx(g), my(g), 4, '#8f9bd0');
-  dot(x, y, 7, '#1d9e75');
+  // You are an arrow, pointing the way you ride.
+  c.save(); c.translate(x, y); c.rotate(at(head, ride.d)); c.scale(1/k, 1/k);
+  c.beginPath(); c.moveTo(0, -12); c.lineTo(9, 9); c.lineTo(0, 4); c.lineTo(-9, 9); c.closePath();
+  c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.stroke(); c.fillStyle = '#1d9e75'; c.fill(); c.restore();
   // Names stay upright and readable however the map is turned.
   if (w > 150) for (const [name, f] of PLACES) {
     const j = Math.round(f*N);

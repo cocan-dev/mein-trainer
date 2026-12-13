@@ -180,8 +180,29 @@ class RouteMapPainter extends CustomPainter {
     for (final other in motion.others) {
       dot(map.spot(other.distance), 3, other.faded ? _ghost : other.jersey);
     }
-    dot(here, 5.5, _mine);
-    canvas.restore();
+    // You are an arrow, pointing the way you ride.
+    final arrow = Path()
+      ..moveTo(0, -12)
+      ..lineTo(9, 9)
+      ..lineTo(0, 4)
+      ..lineTo(-9, 9)
+      ..close();
+    canvas
+      ..save()
+      ..translate(here.dx, here.dy)
+      ..rotate(track.heading(d))
+      ..scale(1 / k)
+      ..drawPath(
+        arrow,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4
+          ..strokeJoin = StrokeJoin.round
+          ..color = Colors.white,
+      )
+      ..drawPath(arrow, Paint()..color = _mine)
+      ..restore()
+      ..restore();
   }
 
   @override
