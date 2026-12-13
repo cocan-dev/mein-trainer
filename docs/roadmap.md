@@ -89,6 +89,16 @@ best ride. The famous list has three lengths each of easy, medium and hard.
 
 **Needs:** chapter 6. This is the largest chapter and may be split.
 
+Part 1 is drawing a route. Screen designs to pick from are in `docs/mockups/draw-route.html`. Services checked on
+2026-12-13:
+
+- Map: OpenFreeMap. Free without a key; lets users save areas for offline use, up to 3,000 tiles or 50 MB a time.
+- Roads: the OpenStreetMap routing server run by FOSSGIS (routing.openstreetmap.de), bicycle profile. One request a
+  second, no heavy use. Its full terms page could not be read; read it before the app is given to others.
+- Heights and town search: Open-Meteo, on the same terms as the weather. Heights are on a 90 m grid.
+- Not used: the public BRouter server publishes no permission for apps, and tile.openstreetmap.org forbids offline use.
+- Drawing sends the tapped points to the routing server, which keeps them in its logs.
+
 ## 9. Power meter
 
 - Connect a separate Bluetooth power meter.
