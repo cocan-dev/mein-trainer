@@ -75,6 +75,10 @@ class _ScanScreenState extends State<ScanScreen> {
   Timer? _scanTimer;
   bool _scanning = false;
   String? _connectingTo;
+
+  /// The trainer held ready for a ride, kept while it is looked for again.
+  FoundDevice? _device;
+  bool _riding = false;
   String? _problem;
   String? _details;
 
@@ -85,7 +89,29 @@ class _ScanScreenState extends State<ScanScreen> {
   @override
   void initState() {
     super.initState();
+    widget.trainer.link.addListener(_onLink);
+    widget.trainer.reconnecting.addListener(_onLink);
     _startScan();
+  }
+
+  /// Whether a trainer is connected, or about to be again.
+  bool get _held =>
+      _device != null &&
+      (widget.trainer.link.value == LinkState.connected ||
+          widget.trainer.reconnecting.value);
+
+  /// A trainer found again after a dropout starts what was waiting for it.
+  void _onLink() {
+    if (!mounted) return;
+    setState(() {});
+    if (_planned &&
+        _connectingTo == null &&
+        widget.visible &&
+        widget.trainer.link.value == LinkState.connected &&
+        _device != null &&
+        (ModalRoute.of(context)?.isCurrent ?? false)) {
+      _ride();
+    }
   }
 
   bool get _planned => widget.workout != null || widget.route != null;
@@ -100,6 +126,15 @@ class _ScanScreenState extends State<ScanScreen> {
       return;
     }
     if (_connectingTo != null) return;
+    if (_held) {
+      // Ready already; nothing can be opened in the middle of a build.
+      if (widget.trainer.link.value == LinkState.connected) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _planned) _ride();
+        });
+      }
+      return;
+    }
     _mayAutoConnect = true;
     if (_found.length == 1) {
       _connect(_found.values.single);
@@ -110,6 +145,8 @@ class _ScanScreenState extends State<ScanScreen> {
 
   @override
   void dispose() {
+    widget.trainer.link.removeListener(_onLink);
+    widget.trainer.reconnecting.removeListener(_onLink);
     _scanTimer?.cancel();
     _scan?.cancel();
     super.dispose();
@@ -198,16 +235,34 @@ class _ScanScreenState extends State<ScanScreen> {
     });
     await widget.trainer.connect(device.id);
     if (!mounted) return;
-    setState(() => _connectingTo = null);
     if (widget.trainer.link.value != LinkState.connected) {
+      _connectingTo = null;
       setState(() {
         _problem = widget.trainer.problem.value;
         _details = widget.trainer.problemDetails;
       });
       return;
     }
+    setState(() {
+      _connectingTo = null;
+      _device = device;
+    });
     await _remember(device);
-    if (!mounted) return;
+    // A free ride waits to be asked for; a picked one starts right away.
+    if (mounted && _planned) await _ride();
+  }
+
+  /// Lets go of the trainer, so that another one or another app can have it.
+  Future<void> _letGo() async {
+    _device = null;
+    await widget.trainer.disconnect();
+    if (mounted) await _startScan();
+  }
+
+  /// Rides what was picked, or freely, and shows the summary afterwards.
+  Future<void> _ride() async {
+    if (_riding || widget.trainer.link.value != LinkState.connected) return;
+    _riding = true;
     final navigator = Navigator.of(context);
     final ride = await navigator.push(
       MaterialPageRoute<Ride>(
@@ -249,6 +304,9 @@ class _ScanScreenState extends State<ScanScreen> {
     if (!mounted) return;
     // A ride may have been saved, or the FTP changed.
     await widget.library.refresh();
+    _riding = false;
+    // The ride screens let go of the trainer on the way out.
+    _device = null;
     if (mounted) await _startScan();
   }
 
@@ -265,10 +323,12 @@ class _ScanScreenState extends State<ScanScreen> {
                 builder: (context, box) => Center(
                   child: SingleChildScrollView(
                     // No artwork where it would push Connect out of sight.
-                    child: _trainerState(
-                      context,
-                      art: box.maxHeight > 360 && _problem == null,
-                    ),
+                    child: _held
+                        ? _ready(context, art: box.maxHeight > 360)
+                        : _trainerState(
+                            context,
+                            art: box.maxHeight > 360 && _problem == null,
+                          ),
                   ),
                 ),
               );
@@ -341,6 +401,34 @@ class _ScanScreenState extends State<ScanScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// The trainer is here: a free ride is one tap away.
+  Widget _ready(BuildContext context, {required bool art}) {
+    final theme = Theme.of(context);
+    final lost = widget.trainer.link.value != LinkState.connected;
+    return Column(
+      spacing: 16,
+      children: [
+        if (art) const _TrainerIcon(),
+        Text(_device!.name, style: theme.textTheme.headlineSmall),
+        Text(
+          lost
+              ? 'Trainer lost. Pedal a few turns: it connects again by itself.'
+              : 'Connected',
+          textAlign: TextAlign.center,
+        ),
+        SizedBox(
+          width: double.infinity,
+          height: 56,
+          child: FilledButton(
+            onPressed: lost ? null : _ride,
+            child: Text(!_planned ? 'Start free ride' : 'Start'),
+          ),
+        ),
+        TextButton(onPressed: _letGo, child: const Text('Disconnect')),
+      ],
     );
   }
 

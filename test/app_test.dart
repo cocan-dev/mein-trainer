@@ -16,6 +16,7 @@ import 'memory_ride_store.dart';
 import 'memory_route_store.dart';
 import 'memory_settings.dart';
 import 'ride_samples.dart';
+import 'road.dart';
 
 TrainerApp app(
   FakeTrainer fake, {
@@ -58,6 +59,11 @@ void main() {
 
     await tester.tap(find.text('Connect'));
     await tester.pumpAndSettle();
+    // Connected, and waiting to be asked.
+    expect(fake.connected, isTrue);
+    expect(find.text('Slope ride'), findsNothing);
+    await tester.tap(find.text('Start free ride'));
+    await tester.pumpAndSettle();
     expect(find.text('Slope ride'), findsOneWidget);
 
     fake.ride(kmh: 27.5, rpm: 88, watts: 231);
@@ -97,6 +103,11 @@ void main() {
 
       await tester.tap(find.text('Connect'));
       await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Start free ride'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start free ride'));
+      await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
       expect(find.byTooltip('Steeper'), findsOneWidget);
@@ -108,6 +119,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Connect'));
     await tester.pumpAndSettle();
+    // A picked workout or route has started by itself; a free ride waits.
+    final start = find.text('Start free ride');
+    if (start.evaluate().isNotEmpty) {
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> pedal(WidgetTester tester, FakeTrainer fake) async {
@@ -352,14 +369,67 @@ void main() {
       ..devices[DeviceRole.trainer] = const FoundDevice('neo', 'Tacx');
     await tester.pumpWidget(app(fake, settings: settings));
     await tester.pumpAndSettle();
+    expect(fake.connected, isTrue);
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.text('Slope ride'), findsNothing);
+
+    await tap(tester, find.text('Start free ride'));
     expect(find.text('Slope ride'), findsOneWidget);
 
-    // Ending the ride must not start the next one.
+    // Ending the ride must not connect again by itself.
     await tap(tester, find.byTooltip('End ride'));
     await tap(tester, find.widgetWithText(FilledButton, 'End ride'));
 
     expect(find.text('Connect'), findsOneWidget);
     expect(fake.connected, isFalse);
+  });
+
+  testWidgets('a route picked while connected starts right away', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(412, 915)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = FakeTrainer();
+    final routes = MemoryRouteStore();
+    await routes.add((id: 'own-1', name: 'North', gpx: road([(3000, 2)])));
+    await tester.pumpWidget(app(fake, routes: routes));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Connect'));
+    expect(find.text('Start free ride'), findsOneWidget);
+
+    await tap(tester, find.text('Routes'));
+    await tap(tester, find.text('North'));
+
+    expect(find.text('Pause'), findsOneWidget);
+    expect(find.text('3.0 km'), findsOneWidget);
+  });
+
+  testWidgets('a trainer lost before the ride is waited for', (tester) async {
+    final fake = FakeTrainer();
+    await tester.pumpWidget(app(fake));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Connect'));
+
+    fake.connectError = StateError('asleep');
+    fake.drop();
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('Trainer lost'), findsOneWidget);
+    final start = find.widgetWithText(FilledButton, 'Start free ride');
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+
+    fake.connectError = null;
+    await tester.pump(TrainerController.retryAfter * 2);
+    await tester.pumpAndSettle();
+    expect(find.text('Connected'), findsOneWidget);
+    expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+    expect(find.text('Slope ride'), findsNothing);
+
+    await tap(tester, find.text('Disconnect'));
+    expect(fake.connected, isFalse);
+    expect(find.text('Connect'), findsOneWidget);
   });
 
   testWidgets('the trainer is told the saved weight', (tester) async {
