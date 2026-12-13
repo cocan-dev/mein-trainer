@@ -66,6 +66,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
   var _running = Duration.zero;
   Duration? _begun;
   var _refresh = 60.0;
+  var _details = false;
 
   @override
   void initState() {
@@ -199,32 +200,60 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
     ),
   );
 
-  /// The speed figures: since the start, and over the last five seconds.
+  /// Says in words whether the phone keeps up; a tap shows the figures.
   Widget _readout() {
-    final seconds = _running.inMicroseconds / Duration.microsecondsPerSecond;
-    final rate = seconds > 1 ? _all.frames / seconds : 0;
+    // Frames in the last five seconds, so that time spent out of sight does
+    // not count against the phone.
+    final rate = _shown.frames / 5;
+    final smooth = _shown.latePercent < 1 && rate > _refresh * 0.9;
     String line(String name, FrameStats s) =>
         '$name  late ${s.latePercent.toStringAsFixed(1)} %\n'
         '  numbers ${s.build.toStringAsFixed(1)} '
         '(${s.buildSlow.toStringAsFixed(1)}) ms\n'
         '  drawing ${s.raster.toStringAsFixed(1)} '
         '(${s.rasterSlow.toStringAsFixed(1)}) ms';
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: const Color(0xee000000),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(10),
-        child: Text(
-          'screen ${_refresh.round()} Hz, got ${rate.toStringAsFixed(0)} fps\n'
-          'running ${_clock(_running)}\n'
-          '${line('All', _all)}\n'
-          '${line('Now', _shown)}',
-          style: const TextStyle(
-            fontSize: 13,
-            color: Colors.white,
-            fontFeatures: [FontFeature.tabularFigures()],
+    final (verdict, color) = _shown.frames == 0
+        ? ('Measuring…', Colors.white)
+        : smooth
+        ? ('Smooth', const Color(0xff2fd39a))
+        : ('Not smooth', const Color(0xffffa04d));
+    const style = TextStyle(
+      fontSize: 13,
+      color: Colors.white,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
+    return GestureDetector(
+      onTap: () => setState(() => _details = !_details),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: const Color(0xee000000),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                verdict,
+                style: style.copyWith(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+              Text(
+                '${rate.round()} of ${_refresh.round()} pictures a second\n'
+                '${_all.latePercent.toStringAsFixed(1)} % late '
+                'in ${_clock(_running)}',
+                style: style,
+              ),
+              if (_details)
+                Text(
+                  '${line('All', _all)}\n${line('Now', _shown)}',
+                  style: style,
+                ),
+            ],
           ),
         ),
       ),
