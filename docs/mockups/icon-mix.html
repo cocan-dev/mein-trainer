@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rider icon: your three and mixes</title>
+<style>
+  @font-face { font-family: Outfit; src: url('app/assets/assets/fonts/Outfit.ttf'), url('../../assets/fonts/Outfit.ttf'); }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0b0c1a; color: #fff; font-family: Outfit, system-ui, sans-serif; padding: 16px 12px 40px; }
+  main { max-width: 420px; margin: 0 auto; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  h2 { font-size: 15px; }
+  p { color: #c9c6e8; font-size: 14px; line-height: 1.45; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  section { background: #171936; border-radius: 18px; padding: 14px 8px; text-align: center; }
+  svg { display: block; margin: 8px auto 0; }
+  .home { margin-top: 12px; border-radius: 22px; padding: 18px 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px 6px; }
+  .dark { background: linear-gradient(160deg, #35506b, #101820); }
+  .light { background: linear-gradient(160deg, #e9ddc8, #b9cfe0); color: #14202e; }
+  .app { font-size: 11px; text-align: center; }
+  .app svg, .app i { display: block; width: 56px; height: 56px; margin: 0 auto 6px; border-radius: 50%; }
+  .app i { background: #80808055; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Your three, and four mixes</h1>
+  <p>The top three are yours. The four below mix their colours. At the bottom, all seven on a dark and on a light home screen.</p>
+  <div class="grid" id="colours"></div>
+  <div class="home dark" id="dark"></div>
+  <div class="home light" id="light"></div>
+</main>
+<script>
+  const steep = ['#f2d34b', '#f29d4b', '#ec6a3c', '#d8363f'];
+  // Name, background from top left to bottom right, rider, road.
+  const night = ['#262a57', '#0f1128'], sunset = ['#ff8a4c', '#c22d5b'], light = ['#fffaf0', '#efe6d2'];
+  const colours = [
+    ['1 · Night climb', night, '#ffffff', steep],
+    ['2 · Sunset', sunset, '#ffffff', '#ffe08a'],
+    ['7 · Light', light, '#1d2149', '#ec6a3c'],
+    ['9 · Night, sunset rider', night, ['#ffb04c', '#e8467a'], '#ffffff'],
+    ['10 · Sunset, night rider', ['#ffb257', '#ee5f6b'], '#1d2149', '#ffffff'],
+    ['11 · Light climb', light, '#1d2149', ['#eec31f', '#f29d4b', '#ec6a3c', '#d8363f']],
+    ['12 · Light, sunset rider', light, ['#f7813f', '#bd2a5e'], '#1d2149']
+  ];
+
+  let made = 0;
+  function icon([name, back, paint, road], size) {
+    const id = 'g' + made++;
+    // The rider is one colour, or fades from one to another.
+    const rider = Array.isArray(paint) ? `url(#r${id})` : paint;
+    const fade = Array.isArray(paint)
+      ? `<linearGradient id="r${id}" gradientUnits="userSpaceOnUse" x1="30" y1="30" x2="78" y2="70"><stop offset="0" stop-color="${paint[0]}"/><stop offset="1" stop-color="${paint[1]}"/></linearGradient>`
+      : '';
+    // One colour, or one for each stretch of the road.
+    const line = Array.isArray(road)
+      ? road.map((c, i) => `<path d="M${26 + i * 14} 74 L${40 + i * 14} 74" stroke="${c}" stroke-width="4" stroke-linecap="${i === 0 || i === 3 ? 'round' : 'butt'}"/>`).join('')
+      : `<path d="M26 74 L82 74" stroke="${road}" stroke-width="4"/>`;
+    return `<svg width="${size}" height="${size}" viewBox="18 18 72 72" role="img" aria-label="${name}">
+      <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${back[0]}"/><stop offset="1" stop-color="${back[1]}"/></linearGradient>${fade}</defs>
+      <circle cx="54" cy="54" r="36" fill="url(#${id})"/>
+      <g transform="rotate(-12 54 56)" stroke="${rider}" stroke-width="3.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="39" cy="62" r="10"/><circle cx="69" cy="62" r="10"/>
+        <path d="M39 62 L49 49 L63 49 L54 62 Z M49 49 L47 45 M63 49 L69 62"/>
+        <path d="M48 43 L60 35 L66 43 L72 44" stroke-width="4.6"/>
+        <path d="M49 44 L57 52 L53 62" stroke-width="4.6"/>
+        <circle cx="66" cy="30" r="5.5" fill="${rider}" stroke="none"/>
+        ${line}
+      </g></svg>`;
+  }
+
+  const card = c => `<section><h2>${c[0]}</h2>${icon(c, 120)}</section>`;
+  document.getElementById('colours').innerHTML = colours.slice(0, 3).map(card).join('') +
+    '<i></i>' + colours.slice(3).map(card).join('');
+  for (const id of ['dark', 'light']) {
+    document.getElementById(id).innerHTML = colours
+      .map(c => `<div class="app">${icon(c, 56)}${c[0].split(' ·')[0]}</div>`).join('');
+  }
+</script>
+</body>
+</html>
