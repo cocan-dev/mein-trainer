@@ -265,8 +265,7 @@ class _RoutesScreenState extends State<RoutesScreen> {
       return _row(
         theme,
         name: famous.name,
-        about:
-            '${famous.place} · about ${famous.about} km · coming soon',
+        about: '${famous.place} · about ${famous.about} km · coming soon',
       );
     }
     return _row(

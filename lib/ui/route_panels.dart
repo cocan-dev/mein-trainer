@@ -314,7 +314,8 @@ class RouteProfilePainter extends CustomPainter {
     final d = motion.distance;
     const left = 44.0, right = 10.0, above = 34.0, below = 16.0;
     final low = track.lowest;
-    final rise = max(50.0, track.highest - low);
+    // Small differences in height must not look like mountains.
+    final rise = max(200.0, track.highest - low);
     double x(double s) => left + s / track.length * (size.width - left - right);
     double y(double e) =>
         size.height - below - (e - low) / rise * (size.height - above - below);
