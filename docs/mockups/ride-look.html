@@ -39,6 +39,12 @@
   #section { bottom: 10px; display: none; width: 190px; }
   #bar { height: 7px; background: #2a2c45; border-radius: 4px; margin-top: 5px; overflow: hidden; }
   #bar i { display: block; height: 100%; background: #2fd39a; }
+  #moveName { position: absolute; right: 8px; bottom: 10px; background: #11132af2; border-radius: 10px; padding: 5px 10px; font-weight: 700; }
+  #phone.c #moveName { bottom: 236px; }
+  button.move { display: flex; flex-direction: column; align-items: center; width: 81px; padding: 2px 0 4px; font-size: 11px; line-height: 1.2; align-self: stretch; }
+  button.move canvas { width: 55px; height: 100px; }
+  button.move small { color: #9d9ac2; font-size: 10px; }
+  #moves b { width: 100%; }
   #pop { position: absolute; left: 0; right: 0; top: 24%; text-align: center; font-size: 30px; font-weight: 900;
          text-shadow: 0 3px 0 #000, 0 0 14px #000; opacity: 0; pointer-events: none; }
   #tip { position: absolute; display: none; background: #000; border-radius: 8px; padding: 4px 8px; font-size: 12px; pointer-events: none; white-space: nowrap; }
@@ -58,6 +64,7 @@
 </style>
 
 <div id="controls">
+  <div class="group" id="moves"><b>Movement</b></div>
   <div class="group" id="women"><b>Women</b></div>
   <div class="group" id="men"><b>Men</b></div>
   <div class="group" id="kit"><b>Jersey</b></div>
@@ -80,6 +87,7 @@
       <canvas id="mini"></canvas>
       <div class="card" id="chase"><strong id="gap"></strong><span class="small" id="place"></span></div>
       <div class="card" id="section"><div id="secName"></div><div class="small" id="secInfo"></div><div id="bar"><i></i></div></div>
+      <div id="moveName"></div>
       <div id="pop"></div>
     </div>
     <div id="profileBox"><canvas id="profile"></canvas><div id="tip"></div></div>
@@ -129,7 +137,7 @@ const RIDERS = {
   'm-classic': { label: 'Classic', woman: false, skin: '#e3b08c', style: 'short', hair: '#8c8c8c', jersey: '#e8dcc0', helmet: 'cap', lid: '#8c2f2a', shoulder: 30, waist: 19, hip: 18, thigh: 12, steel: true },
 };
 const KITS = [null, '#1d9e75', '#d8362f', '#2f6fd8', '#f0862f', '#d8508f'];
-const state = { who: 'w-climber', kit: null, layout: 'a', speed: 1,
+const state = { move: null, who: 'w-climber', kit: null, layout: 'a', speed: 1,
   fun: { crowd: true, chase: true, section: false, land: true } };
 
 // ---------- the rider, drawn once into pictures and then only shown ----------
@@ -159,17 +167,27 @@ function shape(c, pts, color) {
 const line = (c, x1, y1, x2, y2, w, color) => { c.beginPath(); c.moveTo(x1,y1); c.lineTo(x2,y2); c.lineWidth = w; c.strokeStyle = color; c.lineCap = 'round'; c.stroke(); };
 const oval = (c, x, y, rx, ry, color) => { c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fillStyle = color; c.fill(); };
 
-function drawRider(c, r, jersey, phase, standing) {
-  const turn = phase * Math.PI * 2;
-  const rock = standing ? Math.sin(turn) : 0;
-  const lift = standing ? 22 : 0;
-  const hipY = 158 - lift, shY = 100 - lift, headY = 74 - lift;
-  const sway = standing ? -rock * 9 : Math.sin(turn) * 1.6;
+// What sets each movement apart, seen from behind. lift: hips above the saddle. torso: hip to shoulder,
+// short when bent low. rock: how far the bike swings. sway: how far the body moves. hands: on the bar.
+const POSES = {
+  roll:   { lift: 0,  torso: 49, rock: 0,   sway: .8, hand: [37, 143], elbow: 11, head: 24, knee: 27 },
+  climb:  { lift: 0,  torso: 66, rock: 0,   sway: 5,  hand: [16, 138], elbow: 7,  head: 29, knee: 28 },
+  stand:  { lift: 22, torso: 61, rock: .06, sway: -6, hand: [37, 143], elbow: 8,  head: 25, knee: 27 },
+  sprint: { lift: 14, torso: 36, rock: .17, sway: -7, hand: [38, 158], elbow: 25, head: 17, knee: 29 },
+  tuck:   { lift: 5,  torso: 30, rock: 0,   sway: 0,  hand: [13, 141], elbow: -4, head: 13, knee: 15 },
+};
+
+function drawRider(c, r, jersey, phase, pose) {
+  const p = POSES[pose];
+  const flutter = phase * Math.PI * 2, turn = pose === 'tuck' ? 0 : flutter;   // no pedaling in the tuck
+  const rock = Math.sin(turn), lean = rock * p.rock;
+  const hipY = 158 - p.lift, shY = hipY - p.torso, headY = shY - p.head, squash = p.torso / 58;
+  const sway = Math.sin(turn) * p.sway;
   const cx = 100 + sway;
   const frame = r.steel ? '#b9c3cf' : '#23263a';
 
   // The bike leans under a rider who stands on the pedals.
-  c.save(); c.translate(100, 290); c.rotate(rock * .09); c.translate(-100, -290);
+  c.save(); c.translate(100, 290); c.rotate(lean); c.translate(-100, -290);
   line(c, 62, 138, 138, 138, 6, '#15161f');
   line(c, 62, 138, 60, 152, 6, '#15161f'); line(c, 138, 138, 140, 152, 6, '#15161f');
   c.restore();
@@ -177,8 +195,9 @@ function drawRider(c, r, jersey, phase, standing) {
   // Arms reach forward to the bar.
   for (const s of [-1, 1]) {
     const arm = r.woman ? .85 : 1;
-    const sx = cx + s * (r.shoulder - 3), ex = 100 + s * (r.shoulder + 14) + sway*.5, ey = shY + 27 + (standing ? s*rock*4 : 0);
-    const hx = 100 + s * 37 + rock*8, hy = 143;
+    const sx = cx + s * (r.shoulder - 3), ex = 100 + s * (r.shoulder + p.elbow) + sway*.5;
+    const hx = 100 + s * p.hand[0] + lean*(290 - p.hand[1]), hy = p.hand[1];
+    const ey = (shY + hy)/2 + 5;
     limb(c, ex, ey, 6*arm, hx, hy, 4.5*arm, r.skin);
     limb(c, sx, shY+6, 9*arm, ex, ey, 6*arm, r.skin);
     limb(c, sx, shY+6, 10*arm, sx + (ex-sx)*.55, shY+6 + (ey-shY-6)*.55, 8*arm, jersey);
@@ -189,10 +208,10 @@ function drawRider(c, r, jersey, phase, standing) {
   for (const s of [-1, 1]) {
     const a = turn + (s > 0 ? Math.PI : 0);
     const up = (1 + Math.sin(a)) / 2;                     // 1 at the top of the stroke
-    const footY = 268 - up * 46 + rock * s * 3;
-    const footX = 100 + s * 25 + rock * 7;
+    const footY = 268 - up * 46 + rock * s * p.rock * 30;
+    const footX = 100 + s * 25 + lean * (290 - footY);
     const hx = cx + s * (r.hip - 6), hy = hipY + s * Math.sin(turn) * 2.5;
-    const kx = 100 + s * (27 + up * 9) + sway*.4, ky = (hy + footY) / 2 - 2 - up * 13;
+    const kx = 100 + s * (p.knee + up * (pose === 'tuck' ? 0 : 9)) + sway*.4, ky = (hy + footY) / 2 - 2 - up * 13;
     const ax = footX, ay = footY - 12;
     limb(c, kx, ky, r.thigh*.62, ax, ay, 4.6, r.skin);
     oval(c, kx + (ax-kx)*.3 + s*1.5, ky + (ay-ky)*.3, r.thigh*.56, 16, r.skin);   // calf
@@ -207,7 +226,7 @@ function drawRider(c, r, jersey, phase, standing) {
   }
 
   // Seat.
-  c.save(); c.translate(100, 290); c.rotate(rock * .09); c.translate(-100, -290);
+  c.save(); c.translate(100, 290); c.rotate(lean); c.translate(-100, -290);
   line(c, 100, 168, 100, 204, 7, frame);
   line(c, 94, 236, 100, 196, 5, frame); line(c, 106, 236, 100, 196, 5, frame);
   shape(c, [88,165, 92,159, 108,159, 112,165, 108,173, 92,173, 88,165], r.steel ? '#8a5a35' : '#0f1018');
@@ -217,27 +236,28 @@ function drawRider(c, r, jersey, phase, standing) {
   const h = r.hip, w = r.shoulder;
   shape(c, [cx-h-2,hipY-12, cx-h-6,hipY+14, cx-8,hipY+16, cx,hipY+7, cx+8,hipY+16, cx+h+6,hipY+14, cx+h+2,hipY-12, cx+6,hipY-18, cx-6,hipY-18, cx-h-2,hipY-12], '#171a2e');
   const q = r.waist;
-  const back = [cx-h-1,hipY-8, cx-q,hipY-28, cx-w-3,shY+24, cx-w,shY+2, cx-w+4,shY-10, cx-12,shY-15, cx,shY-15,
-                cx+12,shY-15, cx+w-4,shY-10, cx+w,shY+2, cx+w+3,shY+24, cx+q,hipY-28, cx+h+1,hipY-8, cx+8,hipY-4, cx-8,hipY-4, cx-h-1,hipY-8];
+  const waistY = hipY - 28*squash, sideY = shY + 24*squash;
+  const back = [cx-h-1,hipY-8, cx-q,waistY, cx-w-3,sideY, cx-w,shY+2, cx-w+4,shY-10, cx-12,shY-15, cx,shY-15,
+                cx+12,shY-15, cx+w-4,shY-10, cx+w,shY+2, cx+w+3,sideY, cx+q,waistY, cx+h+1,hipY-8, cx+8,hipY-4, cx-8,hipY-4, cx-h-1,hipY-8];
   shape(c, back, jersey);
   c.save(); c.clip();
   const g = c.createLinearGradient(cx-w, 0, cx+w, 0);
   g.addColorStop(0, 'rgba(255,255,255,.25)'); g.addColorStop(.4, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,.4)');
   c.fillStyle = g; c.fillRect(0, 0, SW, SH);
   c.fillStyle = r.steel ? '#8c2f2a' : 'rgba(255,255,255,.85)';
-  c.fillRect(cx-60, shY+9, 120, r.steel ? 10 : 5);
-  if (r.steel) { c.fillStyle = '#23263a'; c.fillRect(cx-60, shY+22, 120, 4); }
+  c.fillRect(cx-60, shY+9*squash, 120, r.steel ? 10 : 5);
+  if (r.steel) { c.fillStyle = '#23263a'; c.fillRect(cx-60, shY+22*squash, 120, 4); }
   c.restore();
-  line(c, cx, shY-12, cx, hipY-28, 1.2, 'rgba(0,0,0,.25)');
-  line(c, cx-h+3, hipY-22, cx+h-3, hipY-22, 1.6, 'rgba(0,0,0,.4)');                // pockets
-  line(c, cx-h/3, hipY-22, cx-h/3, hipY-9, 1.2, 'rgba(0,0,0,.3)');
-  line(c, cx+h/3, hipY-22, cx+h/3, hipY-9, 1.2, 'rgba(0,0,0,.3)');
-  c.fillStyle = '#fff'; c.fillRect(cx-9, hipY-20, 18, 13);                          // number
-  c.fillStyle = '#15161f'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText('21', cx, hipY-10);
+  line(c, cx, shY-12, cx, waistY, 1.2, 'rgba(0,0,0,.25)');
+  line(c, cx-h+3, hipY-22*squash, cx+h-3, hipY-22*squash, 1.6, 'rgba(0,0,0,.4)');                // pockets
+  line(c, cx-h/3, hipY-22*squash, cx-h/3, hipY-9*squash, 1.2, 'rgba(0,0,0,.3)');
+  line(c, cx+h/3, hipY-22*squash, cx+h/3, hipY-9*squash, 1.2, 'rgba(0,0,0,.3)');
+  c.fillStyle = '#fff'; c.fillRect(cx-9, hipY-20*squash-1, 18, 12);                          // number
+  c.fillStyle = '#15161f'; c.font = 'bold 10px sans-serif'; c.textAlign = 'center'; c.fillText('21', cx, hipY-20*squash+8);
 
   // Head.
-  const hx = cx + (standing ? rock*2 : 0);
-  limb(c, hx, headY+24, r.woman ? 6.5 : 8.5, hx, headY+10, 7, r.skin);
+  const hx = cx + lean*20;
+  if (shY - 2 > headY + 10) limb(c, hx, shY - 2, r.woman ? 6.5 : 8.5, hx, headY+10, 7, r.skin);
   oval(c, hx-15, headY+8, 3.5, 5, r.skin); oval(c, hx+15, headY+8, 3.5, 5, r.skin);
   oval(c, hx, headY+5, 14, 15, r.hair);
   if (r.style === 'bob') shape(c, [hx-18,headY-2, hx-28,headY+30, hx-24,headY+40, hx-9,headY+33, hx-4,headY+39, hx+4,headY+39, hx+9,headY+33,
@@ -256,7 +276,7 @@ function drawRider(c, r, jersey, phase, standing) {
     line(c, hx-16, headY+6, hx+16, headY+6, 2.5, jersey);
   }
 
-  const swing = Math.sin(turn*2) * 4 + rock*8;
+  const swing = Math.sin(flutter*2) * (pose === 'tuck' || pose === 'sprint' ? 6 : 3) + lean*55;
   if (r.style === 'ponytail') {
     limb(c, hx, headY+8, 10, hx+swing*1.4, headY+40, 9, r.hair);
     limb(c, hx+swing*1.4, headY+40, 9, hx+swing*2.2, headY+66, 2.5, r.hair);
@@ -270,7 +290,7 @@ function drawRider(c, r, jersey, phase, standing) {
   }
 
   // The rear wheel is nearest of all.
-  c.save(); c.translate(100, 290); c.rotate(rock * .09); c.translate(-100, -290);
+  c.save(); c.translate(100, 290); c.rotate(lean); c.translate(-100, -290);
   oval(c, 100, 237, 8.5, 53, '#101018');
   oval(c, 100, 237, 4.2, 45, r.steel ? '#c9ced8' : '#34384f');
   line(c, 98.6, 196, 98.6, 280, 1.2, 'rgba(255,255,255,.35)');
@@ -281,20 +301,36 @@ function drawRider(c, r, jersey, phase, standing) {
   c.restore();
 }
 
-function bake(key, jersey) {
-  const r = RIDERS[key], out = { sit: [], stand: [] };
-  for (const [name, standing] of [['sit', false], ['stand', true]]) {
-    for (let i = 0; i < FRAMES; i++) {
-      const k = document.createElement('canvas');
-      k.width = SW*SS; k.height = SH*SS;
-      const c = k.getContext('2d'); c.scale(SS, SS);
-      drawRider(c, r, jersey || r.jersey, i / FRAMES, standing);
-      out[name].push(k);
-    }
-  }
-  return out;
+const spriteFor = (key, jersey, pose) => sprites[key + jersey + pose] ||= Array.from({ length: FRAMES }, (_, i) => {
+  const r = RIDERS[key], k = document.createElement('canvas');
+  k.width = SW*SS; k.height = SH*SS;
+  const c = k.getContext('2d'); c.scale(SS, SS);
+  drawRider(c, r, jersey || r.jersey, i / FRAMES, pose);
+  return k;
+});
+
+// Which movement fits what the rider is doing. Steepness alone does not make anyone stand up.
+const FTP = 250;
+const MOVES = {
+  roll:   { name: 'Rolling',           when: 'flat and steady',          watts: 170, rpm: 90,  kmh: 32, grade: 1 },
+  climb:  { name: 'Climbing, seated',  when: 'uphill',                   watts: 235, rpm: 78,  kmh: 13, grade: 7 },
+  stand:  { name: 'Out of the saddle', when: 'slow legs or a hard push', watts: 295, rpm: 58,  kmh: 10, grade: 10 },
+  sprint: { name: 'Sprinting',         when: 'all-out effort',           watts: 560, rpm: 112, kmh: 44, grade: 1 },
+  tuck:   { name: 'Descending',        when: 'not pedaling, fast',       watts: 0,   rpm: 0,   kmh: 48, grade: -6 },
+};
+function moveFor(watts, rpm, kmh, g) {
+  if (rpm < 20) return kmh > 20 ? 'tuck' : 'roll';
+  if (watts >= 1.5*FTP) return 'sprint';
+  if (g >= 3) return rpm < 65 || watts >= 1.1*FTP ? 'stand' : 'climb';
+  return 'roll';
 }
-const spriteFor = (key, jersey) => sprites[key + jersey] ||= bake(key, jersey);
+// What the pretend rider is doing: the chosen movement, or the climb itself, standing now and then where it is steep.
+function doing(g) {
+  if (state.move) return { ...MOVES[state.move], move: state.move };
+  const v = Math.max(7, 28 - 1.9*g), push = g >= 11 && ride.time % 45 < 18;
+  const watts = 205 + g*3, rpm = push ? 60 : 86 - g;
+  return { watts, rpm, kmh: v, grade: g, move: moveFor(watts, rpm, v, g) };
+}
 
 // ---------- scenery, also drawn once ----------
 function picture(w, h, draw) { const k = document.createElement('canvas'); k.width = w; k.height = h; draw(k.getContext('2d')); return k; }
@@ -499,7 +535,7 @@ function paintRoad(now) {
   const other = (s_, lane, key, jersey, alpha, tag) => {
     const p = spot(s_); if (!p || p.z < BACK + 1.5) return;
     things.push([p.z, () => {
-      const set = spriteFor(key, jersey).sit, img = set[Math.floor(ride.phase*.93*FRAMES + lane*7 + 64) % FRAMES];
+      const set = spriteFor(key, jersey, grade(s_) >= 3 ? 'climb' : 'roll'), img = set[Math.floor(ride.phase*.93*FRAMES + lane*7 + 64) % FRAMES];
       const k = 1.95*p.u/235, x = p.x + lane*p.u;
       c.globalAlpha = alpha; c.drawImage(img, x - SW/2*k, p.y - 290*k, SW*k, SH*k); c.globalAlpha = 1;
       if (tag && p.z < 90) { c.font = '700 13px system-ui'; c.textAlign = 'center'; const wd = c.measureText(tag).width + 12;
@@ -521,8 +557,7 @@ function paintRoad(now) {
   }
 
   // the rider
-  const g = grade(d), standing = g >= 10.5;
-  const set = spriteFor(state.who, state.kit)[standing ? 'stand' : 'sit'];
+  const set = spriteFor(state.who, state.kit, ride.move);
   const img = set[Math.floor(((ride.phase % 1) + 1) % 1 * FRAMES)];
   const foot = horizon + EYE*focal/BACK, k = 1.95*focal/BACK/235;
   const lean = clamp(at(head, d+30) - here, -1, 1) * .2;
@@ -692,11 +727,11 @@ const clock = t => Math.floor(t/60) + ':' + String(Math.floor(t%60)).padStart(2,
 let lastNow = 0, lastText = 0;
 function tick(now) {
   const dt = Math.min(.1, (now - lastNow)/1000 || 0); lastNow = now;
-  const g = grade(ride.d), v = Math.max(7, 28 - 1.9*g);
-  ride.kmh = v;
+  const g = grade(ride.d), now_ = doing(g), v = now_.kmh;
+  ride.kmh = v; ride.move = now_.move;
   ride.d += v/3.6*dt*state.speed; ride.time += dt*state.speed;
   if (ride.d >= LENGTH) { pop('SUMMIT!', '#ffd27a'); ride.d = 0; ride.time = 0; setRivals(); }
-  ride.phase += dt*(86 - g)/60;
+  ride.phase += dt*(now_.rpm || 60)/60;   // the hair still flutters when coasting
   ride.ghost = 22 + 30*Math.sin(ride.d/420);
   const target = at(head, ride.d + 120);
   ride.mapHead += (target - ride.mapHead)*Math.min(1, dt*2.5);
@@ -721,18 +756,19 @@ function tick(now) {
 
   if (now - lastText > 100) {
     lastText = now;
-    const watts = Math.round(205 + g*3 + Math.sin(now/700)*9);
-    $('grade').textContent = Math.round(g) + '%'; $('grade').style.color = gradeColor(g);
+    const watts = now_.watts ? Math.round(now_.watts + Math.sin(now/700)*9) : 0;
+    $('grade').textContent = Math.round(now_.grade) + '%'; $('grade').style.color = gradeColor(now_.grade);
     const toBend = bends.find(b => b > ride.d);
-    $('gradeNote').textContent = toBend && toBend - ride.d < 300 ? `bend in ${Math.round((toBend - ride.d)/10)*10} m` : g >= 10.5 ? 'steep! out of the saddle' : 'slope';
+    $('gradeNote').textContent = toBend && toBend - ride.d < 300 ? `bend in ${Math.round((toBend - ride.d)/10)*10} m` : 'slope';
+    $('moveName').textContent = MOVES[ride.move].name;
     $('time').textContent = clock(ride.time);
     $('left').textContent = ((LENGTH - ride.d)/1000).toFixed(1) + ' km';
     $('climbLeft').textContent = Math.round(TOP - at(ele, ride.d)) + ' m still to climb';
     $('watts').textContent = watts;
-    const zone = watts >= 235 ? ['#f0862f', 'watts · threshold'] : watts >= 220 ? ['#f5d042', 'watts · tempo'] : ['#2fd39a', 'watts · steady'];
+    const zone = watts >= 375 ? ['#ff5c5c', 'watts · all out'] : watts < 120 ? ['#9d9ac2', 'watts'] : watts >= 235 ? ['#f0862f', 'watts · threshold'] : watts >= 220 ? ['#f5d042', 'watts · tempo'] : ['#2fd39a', 'watts · steady'];
     $('watts').style.color = zone[0]; $('zone').textContent = zone[1];
     $('bpm').textContent = Math.round(136 + g*1.7 + Math.sin(now/900)*2);
-    $('rpm').textContent = Math.round(86 - g + Math.sin(now/600)*3);
+    $('rpm').textContent = now_.rpm ? Math.round(now_.rpm + Math.sin(now/600)*3) : 0;
     $('kmh').textContent = v.toFixed(1);
     $('chase').style.display = state.fun.chase ? 'block' : 'none';
     const gap = Math.round(ride.ghost/(v/3.6));
@@ -744,6 +780,12 @@ function tick(now) {
     $('secName').textContent = `Section ${sec+1} of ${LENGTH/500} · ${GRADES[Math.min(sec, 27)]}%`;
     $('secInfo').textContent = `${clock(ride.time - ride.sectionAt)} · ${Math.round(500 - into)} m to go`;
     $('bar').firstChild.style.width = into/5 + '%';
+  }
+  // every movement side by side, each at its own leg speed
+  for (const [t, key] of moveThumbs) {
+    const k = key || ride.move, set = spriteFor(state.who, state.kit, k), c = t.getContext('2d');
+    c.clearRect(0, 0, t.width, t.height);
+    c.drawImage(set[Math.floor(now/1000*(MOVES[k].rpm || 60)/60*FRAMES) % FRAMES], 30*SS, 24*SS, 140*SS, 271*SS, 0, 0, t.width, t.height);
   }
   requestAnimationFrame(tick);
 }
@@ -759,8 +801,12 @@ function group(id, items, isOn, pick, make) {
   });
   return () => buttons.forEach(([b, item]) => b.setAttribute('aria-pressed', isOn(item)));
 }
-const thumbs = [];
+const thumbs = [], moveThumbs = [];
 const updates = [
+  group('moves', [null, ...Object.keys(MOVES)], k => state.move === k, k => state.move = k, (b, k) => {
+    b.className = 'move'; const t = document.createElement('canvas'); t.width = 124; t.height = 226; moveThumbs.push([t, k]);
+    const small = document.createElement('small'); small.textContent = k ? MOVES[k].when : 'follows the ride';
+    b.append(t, k ? MOVES[k].name : 'Automatic', small); }),
   ...['women', 'men'].map(id => group(id, Object.keys(RIDERS).filter(k => RIDERS[k].woman === (id === 'women')), k => state.who === k, k => state.who = k, (b, k) => {
     b.className = 'who'; const t = document.createElement('canvas'); t.width = 88; t.height = 112; thumbs.push([t, k]); b.append(t, RIDERS[k].label);
     t.style.width = '44px'; t.style.height = '56px'; })),
@@ -780,7 +826,7 @@ function refresh() {
   updates.forEach(u => u());
   for (const [t, k] of thumbs) {
     const c = t.getContext('2d'); c.clearRect(0, 0, 88, 112);
-    c.drawImage(spriteFor(k, state.kit).sit[4], 40*SS, 40*SS, 120*SS, 255*SS, 18, 0, 53, 112);
+    c.drawImage(spriteFor(k, state.kit, 'roll')[4], 40*SS, 40*SS, 120*SS, 255*SS, 18, 0, 53, 112);
   }
 }
 function jump(d) { ride.d = d; ride.section = -1; ride.time = d/3.2; setRivals(); ride.mapHead = at(head, d + 120); }
@@ -794,7 +840,7 @@ $('close').onclick = () => $('full').style.display = 'none';
 function fit() {
   const wide = innerWidth >= 900;
   const h = wide ? innerHeight - 24 : innerHeight - $('controls').offsetHeight - 38;
-  const k = clamp(Math.min(h/872, (innerWidth - 24)/412), .45, 1.3);
+  const k = clamp(Math.min(h/872, (innerWidth - 24)/412), wide ? .45 : .62, 1.3);
   $('phone').style.transform = `scale(${k})`;
   $('holder').style.width = 412*k + 'px'; $('holder').style.height = 872*k + 'px';
 }
