@@ -20,6 +20,7 @@ class RoutesScreen extends StatefulWidget {
     required this.routes,
     required this.pickRoute,
     required this.now,
+    required this.visible,
     required this.onStart,
   });
 
@@ -27,6 +28,9 @@ class RoutesScreen extends StatefulWidget {
   final RouteStore routes;
   final PickRoute pickRoute;
   final DateTime Function() now;
+
+  /// Whether the tab is the one on screen.
+  final bool visible;
   final void Function(NamedRoute) onStart;
 
   @override
@@ -37,12 +41,26 @@ class _RoutesScreenState extends State<RoutesScreen> {
   RiderChoice _choice = const RiderChoice();
   List<NamedRoute> _own = const [];
   List<FamousRoute> _famous = const [];
+  bool _askedFamous = false;
 
   @override
   void initState() {
     super.initState();
     _loadRider();
     _loadOwn();
+    _loadFamousWhenSeen();
+  }
+
+  @override
+  void didUpdateWidget(RoutesScreen old) {
+    super.didUpdateWidget(old);
+    _loadFamousWhenSeen();
+  }
+
+  /// Reading the famous routes takes a moment: not while the app is starting.
+  void _loadFamousWhenSeen() {
+    if (!widget.visible || _askedFamous) return;
+    _askedFamous = true;
     _loadFamous();
   }
 

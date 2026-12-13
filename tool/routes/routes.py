@@ -46,10 +46,11 @@ ROUTES = [
         (45.5330, 12.6440),  # Jesolo
         (45.5060, 12.6420),  # Lido di Jesolo
     ]),
-    dict(id='san-remo', name='Milan–San Remo finale', km=27, reach=1500, level=80, places=[
+    dict(id='san-remo', name='Milan–San Remo finale', km=27, reach=1500, level=200, marks=['SP47', 'SP77', 'SS1'], places=[
         (43.8555, 7.9640),  # San Lorenzo al Mare
         (43.8595, 7.9370),  # Costarainera
-        (43.8515, 7.9230),  # Cipressa
+        (43.8505, 7.9300),  # Cipressa
+        (43.8431, 7.9157),  # the road down
         (43.8380, 7.8920),  # Santo Stefano al Mare
         (43.8335, 7.8510),  # Arma di Taggia
         (43.8190, 7.8150),  # foot of the Poggio
@@ -68,7 +69,7 @@ ROUTES = [
         (50.8080, 3.5780),  # Koppenberg
         (50.8450, 3.6050),  # Oudenaarde
     ]),
-    dict(id='zell-am-see', name='Zell am See', km=90, reach=1500, level=120, places=[
+    dict(id='zell-am-see', name='Zell am See', km=90, reach=2500, level=120, places=[
         (47.3250, 12.7960),  # Zell am See
         (47.4260, 12.8480),  # Saalfelden
         (47.4060, 12.9000),  # Maria Alm
@@ -82,7 +83,7 @@ ROUTES = [
         (47.3640, 12.8000),  # Maishofen
         (47.3250, 12.7960),  # Zell am See
     ]),
-    dict(id='sella-ronda', name='Sella Ronda', km=53, reach=2000, level=150, places=[
+    dict(id='sella-ronda', name='Sella Ronda', km=53, reach=2000, level=250, places=[
         (46.5500, 11.8740),  # Corvara
         (46.5500, 11.8090),  # Passo Gardena
         (46.5330, 11.7610),  # below Passo Sella
@@ -93,7 +94,7 @@ ROUTES = [
         (46.5200, 11.8740),  # Passo Campolongo
         (46.5500, 11.8740),  # Corvara
     ]),
-    dict(id='maratona', name='Maratona dles Dolomites', km=106, reach=2000, level=150, places=[
+    dict(id='maratona', name='Maratona dles Dolomites', km=106, reach=2000, level=250, places=[
         (46.5500, 11.8740),  # Corvara
         (46.5200, 11.8740),  # Passo Campolongo
         (46.4975, 11.8750),  # Arabba

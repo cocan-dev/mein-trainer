@@ -139,6 +139,7 @@ class _HomeScreenState extends State<HomeScreen> {
               routes: widget.routes,
               pickRoute: widget.pickRoute,
               now: widget.trainer.now,
+              visible: _tab == 2,
               onStart: _ride,
             ),
             RidesScreen(

@@ -14,16 +14,20 @@ void main() {
       expect(lengths, hasLength(3));
       expect(lengths, orderedEquals([...lengths]..sort()));
     }
-    // The files that are in the app are the roads they say.
+    // The files in the app are the roads they say, with no slope that no road
+    // has.
     for (final r in routes) {
-      final track = r.route?.track;
-      if (track == null) continue;
+      final track = r.route!.track;
       expect(
         track.length / 1000,
         closeTo(r.about, r.about * 0.1),
         reason: r.id,
       );
       expect(levelOf(track), r.level, reason: r.id);
+      for (var s = 0.0; s < track.length - 100; s += 100) {
+        final grade = track.elevation(s + 100) - track.elevation(s);
+        expect(grade, inInclusiveRange(-18, 18), reason: '${r.id} at $s m');
+      }
     }
   });
 
@@ -38,7 +42,7 @@ void main() {
     expect(rise, closeTo(1600, 160));
     for (var s = 0.0; s < track.length; s += 100) {
       final grade = track.elevation(s + 100) - track.elevation(s);
-      expect(grade, inInclusiveRange(-3, 22), reason: 'at $s m');
+      expect(grade, greaterThan(-3), reason: 'at $s m');
     }
   });
 }

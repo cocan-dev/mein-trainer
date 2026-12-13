@@ -54,7 +54,7 @@ Connect the Neo 2T, see live numbers, ride with a slope.
 
 So far the route ride works, on your own GPX files and on famous routes built from open data: the road from
 behind your rider, a map, the height profile, four women and four men to choose from, crowds, riders to chase and your
-best ride. The famous list has three lengths of easy, medium and hard; only Mont Ventoux is built so far.
+best ride. The famous list has three lengths each of easy, medium and hard.
 
 - Import a GPX file and keep it on the phone.
 - The trainer slope follows the route as you ride it.
