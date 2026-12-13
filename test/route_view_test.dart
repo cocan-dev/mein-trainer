@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mein_trainer/routes/route_track.dart';
@@ -69,6 +71,52 @@ void main() {
     }
 
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('road markings slide without jumping', (tester) async {
+    final track = RouteTrack(
+      spacing: 100,
+      elevations: [0, 0, 0, 0, 0],
+      headings: [0, 0, 0, 0, 0],
+    );
+    final motion = RideMotion();
+    addTearDown(motion.dispose);
+    final painter = RouteViewPainter(track: track, motion: motion);
+    const size = Size(400, 800);
+
+    // Where the middle line starts and stops, under the rider's wheel.
+    Future<List<int>> edges(double distance) async {
+      motion.move(distance: distance, pedals: 0);
+      final recorder = PictureRecorder();
+      painter.paint(Canvas(recorder), size);
+      final image = await recorder.endRecording().toImage(400, 800);
+      final pixels = (await image.toByteData())!;
+      image.dispose();
+      bool white(int row) => pixels.getUint8((row * 400 + 200) * 4) > 200;
+      return [
+        for (var row = 521; row < 800; row++)
+          if (white(row) != white(row - 1)) row,
+      ];
+    }
+
+    await tester.runAsync(() async {
+      var before = await edges(100);
+      var seen = 0;
+      // Two centimetres at a time, over one dash and one gap.
+      for (var step = 1; step <= 400; step++) {
+        final now = await edges(100 + step * 0.02);
+        for (final row in before.where((row) => row < 790)) {
+          seen++;
+          expect(
+            now.any((next) => next >= row - 1 && next <= row + 6),
+            isTrue,
+            reason: 'edge at row $row is gone after step $step: $now',
+          );
+        }
+        before = now;
+      }
+      expect(seen, greaterThan(100));
+    });
   });
 
   for (final (name, size) in [

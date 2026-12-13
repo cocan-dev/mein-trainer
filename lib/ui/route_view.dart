@@ -69,7 +69,7 @@ class RouteViewPainter extends CustomPainter {
   /// Ground nearer than a stretch hides whatever is below this line.
   final _hiddenBelow = Float64List(_cuts);
 
-  final _land = _Triangles(4000);
+  final _land = _Triangles(6000);
   final _objects = _Triangles(12000);
   final _signs = <int, TextPainter>{};
   _RouteMap? _map;
@@ -106,7 +106,7 @@ class RouteViewPainter extends CustomPainter {
       z *= _growth;
     }
 
-    final top = _layLand(w, h, count, high);
+    final top = _layLand(w, h, count, high, focal);
     _paintSky(canvas, w, top, horizon, here, high);
     _land.paint(canvas);
     _standScenery(count);
@@ -118,55 +118,118 @@ class RouteViewPainter extends CustomPainter {
 
   /// Lays ground and road from the rider outwards, so that nothing is painted
   /// twice and a crest hides what is behind it. Returns how high it reaches.
-  double _layLand(double w, double h, int count, bool high) {
+  ///
+  /// The colored bands and the dashes are cut where they lie on the road, not
+  /// where the stretches happen to end, so they slide past rather than jump.
+  double _layLand(double w, double h, int count, bool high, double focal) {
     var top = h;
     for (var i = 0; i < count - 1; i++) {
       _hiddenBelow[i] = top;
-      final farY = _y[i + 1];
-      if (farY >= top) continue;
-      var nearX = _x[i];
-      var nearY = _y[i];
-      var near = _scale[i];
-      if (nearY > top) {
-        final part = (nearY - top) / (nearY - farY);
-        nearX += (_x[i + 1] - nearX) * part;
-        near += (_scale[i + 1] - near) * part;
-        nearY = top;
+      if (_y[i + 1] >= top) continue;
+      final from = _distance[i];
+      final to = _distance[i + 1];
+      final edge = _edge(track.grade(from));
+
+      var s = from;
+      while (s < to) {
+        final band = (s / 10).floor();
+        final end = min(to, (band + 1) * 10.0);
+        final stripe = band.isOdd;
+        _span(i, s, end, top, focal, (xa, ya, a, xb, yb, b) {
+          _land.quad(
+            0,
+            yb,
+            w,
+            yb,
+            w,
+            ya,
+            0,
+            ya,
+            high
+                ? (stripe ? 0xff6e7259 : 0xff676b52)
+                : (stripe ? 0xff557838 : 0xff4c6b3c),
+          );
+          _strip(xa, ya, a, xb, yb, b, 2.65, edge);
+          _strip(xa, ya, a, xb, yb, b, 2.4, stripe ? 0xff3a3d4c : 0xff353846);
+        });
+        s = end;
       }
-      final farX = _x[i + 1];
-      final far = _scale[i + 1];
-      final stripe = (_distance[i] / 10).floor().isOdd;
-      _land.quad(
-        0,
-        farY,
-        w,
-        farY,
-        w,
-        nearY,
-        0,
-        nearY,
-        high
-            ? (stripe ? 0xff6e7259 : 0xff676b52)
-            : (stripe ? 0xff557838 : 0xff4c6b3c),
-      );
-      void strip(double half, int color) => _land.quad(
-        nearX - half * near,
-        nearY,
-        farX - half * far,
-        farY,
-        farX + half * far,
-        farY,
-        nearX + half * near,
-        nearY,
-        color,
-      );
-      strip(2.65, _edge(track.grade(_distance[i])));
-      strip(2.4, stripe ? 0xff3a3d4c : 0xff353846);
-      if ((_distance[i] / 4).floor().isOdd) strip(0.09, 0xffe8e8ee);
-      top = farY;
+
+      // Four metres of line, four of gap.
+      for (var n = (from / 8).floor(); n * 8 + 4 < to; n++) {
+        final start = max(from, n * 8 + 4.0);
+        final end = min(to, n * 8 + 8.0);
+        if (end <= start) continue;
+        _span(i, start, end, top, focal, (xa, ya, a, xb, yb, b) {
+          _strip(xa, ya, a, xb, yb, b, 0.09, 0xffe8e8ee);
+        });
+      }
+      top = _y[i + 1];
     }
     return top;
   }
+
+  /// Works out where the road from [start] to [end], inside stretch [i], falls
+  /// on the screen, and leaves out what is hidden below [top].
+  void _span(
+    int i,
+    double start,
+    double end,
+    double top,
+    double focal,
+    void Function(
+      double nearX,
+      double nearY,
+      double near,
+      double farX,
+      double farY,
+      double far,
+    )
+    lay,
+  ) {
+    final z = focal / _scale[i];
+    final across = _scale[i] - _scale[i + 1];
+    double part(double s) =>
+        (_scale[i] - focal / (z + s - _distance[i])) / across;
+    final a = part(start);
+    final b = part(end);
+    final farY = _y[i] + (_y[i + 1] - _y[i]) * b;
+    if (farY >= top) return;
+    var nearX = _x[i] + (_x[i + 1] - _x[i]) * a;
+    var nearY = _y[i] + (_y[i + 1] - _y[i]) * a;
+    var near = _scale[i] - across * a;
+    final farX = _x[i] + (_x[i + 1] - _x[i]) * b;
+    final far = _scale[i] - across * b;
+    if (nearY > top) {
+      final hidden = (nearY - top) / (nearY - farY);
+      nearX += (farX - nearX) * hidden;
+      near += (far - near) * hidden;
+      nearY = top;
+    }
+    lay(nearX, nearY, near, farX, farY, far);
+  }
+
+  /// A piece of road [half] metres to each side of the middle.
+  void _strip(
+    double nearX,
+    double nearY,
+    double near,
+    double farX,
+    double farY,
+    double far,
+    double half,
+    int color,
+  ) => _land.quad(
+    nearX - half * near,
+    nearY,
+    farX - half * far,
+    farY,
+    farX + half * far,
+    farY,
+    nearX + half * near,
+    nearY,
+    color,
+  );
 
   static int _edge(double grade) => grade >= 11
       ? 0xffc9342b
