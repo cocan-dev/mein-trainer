@@ -112,6 +112,7 @@ Left until the whole app is built.
 - Try again by itself before showing an error. Android sometimes gives up on the first attempt
   (error 147, "connection timed out"); a second attempt works. *(new)*
 - Idea: connect again by itself when an unpowered trainer wakes up after you start pedaling. *(new)*
+- Idea, parked: a paper "field map" look, sketched in `docs/mockups/whole-app.html`. The current look stays. *(new)*
 
 ## For every chapter
 
