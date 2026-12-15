@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riding with the TV</title>
+<style>
+  @font-face { font-family: Outfit; src: url('app/assets/assets/fonts/Outfit.ttf'), url('../../assets/fonts/Outfit.ttf'); }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0b0c1a; color: #fff; font-family: Outfit, system-ui, sans-serif; padding: 24px 16px 60px; }
+  main { max-width: 1280px; margin: 0 auto; }
+  h1 { font-size: 26px; margin-bottom: 6px; }
+  h2 { font-size: 21px; margin: 42px 0 4px; }
+  p { color: #c9c6e8; font-size: 15px; line-height: 1.45; }
+  .row { display: flex; gap: 28px; align-items: flex-end; margin-top: 14px; }
+  .tv { flex: 1; min-width: 0; }
+  .phone { width: 230px; flex: none; }
+  svg { display: block; width: 100%; }
+  .frame { border: 10px solid #000; border-radius: 12px; box-shadow: 0 0 0 1px #34364f; overflow: hidden; background: #151331; }
+  .phone .frame { border-width: 7px; border-radius: 28px; }
+  .label { font-size: 13px; color: #8f8cb5; text-align: center; margin-top: 7px; }
+  text { font-family: Outfit, system-ui, sans-serif; fill: #fff; }
+  .quiet { fill: #c9c6e8; }
+  .dash { animation: dash .8s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -120; } }
+  .legs { animation: bob .7s ease-in-out infinite alternate; }
+  @keyframes bob { to { transform: translateY(5px); } }
+  @media (max-width: 800px) { .row { flex-direction: column; align-items: stretch; } .phone { margin: 0 auto; } }
+  @media (prefers-reduced-motion: reduce) { .dash, .legs { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Riding with the TV</h1>
+  <p>Three ways the Bravia could look during a ride. You touch only the phone, the TV has no buttons at all.</p>
+  <div id="out"></div>
+  <h2>How it starts and ends</h2>
+  <p>1. You open Mein Trainer on the TV once, and it waits. &nbsp;2. On the phone you tap <b>Show on TV</b> and pick "Bravia". &nbsp;3. Start any ride on the phone and it appears on the TV. &nbsp;4. End the ride and the TV goes back to waiting.</p>
+  <div class="row"><div class="tv"><div class="frame" id="wait" style="max-width:520px"></div><div class="label">TV, waiting for a ride</div></div></div>
+</main>
+<script>
+  const t = (x, y, size, words, more = '') => `<text x="${x}" y="${y}" font-size="${size}" ${more}>${words}</text>`;
+  const mid = 'text-anchor="middle"', bold = 'font-weight="800"';
+  const card = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="28" fill="#171936" opacity=".92"/>`;
+
+  function road(x, y, w, h, id) {
+    const hz = h * .4, c = w / 2;
+    const tree = (tx, ty, s) => `<path transform="translate(${tx} ${ty}) scale(${s})" d="M0 -190 L55 -100 H30 L75 -20 H10 V10 H-10 V-20 H-75 L-30 -100 H-55 Z" fill="#2f6b3f"/>`;
+    return `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" overflow="hidden">
+      <defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="#77a5dc"/><stop offset="1" stop-color="#cfe2f3"/></linearGradient></defs>
+      <rect width="${w}" height="${hz}" fill="url(#${id})"/>
+      <circle cx="${w * .78}" cy="${hz * .35}" r="55" fill="#fdf6d4"/>
+      <path d="M0 ${hz - 110} Q ${w * .25} ${hz - 190} ${w * .5} ${hz - 90} T ${w} ${hz - 120} V${hz} H0Z" fill="#8f93b5"/>
+      <rect y="${hz}" width="${w}" height="${h - hz}" fill="#4c7437"/>
+      <polygon points="${c - 18},${hz} ${c + 18},${hz} ${c + h * .78},${h} ${c - h * .78},${h}" fill="#f0d44f"/>
+      <polygon points="${c - 15},${hz} ${c + 15},${hz} ${c + h * .72},${h} ${c - h * .72},${h}" fill="#393a49"/>
+      <line class="dash" x1="${c}" y1="${hz}" x2="${c}" y2="${h}" stroke="#fff" stroke-width="12" stroke-dasharray="70 50"/>
+      ${tree(c - w * .28, hz + 110, .9)}${tree(c + w * .25, hz + 150, 1.15)}${tree(c + w * .4, hz + 260, 1.6)}${tree(c - w * .42, hz + 280, 1.5)}
+      <g transform="translate(${c} ${h * .77}) scale(${h / 1080})"><g class="legs">
+        <ellipse cy="120" rx="125" ry="28" fill="#000" opacity=".25"/>
+        <rect x="-14" y="-40" width="28" height="165" rx="14" fill="#14141c"/>
+        <path d="M-55 -70 L-75 55 M55 -70 L75 25" stroke="#1c1d35" stroke-width="48" stroke-linecap="round"/>
+        <path d="M-95 -215 L-150 -95 M95 -215 L150 -95" stroke="#e8b08e" stroke-width="32" stroke-linecap="round"/>
+        <rect x="-100" y="-275" width="200" height="225" rx="70" fill="#27936d"/>
+        <circle cy="-325" r="68" fill="#f2f2f5"/>
+        <rect x="-27" y="-300" width="54" height="190" rx="27" fill="#a84e28"/>
+      </g></g></svg>`;
+  }
+
+  function map(x, y, w, h) {
+    return `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice">
+      <rect width="400" height="400" fill="#dfe6d4"/>
+      <circle cx="90" cy="110" r="90" fill="#c2d8ae"/><circle cx="340" cy="300" r="110" fill="#c2d8ae"/>
+      <path d="M150 400 C150 300 260 280 240 190 S 270 60 330 0" fill="none" stroke="#f0c93e" stroke-width="16" stroke-linecap="round"/>
+      <path d="M240 172 L272 250 L240 230 L208 250Z" fill="#1f9d75" stroke="#fff" stroke-width="7" stroke-linejoin="round"/>
+      ${t(240, 290, 27, 'you', `${mid} ${bold} style="fill:#1b3b2f"`)}</svg>`;
+  }
+
+  function climb(x, y, w, h) {
+    const p = [[0,.9],[.15,.8],[.3,.68],[.42,.6],[.58,.42],[.72,.3],[.86,.14],[1,.04]].map(([a, b]) => [x + 30 + a * (w - 60), y + 55 + b * (h - 90)]);
+    return card(x, y, w, h) + t(x + 30, y + 43, 30, 'The climb', bold)
+      + t(x + w - 30, y + 43, 30, 'top in 6.1 km', `text-anchor="end" class="quiet"`)
+      + `<polygon points="${p.join(' ')} ${x + w - 30},${y + h - 22} ${x + 30},${y + h - 22}" fill="#e9a13f" opacity=".75"/>
+      <circle cx="${p[3][0]}" cy="${p[3][1]}" r="19" fill="#27c48f" stroke="#fff" stroke-width="7"/>`
+      + t(p[3][0] - 30, p[3][1] - 24, 28, 'you', `${mid} ${bold}`);
+  }
+
+  const stat = (x, y, value, label, size, color = '#fff') =>
+    t(x, y, size, value, `${mid} ${bold} style="fill:${color}"`) + t(x, y + size * .38, size * .29, label, `${mid} class="quiet"`);
+
+  const tvs = [
+    ['A · All road', 'The road fills the whole TV, everything else floats on top. The most like being outside, and the closest to what you have on the phone now.',
+      road(0, 0, 1920, 1080, 'sa')
+      + card(60, 55, 1010, 210) + stat(225, 195, '6.4%', 'slope', 118, '#f5d451') + stat(560, 195, '42:18', 'time', 118) + stat(895, 195, '18.3', 'km done', 118)
+      + map(1460, 55, 400, 400)
+      + card(60, 675, 450, 350) + stat(285, 855, '231', 'watts', 190, '#4fe08f')
+      + card(1410, 500, 450, 525) + stat(1635, 640, '152', 'heart bpm', 125, '#ff8f8f') + stat(1635, 812, '86', 'cadence', 125) + stat(1635, 970, '17.4', 'km/h', 100)],
+    ['B · Road and dashboard', 'Road on the left, a fixed column on the right. Nothing covers the view, and every number is always in the same place.',
+      road(0, 0, 1330, 1080, 'sb') + `<rect x="1330" width="590" height="1080" fill="#151331"/>`
+      + map(1375, 40, 500, 310)
+      + stat(1625, 560, '231', 'watts', 230, '#4fe08f')
+      + stat(1495, 755, '152', 'heart bpm', 120, '#ff8f8f') + stat(1755, 755, '86', 'cadence', 120)
+      + stat(1495, 965, '6.4%', 'slope', 110, '#f5d451') + stat(1755, 965, '42:18', 'time', 100)
+      + climb(50, 830, 1230, 210)],
+    ['C · The climb in front', 'Road and map share the top, and the whole climb runs along the bottom. Best if you mostly ride the famous climbs and want to know how much is left.',
+      road(0, 0, 1280, 690, 'sc') + map(1280, 0, 640, 690) + `<rect y="690" width="1920" height="390" fill="#151331"/>`
+      + climb(40, 725, 940, 320)
+      + stat(1185, 910, '231', 'watts', 190, '#4fe08f') + stat(1450, 865, '152', 'heart bpm', 100, '#ff8f8f') + stat(1450, 1005, '86', 'cadence', 90)
+      + stat(1740, 865, '6.4%', 'slope', 100, '#f5d451') + stat(1740, 1005, '42:18', 'time', 90)]
+  ];
+
+  const phone = `<svg viewBox="0 0 400 860">
+    ${t(200, 75, 28, 'Alpe d’Huez', `${mid} ${bold}`)}
+    <rect x="70" y="100" width="260" height="48" rx="24" fill="#14392f"/>${t(200, 132, 23, '● On Bravia', `${mid} style="fill:#4fe08f"`)}
+    ${stat(200, 330, '231', 'watts', 190, '#4fe08f')}
+    ${stat(72, 500, '152', 'heart bpm', 66, '#ff8f8f')}${stat(200, 500, '86', 'cadence', 66)}${stat(328, 500, '42:18', 'time', 50)}
+    <rect x="25" y="615" width="350" height="120" rx="60" fill="#383065"/>${t(200, 690, 46, 'Ⅱ  Pause', `${mid} ${bold}`)}
+    <rect x="25" y="755" width="350" height="70" rx="35" fill="none" stroke="#4b4675" stroke-width="2"/>${t(200, 800, 28, 'End ride', `${mid} class="quiet"`)}
+  </svg>`;
+
+  document.getElementById('out').innerHTML = tvs.map(([name, about, art]) => `
+    <h2>${name}</h2><p>${about}</p>
+    <div class="row">
+      <div class="tv"><div class="frame"><svg viewBox="0 0 1920 1080">${art}</svg></div><div class="label">on the Bravia</div></div>
+      <div class="phone"><div class="frame">${phone}</div><div class="label">on the Pixel, in your hand or on the bars</div></div>
+    </div>`).join('');
+  document.getElementById('wait').innerHTML = `<svg viewBox="0 0 1920 1080">
+    ${t(960, 420, 150, 'Mein Trainer', `${mid} ${bold}`)}
+    ${t(960, 590, 72, 'Start a ride on your phone', `${mid} class="quiet"`)}
+    ${t(960, 700, 56, 'This TV is called “Bravia”', `${mid} style="fill:#4fe08f"`)}</svg>`;
+</script>
+</body>
+</html>
