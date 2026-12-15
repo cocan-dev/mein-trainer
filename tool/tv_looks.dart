@@ -355,93 +355,205 @@ class _LooksState extends State<Looks> with SingleTickerProviderStateMixin {
     ];
   }
 
-  List<Widget> _mountain() => [
-    // Only a shading toward the sides, so white numbers read on any sky.
-    const Positioned.fill(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              Color(0xb3070918),
-              Color(0x00070918),
-              Color(0x00070918),
-              Color(0xb3070918),
-            ],
-            stops: [0, 0.27, 0.73, 1],
-          ),
+  /// A number with its unit beside it and, under both, what it is.
+  Widget _stat(
+    String value,
+    String label,
+    double size, {
+    String unit = '',
+    Color color = Colors.white,
+    bool right = false,
+  }) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: right
+        ? CrossAxisAlignment.end
+        : CrossAxisAlignment.start,
+    children: [
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        spacing: 8,
+        children: [
+          _text(value, size, color: color),
+          if (unit.isNotEmpty)
+            _text(unit, max(28, size * 0.38), weight: FontWeight.w600),
+        ],
+      ),
+      _text(label, 26, color: _quiet, weight: FontWeight.w500),
+    ],
+  );
+
+  /// Darkness in a corner, so white words read on sky, grass or snow without
+  /// a box around them and without dimming the road.
+  Widget _shade(Alignment corner) => Positioned.fill(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: corner,
+          radius: 0.95,
+          colors: const [
+            Color(0xc4070918),
+            Color(0x80070918),
+            Color(0x00070918),
+          ],
+          stops: const [0, 0.45, 1],
         ),
       ),
     ),
-    Positioned(
-      left: 40,
-      top: 28,
-      child: _live(
-        () => Column(
+  );
+
+  String _thousands(int n) =>
+      n < 1000 ? '$n' : '${n ~/ 1000},${(n % 1000).toString().padLeft(3, '0')}';
+
+  List<Widget> _mountain() {
+    // TVs can cut off the outer 5 %, so nothing to read goes there.
+    const side = 64.0, edge = 40.0;
+    // Figures change once a second: any faster cannot be read while riding.
+    final t = _seconds.floorToDouble();
+    final watts = (231 + sin(t / 5) * 38).round();
+    final heart = (152 + sin(t / 7) * 9).round();
+    final cadence = (86 + sin(t / 6) * 4).round();
+    final effort = powerZone(watts, 250);
+    final pulse = heartZone(heart, 185);
+    final grade = _track.grade(_distance);
+    return [
+      _shade(Alignment.topLeft),
+      _shade(Alignment.bottomLeft),
+      _shade(Alignment.bottomRight),
+      Positioned(
+        left: side,
+        top: edge,
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: 6,
           children: [
-            _number(_left, 'to go', 104, align: CrossAxisAlignment.start),
+            _stat(
+              ((_track.length - _distance) / 1000).toStringAsFixed(1),
+              'to the summit',
+              112,
+              unit: 'km',
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: 290,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: LinearProgressIndicator(
+                  value: _distance / _track.length,
+                  minHeight: 10,
+                  color: _green,
+                  backgroundColor: const Color(0x40ffffff),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
             _text(
-              '${(_distance / 1000).toStringAsFixed(1)} of '
-              '${(_track.length / 1000).toStringAsFixed(1)} km done · '
-              '${(_distance / _track.length * 100).round()}%',
-              27,
-              color: _green,
+              '${(_distance / _track.length * 100).round()}% done  ·  $_time riding',
+              26,
+              color: _quiet,
               weight: FontWeight.w600,
             ),
           ],
         ),
       ),
-    ),
-    Positioned(
-      left: 36,
-      bottom: 28,
-      width: 420,
-      height: 290,
-      child: _live(() => CustomPaint(painter: _Mountain(_track, _distance))),
-    ),
-    Positioned(
-      right: 52,
-      top: 34,
-      width: 300,
-      height: 250,
-      child: _live(() => CustomPaint(painter: _RouteShape(_track, _distance))),
-    ),
-    Positioned(
-      right: 52,
-      bottom: 30,
-      child: _live(
-        () => Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: 8,
+      Positioned(
+        left: side,
+        bottom: edge,
+        width: 370,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _number(
-              '$_watts',
-              'watts',
-              140,
-              color: _green,
-              align: CrossAxisAlignment.end,
-            ),
-            _number(
-              '$_heart',
-              'heart bpm',
-              76,
-              color: _pink,
-              align: CrossAxisAlignment.end,
-            ),
             Row(
-              spacing: 34,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                _number('$_cadence', 'cadence', 64),
-                _number(_slope, 'slope', 64, color: _yellow),
-                _number(_time, 'ride time', 64),
+                _stat(
+                  grade.toStringAsFixed(1),
+                  'slope now',
+                  64,
+                  unit: '%',
+                  color: gradeColor(grade),
+                ),
+                _stat(
+                  _thousands(
+                    (_track.highest - _track.elevation(_distance)).round(),
+                  ),
+                  'still to climb',
+                  64,
+                  unit: 'm',
+                  right: true,
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: 370,
+              height: 120,
+              child: CustomPaint(painter: _Mountain(_track, _distance)),
+            ),
+          ],
+        ),
+      ),
+      Positioned(
+        right: side,
+        top: edge,
+        width: 270,
+        height: 200,
+        child: CustomPaint(painter: _RouteShape(_track, _distance)),
+      ),
+      Positioned(
+        right: side,
+        bottom: edge,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            _stat(
+              '$watts',
+              'watts  ·  ${effort.name}',
+              164,
+              color: effort.color,
+              right: true,
+            ),
+            const SizedBox(height: 8),
+            // The zone in words and in place, not by color alone.
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 7,
+              children: [
+                for (final zone in powerZones)
+                  Container(
+                    width: 52,
+                    height: zone == effort ? 14 : 8,
+                    decoration: BoxDecoration(
+                      color: zone.color.withValues(
+                        alpha: zone == effort ? 1 : 0.35,
+                      ),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 26),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 44,
+              children: [
+                _stat(
+                  '$heart',
+                  'heart  ·  ${pulse.name}',
+                  78,
+                  color: _pink,
+                  right: true,
+                ),
+                _stat('$cadence', 'cadence', 78, right: true),
               ],
             ),
           ],
         ),
       ),
-    ),
-  ];
+    ];
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -496,7 +608,11 @@ class _LooksState extends State<Looks> with SingleTickerProviderStateMixin {
                       ...switch (_look) {
                         0 => _cockpit(),
                         1 => _race(),
-                        _ => _mountain(),
+                        _ => [
+                          Positioned.fill(
+                            child: _live(() => Stack(children: _mountain())),
+                          ),
+                        ],
                       },
                     ],
                   ),
@@ -612,6 +728,29 @@ class _Ribbon extends CustomPainter {
   bool shouldRepaint(_Ribbon old) => old.distance != distance;
 }
 
+void _youAreHere(Canvas canvas, Offset at, double direction) {
+  final arrow = Path()
+    ..moveTo(22, 0)
+    ..lineTo(-14, -18)
+    ..lineTo(-5, 0)
+    ..lineTo(-14, 18)
+    ..close();
+  canvas
+    ..save()
+    ..translate(at.dx, at.dy)
+    ..rotate(direction)
+    ..drawPath(
+      arrow,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..strokeJoin = StrokeJoin.round
+        ..color = const Color(0xff11132a),
+    )
+    ..drawPath(arrow, Paint()..color = Colors.white)
+    ..restore();
+}
+
 /// The altitude profile from foot to summit, green as far as you have come,
 /// with an arrow where you are.
 class _Mountain extends CustomPainter {
@@ -622,22 +761,21 @@ class _Mountain extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final top = 122.0, bottom = size.height - 34;
     Offset at(double d) => Offset(
       d / track.length * size.width,
-      bottom -
+      size.height -
           (track.elevation(d) - track.lowest) /
               (track.highest - track.lowest) *
-              (bottom - top),
+              (size.height - 20),
     );
     Path ground(double to) {
-      final path = Path()..moveTo(0, bottom);
+      final path = Path()..moveTo(0, size.height);
       for (var i = 0; i <= 120; i++) {
         final p = at(to * i / 120);
         path.lineTo(p.dx, p.dy);
       }
       return path
-        ..lineTo(at(to).dx, bottom)
+        ..lineTo(at(to).dx, size.height)
         ..close();
     }
 
@@ -646,51 +784,10 @@ class _Mountain extends CustomPainter {
       ..drawPath(
         ground(distance),
         Paint()..color = _green.withValues(alpha: 0.72),
-      );
-
-    final here = track.elevation(distance);
-    _label(canvas, 'you are at', Offset.zero, 21, color: _quiet);
-    _label(canvas, '${here.round()} m', const Offset(0, 24), 52);
-    _label(
-      canvas,
-      '${(track.highest - here).round()} m still to climb',
-      const Offset(0, 84),
-      22,
-      color: _quiet,
-    );
-    _label(
-      canvas,
-      'summit ${track.highest.round()} m',
-      Offset(size.width, top - 34),
-      21,
-      align: 1,
-    );
-    _label(canvas, 'start', Offset(0, bottom + 6), 20, color: _quiet);
-    _label(canvas, 'summit', Offset(size.width, bottom + 6), 20, align: 1);
-
-    final me = at(distance);
-    final ahead = at(distance + 400) - me;
-    canvas
-      ..save()
-      ..translate(me.dx, me.dy)
-      ..rotate(ahead.direction);
-    final arrow = Path()
-      ..moveTo(22, 0)
-      ..lineTo(-14, -18)
-      ..lineTo(-5, 0)
-      ..lineTo(-14, 18)
-      ..close();
-    canvas
-      ..drawPath(
-        arrow,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 5
-          ..strokeJoin = StrokeJoin.round
-          ..color = const Color(0xff11132a),
       )
-      ..drawPath(arrow, Paint()..color = Colors.white)
-      ..restore();
+      ..drawCircle(at(track.length), 10, Paint()..color = Colors.white);
+    final me = at(distance);
+    _youAreHere(canvas, me, (at(distance + 400) - me).direction);
   }
 
   @override
@@ -698,7 +795,7 @@ class _Mountain extends CustomPainter {
 }
 
 /// The route seen from above, as nothing but its shape: green as far as you
-/// have come, with an arrow where you are.
+/// have come, an arrow where you are and a flag where it ends.
 class _RouteShape extends CustomPainter {
   _RouteShape(this.track, this.distance);
 
@@ -709,8 +806,7 @@ class _RouteShape extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final minE = track.east.reduce(min), maxE = track.east.reduce(max);
     final minN = track.north.reduce(min), maxN = track.north.reduce(max);
-    // Room for the words at the ends and the width of the line.
-    final room = Rect.fromLTRB(40, 38, size.width - 40, size.height - 38);
+    final room = Rect.fromLTRB(24, 50, size.width - 40, size.height - 24);
     final k = min(room.width / (maxE - minE), room.height / (maxN - minN));
     Offset at(double d) {
       final place = (d / track.spacing).clamp(0.0, track.east.length - 1.0);
@@ -737,45 +833,47 @@ class _RouteShape extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas
-      ..drawPath(road(track.length), line..color = const Color(0x55ffffff))
-      ..drawPath(road(distance), line..color = _green);
-
-    final start = at(0), summit = at(track.length);
-    canvas
-      ..drawCircle(start, 10, Paint()..color = _green)
-      ..drawCircle(summit, 10, Paint()..color = Colors.white);
-    _label(
-      canvas,
-      'start',
-      start + const Offset(0, 14),
-      20,
-      align: 0.5,
-      color: _quiet,
-    );
-    _label(canvas, 'summit', summit + const Offset(0, -40), 20, align: 0.5);
-
-    final me = at(distance);
-    canvas
-      ..save()
-      ..translate(me.dx, me.dy)
-      ..rotate((at(distance + 500) - at(max(0, distance - 100))).direction);
-    final arrow = Path()
-      ..moveTo(22, 0)
-      ..lineTo(-14, -18)
-      ..lineTo(-5, 0)
-      ..lineTo(-14, 18)
-      ..close();
-    canvas
+      // A dark edge under the line keeps it visible against a bright sky.
       ..drawPath(
-        arrow,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 5
-          ..strokeJoin = StrokeJoin.round
-          ..color = const Color(0xff11132a),
+        road(track.length),
+        line
+          ..strokeWidth = 15
+          ..color = const Color(0x40070918),
       )
-      ..drawPath(arrow, Paint()..color = Colors.white)
-      ..restore();
+      ..drawPath(
+        road(track.length),
+        line
+          ..strokeWidth = 9
+          ..color = const Color(0x80ffffff),
+      )
+      ..drawPath(road(distance), line..color = _green)
+      ..drawCircle(at(0), 10, Paint()..color = _green);
+
+    final end = at(track.length);
+    canvas
+      ..drawLine(
+        end,
+        end - const Offset(0, 42),
+        Paint()
+          ..strokeWidth = 4
+          ..strokeCap = StrokeCap.round
+          ..color = Colors.white,
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(end.dx, end.dy - 42)
+          ..lineTo(end.dx + 32, end.dy - 31)
+          ..lineTo(end.dx, end.dy - 20)
+          ..close(),
+        Paint()..color = Colors.white,
+      )
+      ..drawCircle(end, 8, Paint()..color = Colors.white);
+
+    _youAreHere(
+      canvas,
+      at(distance),
+      (at(distance + 500) - at(max(0, distance - 100))).direction,
+    );
   }
 
   @override
