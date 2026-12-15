@@ -25,6 +25,7 @@ import 'package:mein_trainer/routes/route_store.dart';
 import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
+import 'package:mein_trainer/tv/tv_link.dart';
 import 'package:mein_trainer/ui/maplibre_route_map.dart';
 import 'package:mein_trainer/ui/route_map.dart';
 import 'package:mein_trainer/ui/route_ride_screen.dart';
@@ -75,6 +76,7 @@ void main() {
                       pickRoute: pickGpxFile,
                       keepAwake: (_) async {},
                       weather: openMeteo,
+                      tv: _PretendTv(),
                       drawing: Drawing(
                         roads: osrmRoads(),
                         heights: openMeteoHeights(),
@@ -244,4 +246,16 @@ class _PreviewSettings implements SettingsStore {
   @override
   Future<void> writeBest(String route, List<double> splits) async =>
       bests[route] = splits;
+}
+
+/// A browser cannot reach a TV, so the button only acts as if it had.
+class _PretendTv extends TvLink {
+  _PretendTv() : super(remembered: () async => null, remember: (_) async {});
+
+  @override
+  Future<void> show({String? at}) async {
+    status.value = TvStatus.looking;
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (status.value == TvStatus.looking) status.value = TvStatus.connected;
+  }
 }

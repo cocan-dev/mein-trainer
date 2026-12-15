@@ -126,6 +126,15 @@ Left until the whole app is built.
 - Without the power supply: stop pedaling until the trainer switches off, start again, and the app connects again by
   itself with the ride intact.
 
+- TV: with the TV off, tap "Show on TV" on the phone and ride a route. The TV comes on by itself and follows
+  the ride, a pause shows on it, and ending the ride brings back its waiting screen.
+- TV: switch the TV off in the middle of a ride. The ride goes on as if nothing happened.
+
+## Riding with a TV
+
+- Route rides on an Android TV, told by the phone over wifi. *(new, 2026-12-16)*
+- Still to come: workouts, free rides, the summary after a ride, and the weather.
+
 ## Polish, at the end
 
 - Connection errors in plain words: short, say what to do, with the technical text tucked away. *(done)*
