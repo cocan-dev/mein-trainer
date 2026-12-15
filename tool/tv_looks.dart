@@ -42,8 +42,8 @@ const _about = [
       'your body on the right, a round map, and the climb as a thin line below.',
   'Like watching the Tour de France, and you are in it. Who is ahead of whom '
       'on the left, map and numbers on the right, the summit counting down.',
-  'The most open one, no boxes at all. The whole mountain stands on the left '
-      'and you move up it, the map melts into the sky, numbers float.',
+  'The most open one, no boxes at all. The whole climb bottom left and you '
+      'move up it, the map melts into the sky, numbers float on the right.',
 ];
 
 class Looks extends StatefulWidget {
@@ -372,22 +372,22 @@ class _LooksState extends State<Looks> with SingleTickerProviderStateMixin {
       ),
     ),
     Positioned(
-      left: 40,
-      top: 40,
-      bottom: 40,
-      width: 260,
+      left: 36,
+      bottom: 28,
+      width: 420,
+      height: 290,
       child: _live(() => CustomPaint(painter: _Mountain(_track, _distance))),
     ),
     Positioned(
       right: 0,
       top: 0,
-      width: 410,
-      height: 350,
+      width: 330,
+      height: 240,
       child: ShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: (bounds) => const RadialGradient(
-          center: Alignment(0.2, -0.1),
-          radius: 0.62,
+          center: Alignment.center,
+          radius: 0.5,
           colors: [Color(0xc0ffffff), Color(0x90ffffff), Color(0x00ffffff)],
           stops: [0, 0.65, 1],
         ).createShader(bounds),
@@ -395,24 +395,24 @@ class _LooksState extends State<Looks> with SingleTickerProviderStateMixin {
       ),
     ),
     Positioned(
-      right: 58,
-      bottom: 42,
+      right: 52,
+      bottom: 30,
       child: _live(
         () => Column(
           crossAxisAlignment: CrossAxisAlignment.end,
-          spacing: 14,
+          spacing: 8,
           children: [
             _number(
               '$_watts',
               'watts',
-              178,
+              140,
               color: _green,
               align: CrossAxisAlignment.end,
             ),
             _number(
               '$_heart',
               'heart bpm',
-              84,
+              76,
               color: _pink,
               align: CrossAxisAlignment.end,
             ),
@@ -599,7 +599,8 @@ class _Ribbon extends CustomPainter {
   bool shouldRepaint(_Ribbon old) => old.distance != distance;
 }
 
-/// The whole mountain from foot to summit, filled up to where you are.
+/// The altitude profile from foot to summit, green as far as you have come,
+/// with an arrow where you are.
 class _Mountain extends CustomPainter {
   _Mountain(this.track, this.distance);
 
@@ -608,50 +609,81 @@ class _Mountain extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const x = 26.0;
-    final top = 96.0, bottom = size.height - 70;
-    double y(double metres) =>
-        bottom -
-        (metres - track.lowest) /
-            (track.highest - track.lowest) *
-            (bottom - top);
-    final line = Paint()
-      ..strokeWidth = 16
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      Offset(x, bottom),
-      Offset(x, top),
-      line..color = const Color(0x40ffffff),
+    final top = 122.0, bottom = size.height - 34;
+    Offset at(double d) => Offset(
+      d / track.length * size.width,
+      bottom -
+          (track.elevation(d) - track.lowest) /
+              (track.highest - track.lowest) *
+              (bottom - top),
     );
-    final here = track.elevation(distance), mine = y(here);
-    canvas.drawLine(Offset(x, bottom), Offset(x, mine), line..color = _green);
-    _label(canvas, 'Summit', const Offset(0, 0), 25, color: _quiet);
-    _label(canvas, '${track.highest.round()} m', const Offset(0, 30), 38);
+    Path ground(double to) {
+      final path = Path()..moveTo(0, bottom);
+      for (var i = 0; i <= 120; i++) {
+        final p = at(to * i / 120);
+        path.lineTo(p.dx, p.dy);
+      }
+      return path
+        ..lineTo(at(to).dx, bottom)
+        ..close();
+    }
+
+    canvas
+      ..drawPath(ground(track.length), Paint()..color = const Color(0x45ffffff))
+      ..drawPath(
+        ground(distance),
+        Paint()..color = _green.withValues(alpha: 0.72),
+      );
+
+    final here = track.elevation(distance);
+    _label(canvas, 'you are at', Offset.zero, 21, color: _quiet);
+    _label(canvas, '${here.round()} m', const Offset(0, 24), 52);
     _label(
       canvas,
-      'start ${track.lowest.round()} m',
-      Offset(0, bottom + 26),
-      23,
+      '${(track.highest - here).round()} m still to climb',
+      const Offset(0, 84),
+      22,
       color: _quiet,
     );
-    canvas.drawPath(
-      Path()
-        ..moveTo(x, mine - 24)
-        ..lineTo(x + 24, mine + 16)
-        ..lineTo(x, mine + 5)
-        ..lineTo(x - 24, mine + 16)
-        ..close(),
-      Paint()..color = Colors.white,
-    );
-    _label(canvas, 'you', Offset(x + 40, mine - 66), 24, color: _quiet);
-    _label(canvas, '${here.round()} m', Offset(x + 40, mine - 38), 46);
     _label(
       canvas,
-      '${(track.highest - here).round()} m to go',
-      Offset(x + 40, mine + 16),
-      24,
-      color: _quiet,
+      'summit ${track.highest.round()} m',
+      Offset(size.width, top - 34),
+      21,
+      align: 1,
     );
+    _label(canvas, 'start', Offset(0, bottom + 6), 20, color: _quiet);
+    _label(
+      canvas,
+      '${((track.length - distance) / 1000).toStringAsFixed(1)} km to the summit',
+      Offset(size.width, bottom + 6),
+      20,
+      align: 1,
+    );
+
+    final me = at(distance);
+    final ahead = at(distance + 400) - me;
+    canvas
+      ..save()
+      ..translate(me.dx, me.dy)
+      ..rotate(ahead.direction);
+    final arrow = Path()
+      ..moveTo(22, 0)
+      ..lineTo(-14, -18)
+      ..lineTo(-5, 0)
+      ..lineTo(-14, 18)
+      ..close();
+    canvas
+      ..drawPath(
+        arrow,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5
+          ..strokeJoin = StrokeJoin.round
+          ..color = const Color(0xff11132a),
+      )
+      ..drawPath(arrow, Paint()..color = Colors.white)
+      ..restore();
   }
 
   @override
