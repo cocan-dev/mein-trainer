@@ -5,6 +5,7 @@
 library;
 
 import 'dart:math';
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,7 +44,7 @@ const _about = [
   'Like watching the Tour de France, and you are in it. Who is ahead of whom '
       'on the left, map and numbers on the right, the summit counting down.',
   'The most open one, no boxes at all. The whole climb bottom left and you '
-      'move up it, the map melts into the sky, numbers float on the right.',
+      'move up it, the shape of the road top right, numbers float on the right.',
 ];
 
 class Looks extends StatefulWidget {
@@ -400,28 +401,11 @@ class _LooksState extends State<Looks> with SingleTickerProviderStateMixin {
       child: _live(() => CustomPaint(painter: _Mountain(_track, _distance))),
     ),
     Positioned(
-      right: 0,
-      top: 0,
-      width: 340,
-      height: 300,
-      child: ShaderMask(
-        blendMode: BlendMode.dstIn,
-        // Thinning out over a long way, so the map has no edge to see.
-        shaderCallback: (bounds) => const RadialGradient(
-          radius: 0.48,
-          colors: [
-            Color(0xb8ffffff),
-            Color(0xa0ffffff),
-            Color(0x70ffffff),
-            Color(0x38ffffff),
-            Color(0x10ffffff),
-            Color(0x00ffffff),
-          ],
-          stops: [0, 0.3, 0.52, 0.72, 0.88, 1],
-        ).createShader(bounds),
-        // Clear of the edges, which would otherwise show as a thin frame.
-        child: Padding(padding: const EdgeInsets.all(6), child: _mapView()),
-      ),
+      right: 52,
+      top: 34,
+      width: 300,
+      height: 250,
+      child: _live(() => CustomPaint(painter: _RouteShape(_track, _distance))),
     ),
     Positioned(
       right: 52,
@@ -711,4 +695,89 @@ class _Mountain extends CustomPainter {
 
   @override
   bool shouldRepaint(_Mountain old) => old.distance != distance;
+}
+
+/// The route seen from above, as nothing but its shape: green as far as you
+/// have come, with an arrow where you are.
+class _RouteShape extends CustomPainter {
+  _RouteShape(this.track, this.distance);
+
+  final RouteTrack track;
+  final double distance;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final minE = track.east.reduce(min), maxE = track.east.reduce(max);
+    final minN = track.north.reduce(min), maxN = track.north.reduce(max);
+    // Room for the words at the ends and the width of the line.
+    final room = Rect.fromLTRB(40, 38, size.width - 40, size.height - 38);
+    final k = min(room.width / (maxE - minE), room.height / (maxN - minN));
+    Offset at(double d) {
+      final place = (d / track.spacing).clamp(0.0, track.east.length - 1.0);
+      final i = min(place.floor(), track.east.length - 2);
+      final t = place - i;
+      final e = lerpDouble(track.east[i], track.east[i + 1], t)!;
+      final n = lerpDouble(track.north[i], track.north[i + 1], t)!;
+      return room.center +
+          Offset(e - (minE + maxE) / 2, (minN + maxN) / 2 - n) * k;
+    }
+
+    Path road(double to) {
+      final path = Path()..moveTo(at(0).dx, at(0).dy);
+      for (var i = 1; i <= 240; i++) {
+        final p = at(to * i / 240);
+        path.lineTo(p.dx, p.dy);
+      }
+      return path;
+    }
+
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas
+      ..drawPath(road(track.length), line..color = const Color(0x55ffffff))
+      ..drawPath(road(distance), line..color = _green);
+
+    final start = at(0), summit = at(track.length);
+    canvas
+      ..drawCircle(start, 10, Paint()..color = _green)
+      ..drawCircle(summit, 10, Paint()..color = Colors.white);
+    _label(
+      canvas,
+      'start',
+      start + const Offset(0, 14),
+      20,
+      align: 0.5,
+      color: _quiet,
+    );
+    _label(canvas, 'summit', summit + const Offset(0, -40), 20, align: 0.5);
+
+    final me = at(distance);
+    canvas
+      ..save()
+      ..translate(me.dx, me.dy)
+      ..rotate((at(distance + 500) - at(max(0, distance - 100))).direction);
+    final arrow = Path()
+      ..moveTo(22, 0)
+      ..lineTo(-14, -18)
+      ..lineTo(-5, 0)
+      ..lineTo(-14, 18)
+      ..close();
+    canvas
+      ..drawPath(
+        arrow,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 5
+          ..strokeJoin = StrokeJoin.round
+          ..color = const Color(0xff11132a),
+      )
+      ..drawPath(arrow, Paint()..color = Colors.white)
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_RouteShape old) => old.distance != distance;
 }
