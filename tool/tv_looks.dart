@@ -372,6 +372,27 @@ class _LooksState extends State<Looks> with SingleTickerProviderStateMixin {
       ),
     ),
     Positioned(
+      left: 40,
+      top: 28,
+      child: _live(
+        () => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 6,
+          children: [
+            _number(_left, 'to go', 104, align: CrossAxisAlignment.start),
+            _text(
+              '${(_distance / 1000).toStringAsFixed(1)} of '
+              '${(_track.length / 1000).toStringAsFixed(1)} km done · '
+              '${(_distance / _track.length * 100).round()}%',
+              27,
+              color: _green,
+              weight: FontWeight.w600,
+            ),
+          ],
+        ),
+      ),
+    ),
+    Positioned(
       left: 36,
       bottom: 28,
       width: 420,
@@ -381,17 +402,25 @@ class _LooksState extends State<Looks> with SingleTickerProviderStateMixin {
     Positioned(
       right: 0,
       top: 0,
-      width: 330,
-      height: 240,
+      width: 340,
+      height: 300,
       child: ShaderMask(
         blendMode: BlendMode.dstIn,
+        // Thinning out over a long way, so the map has no edge to see.
         shaderCallback: (bounds) => const RadialGradient(
-          center: Alignment.center,
-          radius: 0.5,
-          colors: [Color(0xc0ffffff), Color(0x90ffffff), Color(0x00ffffff)],
-          stops: [0, 0.65, 1],
+          radius: 0.48,
+          colors: [
+            Color(0xb8ffffff),
+            Color(0xa0ffffff),
+            Color(0x70ffffff),
+            Color(0x38ffffff),
+            Color(0x10ffffff),
+            Color(0x00ffffff),
+          ],
+          stops: [0, 0.3, 0.52, 0.72, 0.88, 1],
         ).createShader(bounds),
-        child: _mapView(),
+        // Clear of the edges, which would otherwise show as a thin frame.
+        child: Padding(padding: const EdgeInsets.all(6), child: _mapView()),
       ),
     ),
     Positioned(
@@ -653,13 +682,7 @@ class _Mountain extends CustomPainter {
       align: 1,
     );
     _label(canvas, 'start', Offset(0, bottom + 6), 20, color: _quiet);
-    _label(
-      canvas,
-      '${((track.length - distance) / 1000).toStringAsFixed(1)} km to the summit',
-      Offset(size.width, bottom + 6),
-      20,
-      align: 1,
-    );
+    _label(canvas, 'summit', Offset(size.width, bottom + 6), 20, align: 1);
 
     final me = at(distance);
     final ahead = at(distance + 400) - me;
