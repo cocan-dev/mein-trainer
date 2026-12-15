@@ -107,12 +107,18 @@ class TvLink {
   }
 
   /// Finds the TV, switches it on and connects.
-  Future<void> show() async {
+  /// With [at], the TV is looked for only there: for a TV on another network
+  /// than the phone's, which no search finds.
+  Future<void> show({String? at}) async {
     final turn = ++_turn;
     status.value = TvStatus.looking;
     String? address;
     try {
-      address = await _find(turn);
+      address = at == null
+          ? await _find(turn)
+          : await _ask(at, '/hello', const Duration(seconds: 4))
+          ? at
+          : null;
     } catch (error) {
       debugPrint('Looking for the TV failed: $error');
     }

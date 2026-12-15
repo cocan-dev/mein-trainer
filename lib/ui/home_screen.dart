@@ -12,6 +12,7 @@ import '../routes/route_store.dart';
 import '../routes/route_ride.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
+import '../tv/tv_bar.dart';
 import '../workouts/workout.dart';
 import 'ride_library.dart';
 import 'rides_screen.dart';
@@ -157,20 +158,32 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _tab,
-          onDestinationSelected: _show,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.directions_bike),
-              label: 'Ride',
+        bottomNavigationBar: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const TvBar(),
+            NavigationBar(
+              selectedIndex: _tab,
+              onDestinationSelected: _show,
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.directions_bike),
+                  label: 'Ride',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.fitness_center),
+                  label: 'Workouts',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.terrain),
+                  label: 'Routes',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.history),
+                  label: 'History',
+                ),
+              ],
             ),
-            NavigationDestination(
-              icon: Icon(Icons.fitness_center),
-              label: 'Workouts',
-            ),
-            NavigationDestination(icon: Icon(Icons.terrain), label: 'Routes'),
-            NavigationDestination(icon: Icon(Icons.history), label: 'History'),
           ],
         ),
       ),

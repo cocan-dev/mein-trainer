@@ -10,6 +10,8 @@ import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
 import 'trainer/trainer_controller.dart';
 import 'ui/home_screen.dart';
+import 'tv/tv_bar.dart';
+import 'tv/tv_link.dart';
 import 'ui/route_map.dart';
 
 /// How the app looks.
@@ -33,6 +35,7 @@ class TrainerApp extends StatefulWidget {
     required this.keepAwake,
     this.weather,
     this.drawing,
+    this.tv,
     this.now = DateTime.now,
   });
 
@@ -50,6 +53,9 @@ class TrainerApp extends StatefulWidget {
 
   /// What drawing a route on a map needs.
   final Drawing? drawing;
+
+  /// Shows rides on a TV; null where that is not possible.
+  final TvLink? tv;
 
   @override
   State<TrainerApp> createState() => _TrainerAppState();
@@ -86,6 +92,7 @@ class _TrainerAppState extends State<TrainerApp> {
       title: 'Mein Trainer',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
+      builder: (context, child) => TvScope(link: widget.tv, child: child!),
       home: HomeScreen(
         ble: widget.ble,
         trainer: _trainer,

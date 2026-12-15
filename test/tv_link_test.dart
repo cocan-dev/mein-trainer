@@ -147,6 +147,20 @@ void main() {
       await _until(() => link.status.value == TvStatus.connected);
     });
 
+    test('a TV on another network is reached by its address', () async {
+      final far = TvLink(
+        remembered: () async => null,
+        remember: (address) async => kept = address,
+        wakePort: tv.wake.port,
+        ridePort: tv.ride.port,
+        neighbours: () async => [],
+      );
+      addTearDown(far.stop);
+      await far.show(at: '127.0.0.1');
+      expect(far.status.value, TvStatus.connected);
+      expect(kept, '127.0.0.1');
+    });
+
     test('no TV on the network is said so', () async {
       final alone = TvLink(
         remembered: () async => null,

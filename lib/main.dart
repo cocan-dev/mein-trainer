@@ -14,6 +14,7 @@ import 'rides/ride_store.dart';
 import 'routes/pick_gpx.dart';
 import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
+import 'tv/tv_link.dart';
 import 'ui/maplibre_route_map.dart';
 import 'ui/route_map.dart';
 import 'weather/open_meteo.dart';
@@ -34,6 +35,17 @@ void main() {
       }),
       pickRoute: pickGpxFile,
       weather: openMeteo,
+      tv: TvLink(
+        remembered: () async {
+          final file = await _tvFile();
+          return await file.exists()
+              ? (await file.readAsString()).trim()
+              : null;
+        },
+        remember: (address) async {
+          await (await _tvFile()).writeAsString(address, flush: true);
+        },
+      ),
       drawing: Drawing(
         roads: osrmRoads(),
         heights: openMeteoHeights(),
@@ -44,3 +56,6 @@ void main() {
     ),
   );
 }
+
+Future<File> _tvFile() async =>
+    File('${(await getApplicationSupportDirectory()).path}/tv');

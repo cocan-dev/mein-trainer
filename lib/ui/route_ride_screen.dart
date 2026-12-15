@@ -13,6 +13,9 @@ import '../routes/route_ride.dart';
 import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
+import '../tv/tv_bar.dart';
+import '../tv/tv_link.dart';
+import '../tv/tv_message.dart';
 import '../weather/weather.dart';
 import 'effort.dart';
 import 'end_ride.dart';
@@ -98,6 +101,10 @@ class _RouteRideScreenState extends State<RouteRideScreen>
 
   Weather? get _felt => _weatherOff ? null : _weather;
 
+  /// Where the ride is also shown, if anywhere, and what tells it.
+  TvLink? _tv;
+  Timer? _tvTimer;
+
   Ticker? _ticker;
   Duration _tickedAt = Duration.zero;
   double _sinceFigures = 0;
@@ -126,6 +133,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _tv = TvScope.of(context);
     _still = MediaQuery.disableAnimationsOf(context);
     if (_still) {
       _ticker?.stop();
@@ -144,6 +152,8 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     trainer.paused.removeListener(_onPause);
     _newsTimer?.cancel();
     _weatherTimer?.cancel();
+    _tvTimer?.cancel();
+    _tv?.endRide();
     _ticker?.dispose();
     _recorder.dispose();
     _motion.dispose();
@@ -211,6 +221,47 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     _motion.move(distance: _shown, pedals: 0);
     _followSlope();
     _askWeather();
+    _tellTv();
+  }
+
+  /// Keeps the TV told about the ride. Without a TV this goes nowhere.
+  void _tellTv() {
+    final tv = _tv;
+    if (tv == null) return;
+    tv.startRide(
+      TvRideStart.of(
+        widget.route.name,
+        _track,
+        rider: _choice.look,
+        jersey: _choice.jersey ?? riderLook(_choice.look).jersey,
+        ftp: _ftp,
+        maxHeartRate: _maxHeartRate,
+      ),
+    );
+    void tell() => tv.update(
+      TvRideNow(
+        distance: _ride!.distance,
+        seconds: _ride!.time,
+        speed: _ride!.finished ? 0 : (trainer.speed.value ?? 0),
+        paused: trainer.paused.value,
+        watts: trainer.power.value,
+        heart: widget.heartRate.bpm.value,
+        cadence: trainer.cadence.value,
+        others: [
+          for (final other in _motion.others)
+            (
+              look: other.look,
+              jersey: other.jersey.toARGB32(),
+              lane: other.lane,
+              tag: other.tag,
+              faded: other.faded,
+              distance: other.distance,
+            ),
+        ],
+      ),
+    );
+    tell();
+    _tvTimer = Timer.periodic(const Duration(milliseconds: 250), (_) => tell());
   }
 
   /// Asks for the weather where the route starts, and again every while.

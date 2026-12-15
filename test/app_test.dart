@@ -8,6 +8,8 @@ import 'package:mein_trainer/fec/fec.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 import 'package:mein_trainer/trainer/trainer_controller.dart';
+import 'package:mein_trainer/tv/tv_link.dart';
+import 'package:mein_trainer/tv/tv_message.dart';
 import 'package:mein_trainer/weather/weather.dart';
 
 import 'fake_exporter.dart';
@@ -17,6 +19,25 @@ import 'memory_route_store.dart';
 import 'memory_settings.dart';
 import 'ride_samples.dart';
 import 'road.dart';
+
+/// A TV link that only writes down what it is told.
+class _TvNotes extends TvLink {
+  _TvNotes() : super(remembered: () async => null, remember: (_) async {});
+
+  final told = <TvMessage>[];
+
+  @override
+  Future<void> show({String? at}) async => status.value = TvStatus.connected;
+
+  @override
+  void startRide(TvRideStart ride) => told.add(ride);
+
+  @override
+  void update(TvRideNow now) => told.add(now);
+
+  @override
+  void endRide() => told.add(const TvRideEnd());
+}
 
 TrainerApp app(
   FakeTrainer fake, {
@@ -28,7 +49,9 @@ TrainerApp app(
   RouteStore? routes,
   PickRoute? pickRoute,
   WeatherSource? weather,
+  TvLink? tv,
 }) => TrainerApp(
+  tv: tv,
   weather: weather,
   ble: fake,
   store: store ?? MemoryRideStore(),
@@ -404,6 +427,38 @@ void main() {
 
     expect(find.text('Pause'), findsOneWidget);
     expect(find.text('3.0 km'), findsOneWidget);
+  });
+
+  testWidgets('a route ride is told to the TV, and so is its end', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(412, 915)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final fake = FakeTrainer();
+    final tv = _TvNotes();
+    final routes = MemoryRouteStore();
+    await routes.add((id: 'own-1', name: 'North', gpx: road([(3000, 2)])));
+    await tester.pumpWidget(app(fake, routes: routes, tv: tv));
+    await tester.pumpAndSettle();
+
+    await tap(tester, find.text('Show on TV'));
+    expect(find.text('Showing on your TV'), findsOneWidget);
+
+    await tap(tester, find.text('Connect'));
+    await tap(tester, find.text('Routes'));
+    await tap(tester, find.text('North'));
+    expect(tv.told.whereType<TvRideStart>().single.name, 'North');
+
+    fake.ride(kmh: 30, rpm: 90, watts: 210);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tv.told.whereType<TvRideNow>().last.watts, 210);
+
+    await pedal(tester, fake);
+    await tap(tester, find.byTooltip('End ride'));
+    await tap(tester, find.text("Don't save"));
+    expect(tv.told.last, isA<TvRideEnd>());
   });
 
   testWidgets('a trainer lost before the ride is waited for', (tester) async {
