@@ -1,0 +1,108 @@
+package dev.cocan.meintrainer
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.IBinder
+import android.os.PowerManager
+import android.util.Log
+import io.flutter.embedding.android.FlutterActivity
+import java.net.ServerSocket
+import java.net.Socket
+import kotlin.concurrent.thread
+
+class TvActivity : FlutterActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        startForegroundService(Intent(this, WakeService::class.java))
+    }
+}
+
+class BootReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED ->
+                context.startForegroundService(Intent(context, WakeService::class.java))
+        }
+    }
+}
+
+/**
+ * Answers the phone also while the TV is off: `/hello` says who is here, and
+ * `/wake` switches the screen on and opens the app.
+ */
+class WakeService : Service() {
+    private var server: ServerSocket? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel("phone", "Waiting for your phone", NotificationManager.IMPORTANCE_MIN),
+        )
+        startForeground(
+            1,
+            Notification.Builder(this, "phone")
+                .setSmallIcon(android.R.drawable.ic_media_play)
+                .setContentTitle("Waiting for your phone")
+                .build(),
+        )
+        if (server == null) {
+            try {
+                val socket = ServerSocket(47800)
+                server = socket
+                thread {
+                    while (!socket.isClosed) {
+                        try {
+                            val client = socket.accept()
+                            thread { answer(client) }
+                        } catch (e: Exception) {
+                            if (!socket.isClosed) Log.e("WakeService", "accept failed", e)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("WakeService", "cannot listen", e)
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun answer(client: Socket) {
+        try {
+            client.use {
+                it.soTimeout = 3000
+                val request = it.getInputStream().bufferedReader()
+                val path = request.readLine()?.split(' ')?.getOrNull(1)
+                if (path != "/hello" && path != "/wake") return
+                while (!request.readLine().isNullOrEmpty()) { /* headers */ }
+                if (path == "/wake") {
+                    @Suppress("DEPRECATION")
+                    getSystemService(PowerManager::class.java).newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                        "meintrainer:wake",
+                    ).acquire(15_000)
+                    startActivity(
+                        Intent(this, TvActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                }
+                val body = "mein-trainer-tv"
+                it.getOutputStream().write(
+                    "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body"
+                        .toByteArray(),
+                )
+            }
+        } catch (e: Exception) {
+            Log.w("WakeService", "request failed", e)
+        }
+    }
+
+    override fun onDestroy() {
+        server?.close()
+    }
+}

@@ -19,7 +19,7 @@ const _pink = Color(0xffff8f8f);
 const _quiet = Color(0xffdcd9f2);
 
 /// Laid out as if for a 720p screen, and scaled to the one there is.
-class TvRideView extends StatelessWidget {
+class TvRideView extends StatefulWidget {
   const TvRideView({
     super.key,
     required this.ride,
@@ -41,12 +41,35 @@ class TvRideView extends StatelessWidget {
   final RideArt art;
   final bool connected;
 
+  @override
+  State<TvRideView> createState() => _TvRideViewState();
+}
+
+class _TvRideViewState extends State<TvRideView> {
   // TVs can cut off the outer 5 %, so nothing to read goes there.
   static const _side = 64.0;
   static const _edge = 40.0;
 
+  /// Words, shadows and shading change once a second, so they are drawn once
+  /// and kept as a picture over the moving road. Drawing them anew every time
+  /// is more than a TV can do.
+  final _kept = SnapshotController(allowSnapshotting: true);
+
+  @override
+  void didUpdateWidget(TvRideView old) {
+    super.didUpdateWidget(old);
+    _kept.clear();
+  }
+
+  @override
+  void dispose() {
+    _kept.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final TvRideView(:ride, :track, :now, :motion, :art, :connected) = widget;
     final d = now.distance.clamp(0.0, track.length);
     final watts = now.watts;
     final heart = now.heart;
@@ -78,161 +101,175 @@ class TvRideView extends StatelessWidget {
                 ),
               ),
             ),
-            for (final corner in const [
-              Alignment.topLeft,
-              Alignment.bottomLeft,
-              Alignment.bottomRight,
-            ])
-              Positioned.fill(child: _Shade(corner)),
-            Positioned(
-              left: _side,
-              top: _edge,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _Stat(
-                    ((track.length - d) / 1000).toStringAsFixed(1),
-                    track.isClimb ? 'to the summit' : 'to the finish',
-                    112,
-                    unit: 'km',
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: 290,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(5),
-                      child: LinearProgressIndicator(
-                        value: d / track.length,
-                        minHeight: 10,
-                        color: _green,
-                        backgroundColor: const Color(0x40ffffff),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _words(
-                    '${(d / track.length * 100).round()}% done  ·  $time riding',
-                    26,
-                    color: _quiet,
-                    weight: FontWeight.w600,
-                  ),
-                ],
-              ),
-            ),
-            Positioned(
-              left: _side,
-              bottom: _edge,
-              width: 370,
-              child: Column(
-                children: [
-                  // Long figures get smaller before they meet.
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    spacing: 16,
-                    children: [
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: _Stat(
-                            grade.toStringAsFixed(1),
-                            'slope now',
-                            64,
-                            unit: '%',
-                            color: gradeColor(grade),
+            Positioned.fill(
+              child: SnapshotWidget(
+                controller: _kept,
+                autoresize: true,
+                child: Stack(
+                  children: [
+                    for (final corner in const [
+                      Alignment.topLeft,
+                      Alignment.bottomLeft,
+                      Alignment.bottomRight,
+                    ])
+                      Positioned.fill(child: _Shade(corner)),
+                    Positioned(
+                      left: _side,
+                      top: _edge,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _Stat(
+                            ((track.length - d) / 1000).toStringAsFixed(1),
+                            track.isClimb ? 'to the summit' : 'to the finish',
+                            112,
+                            unit: 'km',
                           ),
-                        ),
-                      ),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: _Stat(
-                            _thousands(track.ascentLeft(d).round()),
-                            'still to climb',
-                            64,
-                            unit: 'm',
-                            right: true,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: 370,
-                    height: 120,
-                    child: RepaintBoundary(
-                      child: CustomPaint(painter: _Profile(track, d)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Positioned(
-              right: _side,
-              top: _edge,
-              width: 270,
-              height: 200,
-              child: RepaintBoundary(
-                child: CustomPaint(painter: _Shape(track, d)),
-              ),
-            ),
-            Positioned(
-              right: _side,
-              bottom: _edge,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  _Stat(
-                    watts?.toString() ?? '–',
-                    effort == null ? 'watts' : 'watts  ·  ${effort.name}',
-                    164,
-                    color: effort?.color ?? Colors.white,
-                    right: true,
-                  ),
-                  if (effort != null) ...[
-                    const SizedBox(height: 8),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      spacing: 7,
-                      children: [
-                        for (final zone in powerZones)
-                          Container(
-                            width: 52,
-                            height: zone == effort ? 14 : 8,
-                            decoration: BoxDecoration(
-                              color: zone.color.withValues(
-                                alpha: zone == effort ? 1 : 0.35,
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: 290,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(5),
+                              child: LinearProgressIndicator(
+                                value: d / track.length,
+                                minHeight: 10,
+                                color: _green,
+                                backgroundColor: const Color(0x40ffffff),
                               ),
-                              borderRadius: BorderRadius.circular(7),
                             ),
                           ),
-                      ],
+                          const SizedBox(height: 8),
+                          _words(
+                            '${(d / track.length * 100).round()}% done  ·  $time riding',
+                            26,
+                            color: _quiet,
+                            weight: FontWeight.w600,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      left: _side,
+                      bottom: _edge,
+                      width: 370,
+                      child: Column(
+                        children: [
+                          // Long figures get smaller before they meet.
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            spacing: 16,
+                            children: [
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: _Stat(
+                                    grade.toStringAsFixed(1),
+                                    'slope now',
+                                    64,
+                                    unit: '%',
+                                    color: gradeColor(grade),
+                                  ),
+                                ),
+                              ),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: _Stat(
+                                    _thousands(track.ascentLeft(d).round()),
+                                    'still to climb',
+                                    64,
+                                    unit: 'm',
+                                    right: true,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          SizedBox(
+                            width: 370,
+                            height: 120,
+                            child: RepaintBoundary(
+                              child: CustomPaint(painter: _Profile(track, d)),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Positioned(
+                      right: _side,
+                      top: _edge,
+                      width: 270,
+                      height: 200,
+                      child: RepaintBoundary(
+                        child: CustomPaint(painter: _Shape(track, d)),
+                      ),
+                    ),
+                    Positioned(
+                      right: _side,
+                      bottom: _edge,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          _Stat(
+                            watts?.toString() ?? '–',
+                            effort == null
+                                ? 'watts'
+                                : 'watts  ·  ${effort.name}',
+                            164,
+                            color: effort?.color ?? Colors.white,
+                            right: true,
+                          ),
+                          if (effort != null) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 7,
+                              children: [
+                                for (final zone in powerZones)
+                                  Container(
+                                    width: 52,
+                                    height: zone == effort ? 14 : 8,
+                                    decoration: BoxDecoration(
+                                      color: zone.color.withValues(
+                                        alpha: zone == effort ? 1 : 0.35,
+                                      ),
+                                      borderRadius: BorderRadius.circular(7),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                          const SizedBox(height: 26),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: 44,
+                            children: [
+                              if (heart != null)
+                                _Stat(
+                                  '$heart',
+                                  pulse == null
+                                      ? 'heart'
+                                      : 'heart  ·  ${pulse.name}',
+                                  78,
+                                  color: _pink,
+                                  right: true,
+                                ),
+                              _Stat(
+                                now.cadence?.toString() ?? '–',
+                                'cadence',
+                                78,
+                                right: true,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ],
-                  const SizedBox(height: 26),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 44,
-                    children: [
-                      if (heart != null)
-                        _Stat(
-                          '$heart',
-                          pulse == null ? 'heart' : 'heart  ·  ${pulse.name}',
-                          78,
-                          color: _pink,
-                          right: true,
-                        ),
-                      _Stat(
-                        now.cadence?.toString() ?? '–',
-                        'cadence',
-                        78,
-                        right: true,
-                      ),
-                    ],
-                  ),
-                ],
+                ),
               ),
             ),
             if (!connected || now.paused)

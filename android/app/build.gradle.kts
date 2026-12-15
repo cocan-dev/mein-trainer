@@ -44,7 +44,16 @@ android {
         manifestPlaceholders["appLabel"] = "Mein Trainer"
         if (idSuffix != null) {
             applicationIdSuffix = ".$idSuffix"
-            manifestPlaceholders["appLabel"] = "Trainer $idSuffix"
+            manifestPlaceholders["appLabel"] =
+                if (idSuffix == "tv") "Mein Trainer" else "Trainer $idSuffix"
+        }
+    }
+
+    // `idSuffix=tv` is the app for the TV, built from lib/main_tv.dart.
+    if (idSuffix == "tv") {
+        sourceSets.getByName("release") {
+            manifest.srcFile("src/tv/AndroidManifest.xml")
+            kotlin.srcDir("src/tv/kotlin")
         }
     }
 
