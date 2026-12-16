@@ -128,6 +128,9 @@ class _TvScreenState extends State<TvScreen>
   final _slope = ValueNotifier<double>(0);
   final _speed = ValueNotifier<double?>(0);
 
+  /// Whether anything may move in the picture being asked for now.
+  final _pace = ValueNotifier<bool>(true);
+
   /// The figures of a ride just saved, shown for a while.
   List<(String, String)> _summary = const [];
   Timer? _summaryTimer;
@@ -160,6 +163,7 @@ class _TvScreenState extends State<TvScreen>
     _motion.dispose();
     _slope.dispose();
     _speed.dispose();
+    _pace.dispose();
     _art?.dispose();
     super.dispose();
   }
@@ -213,6 +217,7 @@ class _TvScreenState extends State<TvScreen>
         _ticker
           ..stop()
           ..muted = false;
+        _pace.value = true;
         setState(() {
           _summary = message.summary;
           _ride = null;
@@ -258,16 +263,17 @@ class _TvScreenState extends State<TvScreen>
       _figuresAt = elapsed;
       setState(() => _figures = latest);
     }
-    // Without a route the road moves by itself.
-    if (track == null) return;
     // An even thirty pictures a second looks calmer on a TV than as many as it
     // can manage: no picture is asked for until just before every second
     // refresh of the screen.
     _ticker.muted = true;
-    _nextPicture = Timer(
-      const Duration(milliseconds: 24),
-      () => _ticker.muted = false,
-    );
+    _pace.value = false;
+    _nextPicture = Timer(const Duration(milliseconds: 24), () {
+      _ticker.muted = false;
+      _pace.value = true;
+    });
+    // Without a route the road moves by itself, at the same pace.
+    if (track == null) return;
     final dt = min((elapsed - _tickedAt).inMicroseconds / 1e6, 0.2);
     _tickedAt = elapsed;
     final moving = widget.connected.value && !latest.paused && latest.speed > 0;
@@ -332,6 +338,7 @@ class _TvScreenState extends State<TvScreen>
               art: _art!,
               slope: _slope,
               speed: _speed,
+              pace: _pace,
               connected: widget.connected.value,
             ),
     );

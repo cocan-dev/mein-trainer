@@ -34,6 +34,7 @@ class TvRideView extends StatefulWidget {
     required this.art,
     required this.slope,
     required this.speed,
+    required this.pace,
     required this.connected,
   });
 
@@ -52,6 +53,7 @@ class TvRideView extends StatefulWidget {
   /// What moves the road where there is no route.
   final ValueListenable<double> slope;
   final ValueListenable<double?> speed;
+  final ValueListenable<bool> pace;
   final bool connected;
 
   @override
@@ -96,7 +98,15 @@ class _TvRideViewState extends State<TvRideView> {
           children: [
             Positioned.fill(
               child: track == null
-                  ? RoadScene(slope: widget.slope, speed: widget.speed)
+                  ? ValueListenableBuilder(
+                      valueListenable: widget.pace,
+                      builder: (_, enabled, child) =>
+                          TickerMode(enabled: enabled, child: child!),
+                      child: RoadScene(
+                        slope: widget.slope,
+                        speed: widget.speed,
+                      ),
+                    )
                   : RepaintBoundary(
                       child: CustomPaint(
                         painter: RouteViewPainter(

@@ -132,8 +132,8 @@ Left until the whole app is built.
 
 ## Riding with a TV
 
-- Route rides on an Android TV, told by the phone over wifi. *(new, 2026-12-16)*
-- Still to come: workouts, free rides, the summary after a ride, and the weather.
+- Route rides, free rides and workouts on an Android TV, told by the phone over wifi: with the weather,
+  the riders to catch, and what the ride came to at the end. *(new, 2026-12-16)*
 
 ## Polish, at the end
 
