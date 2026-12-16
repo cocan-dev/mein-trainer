@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../routes/race.dart';
 import '../routes/race_face.dart';
+import 'ride_hud.dart';
 
-const _glass = Color(0xee11132a);
 const _quiet = Color(0xffc9c6e8);
 const _blue = Color(0xff2f63e6);
 const _figures = [FontFeature.tabularFigures()];
@@ -25,8 +25,9 @@ Color toneColor(RaceTone tone) => switch (tone) {
 /// The color of a draft zone as things stand.
 Color draftColor(Draft? draft) => toneColor(RaceFace.toneOf(draft));
 
-/// Everything a race shows over the road while it is on. Goes on top of the
-/// view and fills it.
+/// What a race puts over the road while it is on: the drafting clock with its
+/// words, or whatever has the middle of the screen. Fills the screen, under the
+/// buttons.
 class RaceOverlay extends StatelessWidget {
   const RaceOverlay({super.key, required this.teller});
 
@@ -38,104 +39,87 @@ class RaceOverlay extends StatelessWidget {
     builder: (context, _) {
       final face = teller.face;
       final notice = face.notice;
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned(left: 8, top: 8, right: 124, child: _corner(face)),
-          if (notice == null)
-            Positioned(left: 8, right: 8, bottom: 10, child: _words(face))
-          else
-            Positioned.fill(
-              child: GestureDetector(
-                onTap: notice.kind == NoticeKind.box ? null : teller.dismiss,
-                child: ColoredBox(
-                  color: const Color(0xd9100d24),
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: SizedBox(width: 300, child: _whole(notice)),
-                      ),
-                    ),
+      return LayoutBuilder(
+        builder: (context, box) {
+          final size = box.biggest;
+          final wide = size.width > size.height;
+          final s = hudScale(size);
+          if (notice == null) {
+            return Stack(
+              children: [
+                Positioned(
+                  left: wide ? size.width * 0.4 : 12,
+                  right: wide ? 64 * s : 12,
+                  // In the sky, where it covers nobody.
+                  top: wide ? 14 * s : size.height * 0.245,
+                  child: _words(face, s),
+                ),
+              ],
+            );
+          }
+          return GestureDetector(
+            onTap: notice.kind == NoticeKind.box ? null : teller.dismiss,
+            child: ColoredBox(
+              color: const Color(0xd9100d24),
+              child: Center(
+                child: Padding(
+                  // Between the figures, which stay where they are.
+                  padding: wide
+                      ? EdgeInsets.fromLTRB(
+                          size.width * 0.31,
+                          12,
+                          size.width * 0.41,
+                          12,
+                        )
+                      : EdgeInsets.fromLTRB(
+                          16,
+                          size.height * 0.27,
+                          16,
+                          size.height * 0.34,
+                        ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(width: 300, child: _whole(notice)),
                   ),
                 ),
               ),
             ),
-        ],
+          );
+        },
       );
     },
   );
 
-  /// How far is left, what is owed, and the clock while drafting.
-  Widget _corner(RaceFace face) => Align(
-    alignment: Alignment.topLeft,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 8,
-      children: [
-        _chip(
-          Text(
-            face.toGo,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Colors.white,
-              fontFeatures: _figures,
-            ),
-          ),
-        ),
-        if (face.owed case final owed?)
-          _chip(
-            Text(
-              owed,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-                fontFeatures: _figures,
-              ),
-            ),
-            color: _blue,
-          ),
-        if (face.seconds case final seconds?)
-          _Ring(seconds: seconds, color: toneColor(face.tone)),
-      ],
-    ),
-  );
-
-  Widget _chip(Widget child, {Color color = _glass}) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: child,
-  );
-
-  /// One line at the bottom of the road.
-  Widget _words(RaceFace face) {
+  Widget _words(RaceFace face, double s) {
     final words = face.words;
     if (words == null) return const SizedBox.shrink();
+    final color = toneColor(face.tone);
     return IgnorePointer(
       child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          decoration: BoxDecoration(
-            color: _glass,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(width: 2, color: toneColor(face.tone)),
-          ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              words,
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-                fontFeatures: _figures,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 10 * s,
+            children: [
+              if (face.seconds case final seconds?)
+                _Ring(seconds: seconds, color: color, scale: s),
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 16 * s,
+                  vertical: 10 * s,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xcc11132a),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(width: 2, color: color),
+                ),
+                child: Text(
+                  words,
+                  style: hudStyle(16 * s, weight: FontWeight.w600),
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -234,10 +218,15 @@ class RaceOverlay extends StatelessWidget {
 
 /// The seconds left, in a ring that empties.
 class _Ring extends StatelessWidget {
-  const _Ring({required this.seconds, required this.color});
+  const _Ring({
+    required this.seconds,
+    required this.color,
+    required this.scale,
+  });
 
   final int seconds;
   final Color color;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
@@ -245,31 +234,25 @@ class _Ring extends StatelessWidget {
       label: '$seconds seconds to pass',
       excludeSemantics: true,
       child: Container(
-        width: 84,
-        height: 84,
-        decoration: const BoxDecoration(color: _glass, shape: BoxShape.circle),
+        width: 68 * scale,
+        height: 68 * scale,
+        decoration: const BoxDecoration(
+          color: Color(0xcc11132a),
+          shape: BoxShape.circle,
+        ),
         child: Stack(
           alignment: Alignment.center,
           children: [
             SizedBox.square(
-              dimension: 76,
+              dimension: 60 * scale,
               child: CircularProgressIndicator(
                 value: seconds / Race.passTime,
-                strokeWidth: 8,
+                strokeWidth: 6.5 * scale,
                 strokeCap: StrokeCap.round,
                 color: color,
               ),
             ),
-            Text(
-              '$seconds',
-              style: const TextStyle(
-                fontSize: 36,
-                height: 1,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-                fontFeatures: _figures,
-              ),
-            ),
+            Text('$seconds', style: hudStyle(28 * scale)),
           ],
         ),
       ),

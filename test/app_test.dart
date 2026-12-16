@@ -211,11 +211,11 @@ void main() {
 
     await pedal(tester, fake);
     expect(store.samples, isNotEmpty);
-    await tap(tester, find.text('Pause'));
+    await tap(tester, find.byTooltip('Pause'));
     expect(find.textContaining('Paused'), findsOneWidget);
     await tap(tester, find.text('Resume'));
-    expect(find.textContaining('Recording 00:0'), findsOneWidget);
-    await tap(tester, find.text('Pause'));
+    expect(find.byIcon(Icons.fiber_manual_record), findsOneWidget);
+    await tap(tester, find.byTooltip('Pause'));
     await tap(tester, find.text('End ride'));
 
     expect(find.text('Save this ride?'), findsOneWidget);
@@ -276,7 +276,7 @@ void main() {
         ),
       );
       await pedal(tester, fake);
-      await tap(tester, find.text('Pause'));
+      await tap(tester, find.byTooltip('Pause'));
       expect(find.text('End ride'), findsOneWidget);
       // Lets the trainer's values go stale, which ends its timer.
       await tester.pump(const Duration(seconds: 4));
@@ -435,10 +435,10 @@ void main() {
     await tap(tester, find.text('Routes'));
     await tap(tester, find.text('North'));
     // Looking at a route does not start it.
-    expect(find.text('Pause'), findsNothing);
+    expect(find.byTooltip('Pause'), findsNothing);
     await tap(tester, find.text('Start ride'));
 
-    expect(find.text('Pause'), findsOneWidget);
+    expect(find.byTooltip('Pause'), findsOneWidget);
     expect(find.text('3.0 km'), findsOneWidget);
   });
 
@@ -582,10 +582,10 @@ void main() {
 
     fake.beat(140); // 74 % of 190
     await tester.pump();
-    expect(find.text('Z3 · moderate'), findsOneWidget);
+    expect(find.text('moderate'), findsOneWidget);
     // Lets the reading go stale, which ends its timer.
     await tester.pump(const Duration(seconds: 6));
-    expect(find.text('Z3 · moderate'), findsNothing);
+    expect(find.text('moderate'), findsNothing);
   });
 
   /// Picks a workout and starts it, which connects by itself.

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../weather/weather.dart';
+import 'ride_hud.dart';
 
 const _quiet = Color(0xffc9c6e8);
 
@@ -34,17 +35,14 @@ class WeatherCard extends StatelessWidget {
     return Semantics(
       button: true,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 6, 12, 5),
-          decoration: BoxDecoration(
-            color: const Color(0xee11132a),
-            borderRadius: BorderRadius.circular(16),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
           child: off
-              ? const Text(
+              ? Text(
                   'Weather off · tap to switch on',
-                  style: TextStyle(fontSize: 13, color: _quiet),
+                  style: hudStyle(13, color: _quiet, weight: FontWeight.w500),
                 )
               : Column(
                   mainAxisSize: MainAxisSize.min,
@@ -71,9 +69,9 @@ class WeatherCard extends StatelessWidget {
                             ),
                           Text(
                             side.words,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
+                            style: hudStyle(
+                              15,
+                              weight: FontWeight.w700,
                               color: side == WindSide.calm
                                   ? Colors.white
                                   : color,
@@ -82,7 +80,11 @@ class WeatherCard extends StatelessWidget {
                           Text(
                             '$wind · ${weather.temperature.round()}° · '
                             '${weather.words}',
-                            style: const TextStyle(fontSize: 14, color: _quiet),
+                            style: hudStyle(
+                              14,
+                              color: _quiet,
+                              weight: FontWeight.w500,
+                            ),
                           ),
                         ],
                       ),

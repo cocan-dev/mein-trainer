@@ -14,7 +14,11 @@ class RoadScene extends StatefulWidget {
     required this.slope,
     required this.speed,
     this.roadCenter = 0.5,
+    this.horizonAt,
   });
+
+  /// Where the horizon is, as a share of the height; by itself when null.
+  final double? horizonAt;
 
   final ValueListenable<double> slope;
 
@@ -97,11 +101,17 @@ class _RoadSceneState extends State<RoadScene>
         children: [
           // Painted once; only the road is redrawn as it moves.
           RepaintBoundary(
-            child: CustomPaint(painter: _SkyPainter(widget.roadCenter)),
+            child: CustomPaint(
+              painter: _SkyPainter(widget.roadCenter, widget.horizonAt),
+            ),
           ),
           RepaintBoundary(
             child: CustomPaint(
-              painter: _RoadPainter(_motion, widget.roadCenter),
+              painter: _RoadPainter(
+                _motion,
+                widget.roadCenter,
+                widget.horizonAt,
+              ),
             ),
           ),
         ],
@@ -128,14 +138,15 @@ class _Motion extends ChangeNotifier {
 
 /// Sizes shared by both layers, in the units of a 240 by 500 sketch.
 class _Sketch {
-  _Sketch(Size size, double roadCenter)
+  _Sketch(Size size, double roadCenter, double? horizonAt)
     : width = size.width,
       height = size.height,
       center = size.width * roadCenter,
       // Sideways, the road keeps the proportions of an upright screen.
       x = min(size.width, size.height * 0.55) / 240,
       y = size.height / 500,
-      horizon = size.height * (size.width > size.height ? 0.6 : 0.64);
+      horizon =
+          size.height * (horizonAt ?? (size.width > size.height ? 0.6 : 0.64));
 
   final double width;
   final double height;
@@ -146,9 +157,10 @@ class _Sketch {
 }
 
 class _SkyPainter extends CustomPainter {
-  _SkyPainter(this.roadCenter);
+  _SkyPainter(this.roadCenter, this.horizonAt);
 
   final double roadCenter;
+  final double? horizonAt;
 
   /// Mountain ridge: share of the width, and height above the horizon.
   static const _ridge = [
@@ -163,7 +175,7 @@ class _SkyPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = _Sketch(size, roadCenter);
+    final s = _Sketch(size, roadCenter, horizonAt);
     final sky = Rect.fromLTWH(0, 0, s.width, s.horizon + 8 * s.y);
     canvas.drawRect(
       sky,
@@ -199,21 +211,24 @@ class _SkyPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_SkyPainter old) => old.roadCenter != roadCenter;
+  bool shouldRepaint(_SkyPainter old) =>
+      old.roadCenter != roadCenter || old.horizonAt != horizonAt;
 }
 
 class _RoadPainter extends CustomPainter {
-  _RoadPainter(this.motion, this.roadCenter) : super(repaint: motion);
+  _RoadPainter(this.motion, this.roadCenter, this.horizonAt)
+    : super(repaint: motion);
 
   final _Motion motion;
   final double roadCenter;
+  final double? horizonAt;
 
   static const _dashes = 9;
   static const _postPairs = 7;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = _Sketch(size, roadCenter);
+    final s = _Sketch(size, roadCenter, horizonAt);
     final slope = motion.slope;
     final phase = motion.phase;
     final up = max(slope, 0);
@@ -353,5 +368,7 @@ class _RoadPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RoadPainter old) =>
-      old.motion != motion || old.roadCenter != roadCenter;
+      old.motion != motion ||
+      old.roadCenter != roadCenter ||
+      old.horizonAt != horizonAt;
 }

@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../heart_rate/heart_rate_monitor.dart';
@@ -21,9 +19,8 @@ import 'end_ride.dart';
 import 'format.dart';
 import 'ftp_dialog.dart';
 import 'link_status.dart';
-import 'live_text.dart';
-import 'power_gauge.dart';
 import 'ride_controls.dart';
+import 'ride_hud.dart';
 import 'road_scene.dart';
 import 'workout_panel.dart';
 
@@ -288,49 +285,11 @@ class _RideScreenState extends State<RideScreen> {
         if (!didPop) _confirmEnd();
       },
       child: Scaffold(
-        // The scenery reaches to the top; the content starts below the bar.
-        extendBodyBehindAppBar: true,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          foregroundColor: Colors.white,
-          scrolledUnderElevation: 0,
-          centerTitle: true,
-          // Shrinks rather than overflows with large system fonts.
-          title: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: _Title(
-              trainer: trainer,
-              recorder: _recorder,
-              name: widget.workout?.name ?? 'Slope ride',
-            ),
-          ),
-          leading: IconButton(
-            tooltip: 'End ride',
-            icon: const Icon(Icons.close),
-            onPressed: _confirmEnd,
-          ),
-          actions: [
-            ValueListenableBuilder(
-              valueListenable: trainer.link,
-              builder: (_, link, _) => Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: link == LinkState.connected
-                    ? Icon(
-                        Icons.bluetooth_connected,
-                        color: Theme.of(context).colorScheme.primary,
-                        semanticLabel: 'Connected',
-                      )
-                    : const Icon(
-                        Icons.bluetooth_disabled,
-                        semanticLabel: 'Not connected',
-                      ),
-              ),
-            ),
-          ],
-        ),
         body: LayoutBuilder(
           builder: (context, screen) {
-            final wide = screen.maxWidth > screen.maxHeight;
+            final size = screen.biggest;
+            final wide = size.width > size.height;
+            final s = hudScale(size);
             return Stack(
               fit: StackFit.expand,
               children: [
@@ -340,21 +299,32 @@ class _RideScreenState extends State<RideScreen> {
                   child: RoadScene(
                     slope: trainer.slope,
                     speed: trainer.speed,
-                    roadCenter: wide ? 0.74 : 0.5,
+                    horizonAt: wide ? 0.5 : 0.47,
                   ),
                 ),
-                SafeArea(
-                  child: Column(
-                    children: [
-                      LinkStatus(trainer: trainer, recorder: _recorder),
-                      Expanded(
-                        child: ValueListenableBuilder(
-                          valueListenable: trainer.paused,
-                          builder: (context, paused, _) =>
-                              wide ? _sideways(paused) : _upright(paused),
+                const HudShade(),
+                ValueListenableBuilder(
+                  valueListenable: trainer.paused,
+                  builder: (context, paused, _) => paused
+                      ? PausedLayer(trainer: trainer, onEnd: _confirmEnd)
+                      : HudLayout(
+                          lead: _lead(s),
+                          corner: HudKey(
+                            label: 'End ride',
+                            icon: Icons.close,
+                            size: 46 * s,
+                            onPressed: _confirmEnd,
+                          ),
+                          numbers: _numbers(s),
+                          foot: _foot(s),
                         ),
-                      ),
-                    ],
+                ),
+                SafeArea(
+                  child: Align(
+                    alignment: wide
+                        ? Alignment.topCenter
+                        : const Alignment(0, -0.2),
+                    child: LinkStatus(trainer: trainer, recorder: _recorder),
                   ),
                 ),
               ],
@@ -365,120 +335,175 @@ class _RideScreenState extends State<RideScreen> {
     );
   }
 
-  Widget get _gauge => PowerGauge(
-    power: trainer.power,
-    averagePower: _averagePower,
-    ftp: _ftp,
-    // A workout under way keeps the FTP it started with.
-    onSetFtp: _led ? null : _setFtp,
-    target: trainer.targetPower,
-    heartRate: widget.heartRate,
-    maxHeartRate: _maxHeartRate,
-  );
-
-  Widget get _offerFtp => ValueListenableBuilder(
-    valueListenable: _ftp,
-    builder: (context, ftp, _) => ftp != null || _led
-        ? const SizedBox.shrink()
-        : TextButton(
-            onPressed: _setFtp,
-            child: const Text('Set your FTP for effort colors'),
-          ),
-  );
-
-  /// The workout panel, shrunk if need be, or else only the road.
-  Widget get _middle {
+  /// What the ride is: the step of a workout, or how far it has come.
+  Widget _lead(double s) {
     final runner = _runner;
-    if (runner == null) return const SizedBox.expand();
-    return LayoutBuilder(
-      builder: (context, box) => FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.topCenter,
-        child: SizedBox(
-          width: box.maxWidth,
-          child: Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: WorkoutPanel(runner),
-          ),
-        ),
+    final recorded = IgnorePointer(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([
+          _recorder.recording,
+          trainer.movingTime,
+          trainer.distanceMeters,
+        ]),
+        builder: (context, _) {
+          final time = formatDuration(trainer.movingTime.value);
+          final km = formatKm(trainer.distanceMeters.value);
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6 * s,
+            children: [
+              if (_recorder.recording.value)
+                Icon(
+                  Icons.fiber_manual_record,
+                  size: 12 * s,
+                  color: hudRed,
+                  semanticLabel: 'Recording',
+                ),
+              Text(
+                _led
+                    ? '$time  ·  $km km'
+                    : _recorder.hasRide
+                    ? '$km km'
+                    : widget.workout?.name ?? 'Slope ride',
+                style: hudStyle(
+                  15 * s,
+                  color: hudQuiet,
+                  weight: FontWeight.w600,
+                ),
+              ),
+            ],
+          );
+        },
       ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (runner != null) ...[
+          WorkoutPanel(runner, scale: s),
+          SizedBox(height: 12 * s),
+        ],
+        if (!_led)
+          IgnorePointer(
+            child: ValueListenableBuilder(
+              valueListenable: trainer.movingTime,
+              builder: (context, time, _) => Text(
+                formatDuration(time),
+                style: hudStyle(64 * s).copyWith(letterSpacing: -s),
+              ),
+            ),
+          ),
+        recorded,
+        ValueListenableBuilder(
+          valueListenable: _ftp,
+          builder: (context, ftp, _) => ftp != null || _led
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: EdgeInsets.only(top: 8 * s),
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: const Color(0x26ffffff),
+                      side: const BorderSide(color: Color(0x44ffffff)),
+                    ),
+                    onPressed: _setFtp,
+                    child: const Text('Set your FTP for effort colors'),
+                  ),
+                ),
+        ),
+      ],
     );
   }
 
-  /// Fades what is behind the word Paused, while it is shown.
-  Widget _withPause(bool paused, Widget child) => Stack(
-    fit: StackFit.expand,
-    children: [
-      IgnorePointer(
-        ignoring: paused,
-        child: Opacity(opacity: paused ? 0.15 : 1, child: child),
-      ),
-      if (paused) PausedSign(trainer: trainer),
-    ],
-  );
-
-  Widget get _controls =>
-      RideControls(trainer: trainer, onEnd: _confirmEnd, runner: _runner);
-
-  Widget _upright(bool paused) => LayoutBuilder(
-    builder: (context, box) => Column(
-      children: [
-        Expanded(
-          child: _withPause(
-            paused,
-            Column(
-              children: [
-                SizedBox(
-                  width: box.maxWidth - 24,
-                  height: min(
-                    (box.maxWidth - 24) / PowerGauge.size.aspectRatio,
-                    box.maxHeight *
-                        (_led
-                            ? 0.42
-                            // A short screen needs the room for the buttons.
-                            : box.maxHeight < 700
-                            ? 0.35
-                            : 0.46),
-                  ),
-                  child: _gauge,
-                ),
-                _offerFtp,
-                _Numbers(trainer: trainer),
-                Expanded(child: _middle),
-              ],
-            ),
-          ),
-        ),
-        _controls,
-      ],
-    ),
-  );
-
-  Widget _sideways(bool paused) => Row(
-    children: [
-      Expanded(
-        child: _withPause(
-          paused,
-          Column(
-            children: [
-              Expanded(child: SizedBox.expand(child: _gauge)),
-              _offerFtp,
-              _Numbers(trainer: trainer),
-              const SizedBox(height: 8),
+  Widget _numbers(double s) {
+    final runner = _runner;
+    final bend = _led && runner != null && !runner.workout.isTest;
+    return ListenableBuilder(
+      listenable: Listenable.merge([_ftp, _maxHeartRate, trainer.targetPower]),
+      builder: (context, _) {
+        final ftp = _ftp.value;
+        // A workout under way keeps the FTP it started with.
+        final change = ftp != null && !_led;
+        return HudNumbers(
+          trainer: trainer,
+          heartRate: widget.heartRate,
+          averagePower: _averagePower,
+          ftp: ftp,
+          maxHeartRate: _maxHeartRate.value,
+          target: trainer.targetPower.value,
+          onPower: change ? _setFtp : null,
+          powerLabel: change ? 'Change FTP, now $ftp watts' : null,
+          exactSpeed: true,
+          scale: s,
+          // Five percent at a time. The fitness test cannot be bent.
+          keys: [
+            if (bend) ...[
+              HudKey(
+                label: 'Harder',
+                icon: Icons.add,
+                size: 56 * s,
+                caption: 'Harder',
+                onPressed: () => runner.adjust(1),
+              ),
+              HudKey(
+                label: 'Easier',
+                icon: Icons.remove,
+                size: 56 * s,
+                caption: 'Easier',
+                onPressed: () => runner.adjust(-1),
+              ),
             ],
-          ),
-        ),
-      ),
-      Expanded(
-        child: Column(
-          children: [
-            Expanded(child: _middle),
-            _controls,
           ],
-        ),
-      ),
-    ],
-  );
+        );
+      },
+    );
+  }
+
+  /// How steep the road is, between the two buttons that change it. A workout
+  /// decides the resistance itself.
+  Widget _foot(double s) {
+    if (_led) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Listenable.merge([trainer.slope, trainer.link]),
+      builder: (context, _) {
+        final ready = trainer.link.value == LinkState.connected;
+        final slope = trainer.slope.value;
+        Widget key(String label, IconData icon, double? by) => HudKey(
+          label: label,
+          icon: icon,
+          size: 62 * s,
+          caption: label,
+          repeats: true,
+          onPressed: ready && by != null ? () => trainer.changeSlope(by) : null,
+        );
+        return Row(
+          children: [
+            key(
+              'Flatter',
+              Icons.remove,
+              slope > TrainerController.minSlope
+                  ? -TrainerController.slopeStep
+                  : null,
+            ),
+            Expanded(
+              child: SizedBox(
+                height: 62 * s,
+                child: SlopeReadout(trainer: trainer),
+              ),
+            ),
+            key(
+              'Steeper',
+              Icons.add,
+              slope < TrainerController.maxSlope
+                  ? TrainerController.slopeStep
+                  : null,
+            ),
+          ],
+        );
+      },
+    );
+  }
 }
 
 /// Dragging the scenery up makes the road steeper, down flatter.
@@ -524,143 +549,6 @@ class _DragToSlopeState extends State<_DragToSlope> {
         trainer.setSlope(_from + _travel / _perPercent);
       },
       child: widget.child,
-    );
-  }
-}
-
-/// What is going on, and for how long.
-class _Title extends StatelessWidget {
-  const _Title({
-    required this.trainer,
-    required this.recorder,
-    required this.name,
-  });
-
-  /// Shown until the ride begins.
-  final String name;
-
-  final TrainerController trainer;
-  final RideRecorder recorder;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        recorder.recording,
-        trainer.paused,
-        trainer.movingTime,
-      ]),
-      builder: (context, _) {
-        if (!recorder.hasRide) return Text(name);
-        final time = formatDuration(trainer.movingTime.value);
-        // The middle of the screen says it, in large letters.
-        if (trainer.paused.value) return const SizedBox.shrink();
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 8,
-          children: [
-            Icon(
-              Icons.fiber_manual_record,
-              size: 16,
-              color: Theme.of(context).colorScheme.error,
-            ),
-            Text(
-              'Recording $time',
-              style: const TextStyle(
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _Numbers extends StatelessWidget {
-  const _Numbers({required this.trainer});
-
-  final TrainerController trainer;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xff080b26).withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(32),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _Metric<int?>(
-              'Cadence',
-              'rpm',
-              trainer.cadence,
-              (v) => v?.toString() ?? '–',
-            ),
-          ),
-          Expanded(
-            child: _Metric<double?>(
-              'Speed',
-              'km/h',
-              trainer.speed,
-              (v) => v == null ? '–' : v.toStringAsFixed(1),
-            ),
-          ),
-          Expanded(
-            child: _Metric<double>(
-              'Distance',
-              'km',
-              trainer.distanceMeters,
-              formatKm,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Metric<T> extends StatelessWidget {
-  const _Metric(this.name, this.unit, this.value, this.format);
-
-  final String name;
-  final String unit;
-  final ValueListenable<T> value;
-  final String Function(T) format;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      container: true,
-      label: name,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: RepaintBoundary(
-              child: LiveText<T>(
-                value,
-                format,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 30,
-                  height: 1.1,
-                  fontWeight: FontWeight.w600,
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ),
-          Text(
-            unit,
-            style: const TextStyle(color: Color(0xffc9c6e8), fontSize: 17),
-          ),
-        ],
-      ),
     );
   }
 }

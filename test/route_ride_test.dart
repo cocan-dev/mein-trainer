@@ -252,12 +252,12 @@ void main() {
     await tester.tap(find.text('Mont Ventoux from Bédoin'));
     await tester.pumpAndSettle();
     expect(find.textContaining('for you'), findsOneWidget);
-    expect(find.text('Pause'), findsNothing);
+    expect(find.byTooltip('Pause'), findsNothing);
     await tester.tap(find.text('Start ride'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining(' km'), findsWidgets);
-    expect(find.text('Pause'), findsOneWidget);
+    expect(find.byTooltip('Pause'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -315,7 +315,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Pause'), findsOneWidget);
+      expect(find.byTooltip('Pause'), findsOneWidget);
     });
   }
 }

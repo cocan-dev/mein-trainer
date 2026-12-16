@@ -58,9 +58,9 @@ void main() {
     await tester.tap(find.text('Start race'));
     await tester.pumpAndSettle();
 
-    expect(find.text('race'), findsOneWidget);
+    expect(find.textContaining('00:00 race'), findsOneWidget);
     expect(find.text('of 24'), findsOneWidget);
-    expect(find.text('9.0 km to go'), findsOneWidget);
+    expect(find.text('9.0 km'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

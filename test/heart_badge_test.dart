@@ -19,13 +19,13 @@ void main() {
         )
         .scale
         .value;
-    expect(find.text('–'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_border), findsOneWidget);
     expect(tester.hasRunningAnimations, isFalse);
 
     bpm.value = 60; // one beat a second
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('60'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
     expect(size(), closeTo(1.35, 0.01));
     await tester.pump(const Duration(milliseconds: 600));
     expect(size(), 1);

@@ -3,9 +3,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'effort.dart';
 
-/// The heart rate, with a heart that beats in time with it.
+/// A heart that beats in time with the heart rate.
 class HeartBadge extends StatefulWidget {
-  const HeartBadge({super.key, required this.bpm, this.maxHeartRate});
+  const HeartBadge({
+    super.key,
+    required this.bpm,
+    this.maxHeartRate,
+    this.size = 40,
+  });
+
+  /// How much room the heart takes, with its ripple.
+  final double size;
 
   /// Null while the strap has no reading.
   final ValueListenable<int?> bpm;
@@ -83,38 +91,23 @@ class _HeartBadgeState extends State<HeartBadge>
             ? null
             : heartZone(bpm, max).color;
         final color = zone ?? _red;
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 8,
-          children: [
-            // Only this corner is redrawn while the heart beats.
-            RepaintBoundary(
-              child: CustomPaint(
-                painter: _Ripple(_beat, color),
-                child: SizedBox.square(
-                  dimension: 40,
-                  child: ScaleTransition(
-                    scale: _size,
-                    child: Icon(
-                      bpm == null ? Icons.favorite_border : Icons.favorite,
-                      size: 28,
-                      color: bpm == null ? Colors.white60 : color,
-                      semanticLabel: 'Heart rate',
-                    ),
-                  ),
+        // Only this corner is redrawn while the heart beats.
+        return RepaintBoundary(
+          child: CustomPaint(
+            painter: _Ripple(_beat, color, widget.size / 40),
+            child: SizedBox.square(
+              dimension: widget.size,
+              child: ScaleTransition(
+                scale: _size,
+                child: Icon(
+                  bpm == null ? Icons.favorite_border : Icons.favorite,
+                  size: widget.size * 0.7,
+                  color: bpm == null ? Colors.white60 : color,
+                  semanticLabel: 'Heart rate',
                 ),
               ),
             ),
-            Text(
-              bpm?.toString() ?? '–',
-              style: TextStyle(
-                color: zone ?? Colors.white,
-                fontSize: 28,
-                fontWeight: FontWeight.w700,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ],
+          ),
         );
       },
     );
@@ -123,10 +116,11 @@ class _HeartBadgeState extends State<HeartBadge>
 
 /// A ring that spreads from the heart with every beat.
 class _Ripple extends CustomPainter {
-  _Ripple(this.beat, this.color) : super(repaint: beat);
+  _Ripple(this.beat, this.color, this.scale) : super(repaint: beat);
 
   final AnimationController beat;
   final Color color;
+  final double scale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -134,7 +128,7 @@ class _Ripple extends CustomPainter {
     if (!beat.isAnimating || t >= 1) return;
     canvas.drawCircle(
       size.center(Offset.zero),
-      9 + 17 * t,
+      (9 + 17 * t) * scale,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2

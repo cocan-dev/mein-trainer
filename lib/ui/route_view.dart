@@ -101,7 +101,14 @@ class RouteViewPainter extends CustomPainter {
     this.scenery = 1,
     this.topInset = 0,
     this.weather,
+    this.horizonAt = 0.36,
+    this.focalAt = 0.72,
   }) : super(repaint: motion);
+
+  /// Where the horizon is and how near the road comes, as shares of the height.
+  /// Raising both lifts the rider clear of whatever is shown at the bottom.
+  final double horizonAt;
+  final double focalAt;
 
   final RouteTrack track;
   final RideMotion motion;
@@ -154,9 +161,9 @@ class RouteViewPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
     final d = motion.distance;
-    final horizon = h * 0.36;
+    final horizon = h * horizonAt;
     // Sideways, the road keeps the proportions of an upright screen.
-    final focal = min(h * 0.72, w * 1.6);
+    final focal = min(h * focalAt, w * 1.6);
     final here = track.heading(d);
     final base = track.elevation(d);
     final eye = _eyeAside(ridingLine(track, d));

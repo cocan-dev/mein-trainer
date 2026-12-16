@@ -26,15 +26,15 @@ import 'link_status.dart';
 import 'race_overlays.dart';
 import 'ride_art.dart';
 import 'ride_controls.dart';
+import 'ride_hud.dart';
 import 'rider_art.dart';
 import 'riding_pose.dart';
 import 'route_panels.dart';
+import 'route_sketches.dart';
 import 'route_view.dart';
 import 'weather_card.dart';
 
 const _panel = Color(0xff11132a);
-const _quiet = Color(0xffc9c6e8);
-const _figures = [FontFeature.tabularFigures()];
 
 /// A ride up a route: the road from behind the rider, the map, the profile and
 /// the live numbers. The trainer's slope follows the route. Closes with the
@@ -676,283 +676,302 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     );
   }
 
-  Widget _riding() => SafeArea(
-    child: LayoutBuilder(
-      builder: (context, box) {
-        final wide = box.maxWidth > box.maxHeight;
-        final controls = RideControls(
-          trainer: trainer,
-          onEnd: _confirmEnd,
-          slopeButtons: false,
-        );
-        if (wide) {
-          return Row(
-            children: [
-              Expanded(child: _view()),
-              SizedBox(
-                width: min(360, box.maxWidth * 0.45),
-                child: Column(
-                  children: [
-                    _top(),
-                    _progress(),
-                    Expanded(child: _profile()),
-                    _numbers(),
-                    controls,
-                  ],
-                ),
-              ),
-            ],
-          );
-        }
-        return Column(
-          children: [
-            _top(),
-            _progress(),
-            Expanded(child: _view()),
-            SizedBox(
-              height: (box.maxHeight * 0.15).clamp(96, 132),
-              child: _profile(),
-            ),
-            _numbers(),
-            controls,
-          ],
-        );
-      },
-    ),
-  );
-
-  Widget _progress() => ValueListenableBuilder(
-    valueListenable: _figuresChanged,
-    builder: (context, _, _) {
-      final done = (_ride?.distance ?? 0) / _track.length;
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-        child: Row(
-          spacing: 10,
-          children: [
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: done,
-                  minHeight: 6,
-                  color: const Color(0xff4fe08f),
-                  backgroundColor: const Color(0x26ffffff),
+  Widget _riding() => LayoutBuilder(
+    builder: (context, box) {
+      final size = box.biggest;
+      final wide = size.width > size.height;
+      final s = hudScale(size);
+      final race = _race;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_ride == null)
+            const Center(child: CircularProgressIndicator())
+          else
+            ClipRect(
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: RouteViewPainter(
+                    track: _track,
+                    motion: _motion,
+                    art: _art,
+                    rider: _choice.look,
+                    jersey: Color(
+                      _choice.jersey ?? riderLook(_choice.look).jersey,
+                    ),
+                    weather: _felt,
+                    horizonAt: wide ? 0.36 : 0.31,
+                    focalAt: wide ? 0.72 : 0.57,
+                  ),
                 ),
               ),
             ),
-            Text(
-              '${(done * 100).round()}% done',
-              style: const TextStyle(
-                fontSize: 12,
-                height: 1.2,
-                color: _quiet,
-                fontFeatures: _figures,
-              ),
+          const HudShade(),
+          if (race != null) RaceOverlay(teller: _teller!),
+          _newsLine(size, s),
+          ValueListenableBuilder(
+            valueListenable: trainer.paused,
+            builder: (context, paused, _) => paused
+                ? PausedLayer(trainer: trainer, onEnd: _confirmEnd)
+                : HudLayout(
+                    lead: _lead(s),
+                    corner: _corner(s),
+                    numbers: _numbers(s),
+                    foot: _profile(s, wide),
+                  ),
+          ),
+          SafeArea(
+            child: Align(
+              alignment: wide ? Alignment.topCenter : const Alignment(0, -0.42),
+              child: LinkStatus(trainer: trainer, recorder: _recorder),
             ),
-          ],
-        ),
+          ),
+        ],
       );
     },
   );
 
-  /// The slope, the time and what is left.
-  Widget _top() => SizedBox(
-    height: 66,
-    child: Row(
-      children: [
-        IconButton(
-          tooltip: 'End ride',
-          icon: const Icon(Icons.close),
-          color: Colors.white,
-          onPressed: _confirmEnd,
-        ),
-        Expanded(
-          child: ListenableBuilder(
-            listenable: Listenable.merge([
-              _figuresChanged,
-              trainer.slope,
-              trainer.movingTime,
-              _recorder.recording,
-              trainer.paused,
-            ]),
-            builder: (context, _) {
-              final ride = _ride;
-              final distance = ride?.distance ?? 0;
-              final slope = trainer.slope.value;
-              final bend = _track.bends.where((b) => b > distance).firstOrNull;
-              return Row(
-                children: [
-                  Expanded(
-                    child: _fact(
-                      '${slope.toStringAsFixed(1)}%',
-                      bend != null && bend - distance < 300
-                          ? 'bend in ${((bend - distance) / 10).round() * 10} m'
-                          : 'slope',
-                      size: 36,
-                      color: gradeColor(slope),
-                    ),
-                  ),
-                  Expanded(
-                    child: _fact(
-                      formatDuration(
-                        Duration(seconds: (ride?.time ?? 0).floor()),
-                      ),
-                      trainer.paused.value
-                          ? 'paused'
-                          : ride is Race
-                          ? 'race'
-                          : !_recorder.recording.value
-                          ? 'ride time'
-                          : '● recording',
-                    ),
-                  ),
-                  Expanded(
-                    child: ride is Race
-                        ? _fact(ordinal(ride.place), 'of ${ride.riders}')
-                        : _fact(
-                            '${((_track.length - distance) / 1000).toStringAsFixed(1)} km',
-                            '${_track.ascentLeft(distance).round()} m to climb',
-                          ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-        const SizedBox(width: 12),
-      ],
-    ),
-  );
-
-  Widget _fact(
-    String value,
-    String name, {
-    double size = 24,
-    Color color = Colors.white,
-  }) => FittedBox(
-    fit: BoxFit.scaleDown,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: size,
-            height: 1.1,
-            fontWeight: FontWeight.w700,
-            color: color,
-            fontFeatures: _figures,
-          ),
-        ),
-        Text(name, style: const TextStyle(fontSize: 12, color: _quiet)),
-      ],
-    ),
-  );
-
-  /// The road, with the map, the chase and the news over it.
-  Widget _view() => Stack(
-    fit: StackFit.expand,
-    children: [
-      if (_ride == null)
-        const Center(child: CircularProgressIndicator())
-      else
-        ClipRect(
-          child: RepaintBoundary(
-            child: CustomPaint(
-              painter: RouteViewPainter(
-                track: _track,
-                motion: _motion,
-                art: _art,
-                rider: _choice.look,
-                jersey: Color(_choice.jersey ?? riderLook(_choice.look).jersey),
-                weather: _felt,
-              ),
-            ),
-          ),
-        ),
-      Positioned(
-        right: 8,
-        top: 8,
-        width: 108,
-        height: 136,
-        child: Semantics(
-          button: true,
-          label: _wholeMap ? 'Map of the whole route' : 'Map around you',
-          child: GestureDetector(
-            onTap: () => setState(() => _wholeMap = !_wholeMap),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: RouteMapPainter(
-                    map: _map,
-                    motion: _motion,
-                    follow: !_wholeMap,
-                  ),
+  Widget _newsLine(Size size, double s) => Positioned(
+    left: 12,
+    right: 12,
+    top: size.height * 0.26,
+    child: IgnorePointer(
+      child: ValueListenableBuilder(
+        valueListenable: _news,
+        builder: (context, news, _) => AnimatedSwitcher(
+          duration: const Duration(milliseconds: 250),
+          child: news == null
+              ? const SizedBox.shrink()
+              : Text(
+                  news,
+                  key: ValueKey(news),
+                  textAlign: TextAlign.center,
+                  style: hudStyle(26 * s),
                 ),
-              ),
-            ),
-          ),
         ),
       ),
-      if (_race != null)
-        RaceOverlay(teller: _teller!)
-      else
-        Positioned(left: 8, top: 8, right: 124, child: _chase()),
-      ValueListenableBuilder(
-        valueListenable: trainer.paused,
-        builder: (context, paused, _) =>
-            paused ? PausedSign(trainer: trainer) : const SizedBox.shrink(),
+    ),
+  );
+
+  /// The way out, and the route from above. A tap on the route changes between
+  /// its shape and the map around the rider.
+  Widget _corner(double s) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    spacing: 6 * s,
+    children: [
+      HudKey(
+        label: 'End ride',
+        icon: Icons.close,
+        size: 46 * s,
+        onPressed: _confirmEnd,
       ),
-      Positioned(
-        left: 8,
-        right: 8,
-        top: 156,
-        child: IgnorePointer(
-          child: ValueListenableBuilder(
-            valueListenable: _news,
-            builder: (context, news, _) => AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
-              child: news == null
-                  ? const SizedBox.shrink()
-                  : Text(
-                      news,
-                      key: ValueKey(news),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w800,
-                        color: Colors.white,
-                        shadows: [Shadow(offset: Offset(0, 2), blurRadius: 10)],
+      if (_race == null)
+        Semantics(
+          button: true,
+          label: _wholeMap ? 'Map around you' : 'Shape of the route',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _wholeMap = !_wholeMap),
+            child: SizedBox(
+              width: 84 * s,
+              height: 112 * s,
+              child: RepaintBoundary(
+                child: _wholeMap
+                    ? ClipRRect(
+                        borderRadius: BorderRadius.circular(16 * s),
+                        child: Opacity(
+                          opacity: 0.85,
+                          child: CustomPaint(
+                            painter: RouteMapPainter(
+                              map: _map,
+                              motion: _motion,
+                              follow: true,
+                            ),
+                          ),
+                        ),
+                      )
+                    : ValueListenableBuilder(
+                        valueListenable: _figuresChanged,
+                        builder: (context, _, _) => CustomPaint(
+                          painter: ShapeSketch(_track, _motion.distance, [
+                            for (final other in _motion.others)
+                              (
+                                distance: other.distance,
+                                color: other.faded
+                                    ? const Color(0xff8f9bd0)
+                                    : other.jersey,
+                              ),
+                          ], scale: 0.48 * s),
+                        ),
                       ),
-                    ),
+              ),
             ),
           ),
         ),
-      ),
-      Align(
-        alignment: Alignment.bottomCenter,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                // A race needs the room for its own words.
-                child: _race == null ? _weatherCard() : const SizedBox.shrink(),
-              ),
-            ),
-            LinkStatus(trainer: trainer, recorder: _recorder),
-          ],
-        ),
-      ),
     ],
   );
 
-  Widget _weatherCard() => ValueListenableBuilder(
+  /// How far is left, how long it has been, and how it stands.
+  Widget _lead(double s) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      IgnorePointer(
+        child: ListenableBuilder(
+          listenable: Listenable.merge([
+            _figuresChanged,
+            trainer.movingTime,
+            _recorder.recording,
+            ?_teller,
+          ]),
+          builder: (context, _) {
+            final ride = _ride;
+            final distance = ride?.distance ?? 0;
+            final done = distance / _track.length;
+            final climb = _track.ascentLeft(distance).round();
+            final time = formatDuration(
+              Duration(seconds: (ride?.time ?? 0).floor()),
+            );
+            final quiet = hudStyle(
+              13 * s,
+              color: hudQuiet,
+              weight: FontWeight.w600,
+            );
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text.rich(
+                  TextSpan(
+                    text: ((_track.length - distance) / 1000).toStringAsFixed(
+                      1,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: ' km',
+                        style: hudStyle(22 * s, weight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                  style: hudStyle(64 * s).copyWith(letterSpacing: -s),
+                ),
+                Text(
+                  [
+                    _track.isClimb ? 'to the summit' : 'to the finish',
+                    if (climb >= 10) '$climb m to climb',
+                  ].join('  ·  '),
+                  style: hudStyle(
+                    14 * s,
+                    color: hudQuiet,
+                    weight: FontWeight.w500,
+                  ),
+                ),
+                SizedBox(height: 9 * s),
+                SizedBox(
+                  width: 170 * s,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: done,
+                      minHeight: 6 * s,
+                      color: hudGreen,
+                      backgroundColor: const Color(0x38ffffff),
+                    ),
+                  ),
+                ),
+                SizedBox(height: 7 * s),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 6 * s,
+                  children: [
+                    if (_recorder.recording.value)
+                      Icon(
+                        Icons.fiber_manual_record,
+                        size: 12 * s,
+                        color: hudRed,
+                        semanticLabel: 'Recording',
+                      ),
+                    Text(
+                      '${(done * 100).round()}% done  ·  $time'
+                      '${ride is Race ? ' race' : ''}',
+                      style: quiet,
+                    ),
+                  ],
+                ),
+                SizedBox(height: 9 * s),
+                if (ride is Race)
+                  ..._standing(s)
+                else if (ride != null)
+                  ..._chase(ride, s),
+              ],
+            );
+          },
+        ),
+      ),
+      if (_race == null) _weatherLine(s),
+    ],
+  );
+
+  /// Where the rider lies in a race, and the time they still have to sit out.
+  List<Widget> _standing(double s) {
+    final face = _teller!.face;
+    return [
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        spacing: 8 * s,
+        children: [
+          Text(face.place, style: hudStyle(38 * s)),
+          Text(
+            'of ${face.riders}',
+            style: hudStyle(18 * s, color: hudQuiet, weight: FontWeight.w600),
+          ),
+        ],
+      ),
+      if (face.owed case final owed?)
+        Container(
+          margin: EdgeInsets.only(top: 6 * s),
+          padding: EdgeInsets.symmetric(horizontal: 12 * s, vertical: 7 * s),
+          decoration: BoxDecoration(
+            color: const Color(0xff2f63e6),
+            borderRadius: BorderRadius.circular(12 * s),
+          ),
+          child: Text(owed, style: hudStyle(14 * s, weight: FontWeight.w600)),
+        ),
+    ];
+  }
+
+  /// How the ride compares with the best one, and who is next to be caught.
+  List<Widget> _chase(RouteRide ride, double s) {
+    final behind = ride.behind?.round();
+    final next = ride.next;
+    return [
+      if (behind != null)
+        Padding(
+          padding: EdgeInsets.only(bottom: 4 * s),
+          child: Text(
+            behind > 0
+                ? '▼ $behind s behind your best'
+                : '▲ ${-behind} s ahead of your best',
+            style: hudStyle(
+              16 * s,
+              weight: FontWeight.w700,
+              color: behind > 0 ? const Color(0xffff8f8f) : hudGreen,
+            ),
+          ),
+        ),
+      Text(
+        next == null
+            ? 'You lead the others'
+            : '${next.name} ${(next.distance - ride.distance).round()} m ahead',
+        style: hudStyle(16 * s, weight: FontWeight.w700),
+      ),
+    ];
+  }
+
+  Widget _weatherLine(double s) => ValueListenableBuilder(
     valueListenable: _figuresChanged,
     builder: (context, _, _) {
       final weather = _weather;
@@ -970,231 +989,61 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     },
   );
 
-  /// How the ride compares with the best one, and who is next to be caught.
-  Widget _chase() => Align(
-    alignment: Alignment.topLeft,
-    child: ValueListenableBuilder(
-      valueListenable: _figuresChanged,
-      builder: (context, _, _) {
-        final ride = _ride;
-        if (ride == null) return const SizedBox.shrink();
-        final behind = ride.behind?.round();
-        final next = ride.next;
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-          decoration: BoxDecoration(
-            color: const Color(0xee11132a),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (behind != null)
-                Text(
-                  behind > 0 ? '▼ $behind s behind' : '▲ ${-behind} s ahead',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: behind > 0
-                        ? const Color(0xffff8a80)
-                        : const Color(0xff2fd39a),
-                    fontFeatures: _figures,
-                  ),
-                ),
-              // Without a best ride there is nothing to compare with.
-              if (behind != null || ride.best.isNotEmpty)
-                Text(
-                  behind != null ? 'of your best ride' : 'past your best ride',
-                  style: const TextStyle(fontSize: 12, color: _quiet),
-                ),
-              Text(
-                next == null
-                    ? 'You lead the others'
-                    : '${next.name} ${(next.distance - ride.distance).round()} m ahead',
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: Colors.white,
-                  fontFeatures: _figures,
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
-
-  Widget _profile() => Semantics(
+  /// The altitude profile. A tap changes to the next kilometre, here and on
+  /// the TV.
+  Widget _profile(double s, bool wide) => Semantics(
     button: true,
-    label: _near ? 'The next kilometre' : 'The whole climb',
+    label: _near ? 'The next kilometre' : 'The whole route',
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => _near = !_near),
-      child: RepaintBoundary(
-        child: CustomPaint(
-          size: Size.infinite,
-          painter: RouteProfilePainter(
-            track: _track,
-            motion: _motion,
-            near: _near,
-            repaint: _figuresChanged,
+      child: SizedBox(
+        height: (_near ? 76 : 54) * s,
+        width: double.infinity,
+        child: RepaintBoundary(
+          child: ValueListenableBuilder(
+            valueListenable: _figuresChanged,
+            builder: (context, _, _) => CustomPaint(
+              painter: _near
+                  ? NextKmSketch(_track, _motion.distance, scale: 0.6 * s)
+                  : ProfileSketch(
+                      _track,
+                      _motion.distance,
+                      _ride?.ghost,
+                      scale: 0.6 * s,
+                    ),
+            ),
           ),
         ),
       ),
     ),
   );
 
-  Widget _numbers() {
-    Widget number<T>(
-      String name,
-      ValueNotifier<T> value,
-      String Function(T) format, {
-      Color Function(T)? color,
-      Widget Function(T)? below,
-      double size = 42,
-      int flex = 1,
-    }) => Expanded(
-      flex: flex,
-      child: Semantics(
-        container: true,
-        label: name,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: SizedBox(
-                height: 54,
-                child: Center(
-                  widthFactor: 1,
-                  child: ValueListenableBuilder(
-                    valueListenable: value,
-                    builder: (_, v, _) => Text(
-                      format(v),
-                      style: TextStyle(
-                        color: color?.call(v) ?? Colors.white,
-                        fontSize: size,
-                        height: 1.1,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: _figures,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            if (below == null)
-              _label(name)
-            else
-              ValueListenableBuilder(
-                valueListenable: value,
-                builder: (_, v, _) => below(v),
-              ),
-          ],
-        ),
-      ),
-    );
-
-    final ftp = _ftp;
-    final maxHeartRate = _maxHeartRate;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
-      child: ValueListenableBuilder(
-        valueListenable: widget.heartRate.strap,
-        builder: (context, strap, _) => Row(
-          children: [
-            number<int?>(
-              'watts',
-              trainer.power,
-              (v) => v?.toString() ?? '–',
-              color: (v) => v == null || ftp == null
-                  ? Colors.white
-                  : powerZone(v, ftp).color,
-              below: (v) =>
-                  _effort(v == null || ftp == null ? null : powerZone(v, ftp)),
-              size: 50,
-              flex: 3,
-            ),
-            // Without a strap there is no heart rate to show.
-            if (strap != null)
-              number<int?>(
-                'heart bpm',
-                widget.heartRate.bpm,
-                (v) => v?.toString() ?? '–',
-                color: (v) => v == null || maxHeartRate == null
-                    ? Colors.white
-                    : heartZone(v, maxHeartRate).color,
-                below: (v) => _label(
-                  v == null || maxHeartRate == null
-                      ? 'heart bpm'
-                      : heartZone(v, maxHeartRate).name,
-                ),
-                flex: 2,
-              ),
-            number<int?>(
-              'rpm',
-              trainer.cadence,
-              (v) => v?.toString() ?? '–',
-              // In line with the labels beside it, which have the zones under them.
-              below: (_) => _under(_label('rpm')),
-              flex: 2,
-            ),
-            number<double?>(
-              'km/h',
-              trainer.speed,
-              (v) => v == null ? '–' : v.toStringAsFixed(1),
-              below: (_) => _under(_label('km/h')),
-              flex: 2,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _label(String words) => FittedBox(
-    fit: BoxFit.scaleDown,
-    child: Text(
-      words,
-      maxLines: 1,
-      style: const TextStyle(fontSize: 14, color: _quiet),
-    ),
-  );
-
-  Widget _under(Widget label, [Widget? strip]) => Column(
-    mainAxisSize: MainAxisSize.min,
-    spacing: 3,
-    children: [
-      label,
-      SizedBox(height: 7, child: strip),
-    ],
-  );
-
-  /// The effort in words and in place among the zones, not by color alone.
-  Widget _effort(PowerZone? effort) => _under(
-    _label(effort == null ? 'watts' : 'watts · ${effort.name}'),
-    effort == null
-        ? null
-        : FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 3,
-              children: [
-                for (final zone in powerZones)
-                  Container(
-                    width: 17,
-                    height: zone == effort ? 7 : 4,
-                    decoration: BoxDecoration(
-                      color: zone.color.withValues(
-                        alpha: zone == effort ? 1 : 0.35,
-                      ),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-              ],
-            ),
+  /// The rider's own numbers, and the way to pause.
+  Widget _numbers(double s) => ValueListenableBuilder(
+    valueListenable: _figuresChanged,
+    builder: (context, _, _) {
+      final slope = trainer.slope.value;
+      final distance = _ride?.distance ?? 0;
+      final bend = _track.bends.where((b) => b > distance).firstOrNull;
+      return HudNumbers(
+        trainer: trainer,
+        heartRate: widget.heartRate,
+        ftp: _ftp,
+        maxHeartRate: _maxHeartRate,
+        scale: s,
+        more: [
+          HudFigure(
+            slope.toStringAsFixed(1),
+            bend != null && bend - distance < 300
+                ? 'bend in ${((bend - distance) / 10).round() * 10} m'
+                : 'slope',
+            unit: '%',
+            size: 34 * s,
+            color: gradeColor(slope),
           ),
+        ],
+      );
+    },
   );
 }

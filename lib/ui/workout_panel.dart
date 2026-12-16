@@ -3,111 +3,101 @@ import 'package:material_ui/material_ui.dart';
 import '../workouts/workout.dart';
 import '../workouts/workout_runner.dart';
 import 'format.dart';
+import 'ride_hud.dart';
 import 'workout_chart.dart';
 
 /// Where the rider is in the workout: this step, the time left in it, the
 /// shape of the whole and what comes next.
 class WorkoutPanel extends StatelessWidget {
-  const WorkoutPanel(this.runner, {super.key});
+  const WorkoutPanel(this.runner, {super.key, this.scale = 1});
 
   final WorkoutRunner runner;
+  final double scale;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
-      decoration: BoxDecoration(
-        color: const Color(0xff080b26).withValues(alpha: 0.82),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: ListenableBuilder(
-        listenable: runner,
-        builder: (context, _) {
-          const small = TextStyle(color: Color(0xffc9c6e8), fontSize: 13);
-          if (runner.done) {
-            return const Padding(
-              padding: EdgeInsets.only(bottom: 6, right: 8),
-              child: Text(
-                'Workout complete. Ride on, or end the ride.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white, fontSize: 15),
-              ),
-            );
-          }
-          final workout = runner.workout;
-          final next = runner.next;
-          final total = workout.duration;
-          return Column(
+    final s = scale;
+    return ListenableBuilder(
+      listenable: runner,
+      builder: (context, _) {
+        final small = hudStyle(
+          14 * s,
+          color: hudQuiet,
+          weight: FontWeight.w500,
+        );
+        if (runner.done) {
+          return Text(
+            'Workout complete. Ride on, or end the ride.',
+            style: hudStyle(16 * s, weight: FontWeight.w600),
+          );
+        }
+        final workout = runner.workout;
+        final next = runner.next;
+        final total = workout.duration;
+        return SizedBox(
+          width: 290 * s,
+          child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+              IgnorePointer(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        stepName(workout, runner.index),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
                     Text(
                       formatDuration(runner.stepLeft),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 26,
-                        height: 1.1,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: [FontFeature.tabularFigures()],
-                      ),
+                      style: hudStyle(64 * s).copyWith(letterSpacing: -s),
                     ),
+                    Text(
+                      stepName(workout, runner.index),
+                      style: hudStyle(19 * s, weight: FontWeight.w700),
+                    ),
+                    SizedBox(height: 10 * s),
+                    WorkoutChart(
+                      workout,
+                      height: 34 * s,
+                      done: 1 - runner.left.inSeconds / total.inSeconds,
+                    ),
+                    SizedBox(height: 8 * s),
+                    Text(belowStep(runner), style: small),
+                    if (runner.easedForHeart)
+                      Padding(
+                        padding: EdgeInsets.only(top: 4 * s),
+                        child: Text(
+                          'Heart rate too high: the target is lowered.',
+                          style: hudStyle(
+                            14 * s,
+                            color: const Color(0xffff8a80),
+                            weight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
-              const SizedBox(height: 4),
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: WorkoutChart(
-                  workout,
-                  height: 32,
-                  done: 1 - runner.left.inSeconds / total.inSeconds,
-                ),
-              ),
-              Row(
-                children: [
-                  Expanded(child: Text(belowStep(runner), style: small)),
-                  if (workout.isTest)
-                    TextButton(
-                      onPressed: runner.finish,
-                      child: const Text('I’m done'),
-                    )
-                  else
-                    IconButton(
-                      tooltip: next == null ? 'Finish' : 'Skip step',
-                      color: Colors.white,
-                      icon: const Icon(Icons.skip_next),
-                      onPressed: runner.skip,
-                    ),
-                ],
-              ),
-              if (runner.easedForHeart)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    'Heart rate too high: the target is lowered.',
-                    style: TextStyle(color: Color(0xffff8a80), fontSize: 13),
+              SizedBox(height: 10 * s),
+              if (workout.isTest)
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: const Color(0x33ffffff),
+                    side: const BorderSide(color: Color(0x55ffffff)),
                   ),
+                  onPressed: runner.finish,
+                  child: const Text('I’m done'),
+                )
+              else
+                HudKey(
+                  label: next == null ? 'Finish' : 'Skip step',
+                  icon: Icons.skip_next_rounded,
+                  size: 48 * s,
+                  onPressed: runner.skip,
                 ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
