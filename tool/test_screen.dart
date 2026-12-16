@@ -232,7 +232,7 @@ class _TestScreenState extends State<TestScreen> {
               'Left and right bends, with riders to pass',
               () => _ride(
                 route: _curves(),
-                effort: (watts: 210, rpm: 90, kmh: 30),
+                effort: (watts: 280, rpm: 94, kmh: 37),
               ),
             ),
           ]),
