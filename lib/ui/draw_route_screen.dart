@@ -192,27 +192,32 @@ class _DrawRouteScreenState extends State<DrawRouteScreen> {
         body: SafeArea(
           top: false,
           child: LayoutBuilder(
-            builder: (context, box) => box.maxWidth > box.maxHeight
-                ? Row(
-                    children: [
-                      Expanded(child: map),
-                      SizedBox(
-                        width: 360,
-                        child: SingleChildScrollView(child: _sheet(context)),
-                      ),
-                    ],
-                  )
-                : Column(
-                    children: [
-                      Expanded(child: map),
-                      _sheet(context),
-                    ],
-                  ),
+            // Until there is something to work on, the map has it all. The
+            // map keeps its place in the tree, or it would load again.
+            builder: (context, box) => Flex(
+              direction: box.maxWidth > box.maxHeight
+                  ? Axis.horizontal
+                  : Axis.vertical,
+              children: [
+                Expanded(child: map),
+                if (_started)
+                  box.maxWidth > box.maxHeight
+                      ? SizedBox(
+                          width: 360,
+                          child: SingleChildScrollView(child: _sheet(context)),
+                        )
+                      : _sheet(context),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
+
+  /// Whether there is a point, or one to bring back.
+  bool get _started =>
+      _draft.points.isNotEmpty || _draft.canUndo || _draft.problem != null;
 
   Widget _map(BuildContext context) {
     final theme = Theme.of(context);
@@ -251,6 +256,32 @@ class _DrawRouteScreenState extends State<DrawRouteScreen> {
             ),
           ),
         ),
+        if (!_started)
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 40,
+            child: IgnorePointer(
+              child: Center(
+                child: Material(
+                  color: theme.colorScheme.surface,
+                  shape: const StadiumBorder(),
+                  elevation: 6,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 16,
+                    ),
+                    child: Text(
+                      'Touch where your ride starts',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         // In a browser MapLibre spells its own credit out; on a phone it
         // folds it away behind a button, so it is written here as well.
         if (!kIsWeb)

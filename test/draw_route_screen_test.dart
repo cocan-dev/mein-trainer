@@ -67,10 +67,15 @@ void main() {
 
   testWidgets('draws, names and saves a route', (tester) async {
     await open(tester);
-    expect(find.text('Tap the map to set the start'), findsOneWidget);
+    // Nothing to press before there is a route.
+    expect(find.text('Touch where your ride starts'), findsOneWidget);
+    expect(find.text('Save route'), findsNothing);
+
+    await draw(tester, [0]);
+    expect(find.text('Touch where your ride starts'), findsNothing);
     expect(enabled<FilledButton>(tester, 'Save route'), isFalse);
 
-    await draw(tester, [0, 3]);
+    await draw(tester, [3]);
     expect(find.textContaining('3.3'), findsOneWidget);
     expect(find.textContaining('m up'), findsOneWidget);
 
