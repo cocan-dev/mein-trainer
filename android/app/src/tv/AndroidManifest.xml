@@ -11,7 +11,7 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" tools:replace="android:required" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
-    <application android:banner="@mipmap/ic_launcher">
+    <application android:banner="@drawable/banner">
         <activity android:name=".MainActivity" tools:node="remove" />
         <activity
             android:name=".TvActivity"
