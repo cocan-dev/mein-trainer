@@ -11,6 +11,7 @@ import 'drawing/place_search.dart';
 import 'drawing/road_finder.dart';
 import 'rides/phone_ride_exporter.dart';
 import 'rides/ride_store.dart';
+import 'report/reporter.dart';
 import 'routes/pick_gpx.dart';
 import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
@@ -35,6 +36,7 @@ void main() {
       }),
       pickRoute: pickGpxFile,
       weather: openMeteo,
+      reporter: const PhoneReporter(),
       tv: TvLink(
         remembered: () async {
           final file = await _tvFile();

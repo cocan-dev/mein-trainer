@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'ble/ble_transport.dart';
 import 'weather/weather.dart';
 import 'heart_rate/heart_rate_monitor.dart';
+import 'report/reporter.dart';
 import 'rides/ride_exporter.dart';
 import 'rides/ride_store.dart';
 import 'routes/pick_gpx.dart';
@@ -52,6 +53,7 @@ class TrainerApp extends StatefulWidget {
     this.weather,
     this.drawing,
     this.tv,
+    this.reporter,
     this.now = DateTime.now,
   });
 
@@ -72,6 +74,9 @@ class TrainerApp extends StatefulWidget {
 
   /// Shows rides on a TV; null where that is not possible.
   final TvLink? tv;
+
+  /// Sends problem reports; null where that is not possible.
+  final Reporter? reporter;
 
   @override
   State<TrainerApp> createState() => _TrainerAppState();
@@ -108,7 +113,10 @@ class _TrainerAppState extends State<TrainerApp> {
       title: 'Mein Trainer',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
-      builder: (context, child) => TvScope(link: widget.tv, child: child!),
+      builder: (context, child) => ReportScope(
+        reporter: widget.reporter,
+        child: TvScope(link: widget.tv, child: child!),
+      ),
       home: HomeScreen(
         ble: widget.ble,
         trainer: _trainer,

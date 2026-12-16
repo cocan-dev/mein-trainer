@@ -12,10 +12,12 @@ import '../routes/race.dart';
 import '../routes/route_ride.dart';
 import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
+import '../report/reporter.dart';
 import '../trainer/trainer_controller.dart';
 import '../tv/tv_bar.dart';
 import '../tv/tv_message.dart';
 import 'rider_art.dart';
+import 'report_screen.dart';
 import 'rider_picker.dart';
 import 'road_scene.dart';
 import '../workouts/workout.dart';
@@ -92,6 +94,9 @@ class _ScanScreenState extends State<ScanScreen> {
   bool _riding = false;
   String? _problem;
   String? _details;
+
+  /// The trainer last tried, for a report about it.
+  String? _tried;
 
   /// Who the TV shows waiting on the road.
   TvHomeNow _tvRider = const TvHomeNow();
@@ -273,6 +278,7 @@ class _ScanScreenState extends State<ScanScreen> {
 
   Future<void> _connect(FoundDevice device) async {
     _mayAutoConnect = false;
+    _tried = device.name;
     await _stopScan();
     if (!mounted) return;
     setState(() {
@@ -651,7 +657,7 @@ class _ScanScreenState extends State<ScanScreen> {
     final searching = _scanning && devices.isEmpty && problem == null;
     final message = problem == null
         ? null
-        : _ProblemCard(problem, details: _details);
+        : _ProblemCard(problem, details: _details, trainer: _tried);
     return Column(
       spacing: 16,
       children: [
@@ -694,12 +700,22 @@ class _ScanScreenState extends State<ScanScreen> {
           ],
         ],
         if (devices.isNotEmpty) ?message,
-        if (!_scanning && !busy)
+        if (!_scanning && !busy) ...[
           TextButton.icon(
             onPressed: _startScan,
             icon: const Icon(Icons.refresh),
             label: const Text('Search again'),
           ),
+          // A trainer that never shows up leaves no message to report from.
+          if (devices.isEmpty &&
+              problem == null &&
+              ReportScope.of(context) != null)
+            TextButton(
+              onPressed: () =>
+                  openReport(context, error: 'The search found no trainer.'),
+              child: const Text('Tell us what happened'),
+            ),
+        ],
       ],
     );
   }
@@ -829,20 +845,45 @@ class _ProfileSheetState extends State<_ProfileSheet> {
               monitor: widget.heartRate,
               settings: widget.settings,
             ),
+            if (ReportScope.of(context) != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: const Icon(Icons.chat_bubble_outline),
+                    title: const Text('Report a problem'),
+                    subtitle: const Text('Or tell us an idea'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: _report,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _report() async {
+    String? trainer;
+    try {
+      trainer = (await widget.settings.readDevice(DeviceRole.trainer))?.name;
+    } catch (error) {
+      debugPrint('Reading the remembered trainer failed: $error');
+    }
+    if (mounted) await openReport(context, trainer: trainer);
   }
 }
 
 /// What went wrong and what to do about it, with the technical side folded
 /// away for whoever has to report it.
 class _ProblemCard extends StatefulWidget {
-  const _ProblemCard(this.message, {this.details});
+  const _ProblemCard(this.message, {this.details, this.trainer});
 
   final String message;
   final String? details;
+  final String? trainer;
 
   @override
   State<_ProblemCard> createState() => _ProblemCardState();
@@ -875,6 +916,18 @@ class _ProblemCardState extends State<_ProblemCard> {
               if (_open)
                 SelectableText(details, style: theme.textTheme.bodySmall),
             ],
+            if (ReportScope.of(context) != null)
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: theme.colorScheme.onErrorContainer,
+                ),
+                onPressed: () => openReport(
+                  context,
+                  trainer: widget.trainer,
+                  error: [widget.message, ?details].join('\n'),
+                ),
+                child: const Text('Tell us what happened'),
+              ),
           ],
         ),
       ),
