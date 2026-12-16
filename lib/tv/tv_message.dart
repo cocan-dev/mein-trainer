@@ -2,6 +2,7 @@
 library;
 
 import '../rides/ride.dart';
+import '../routes/race_face.dart';
 import '../routes/route_track.dart';
 import '../ui/format.dart';
 import '../weather/weather.dart';
@@ -187,6 +188,7 @@ class TvRideStart extends TvMessage {
 }
 
 /// Another rider on the road: a made-up one, or the best ride of another day.
+/// The speed is in km/h, and null from a phone that does not say.
 typedef TvRider = ({
   String look,
   int jersey,
@@ -194,7 +196,12 @@ typedef TvRider = ({
   String tag,
   bool faded,
   double distance,
+  double? speed,
 });
+
+/// A draft zone on the road: behind which of the others, in what color and how
+/// strongly.
+typedef TvZone = ({int of, int color, double strength});
 
 /// Where a workout stands, in the words the phone uses for it.
 typedef TvWorkout = ({
@@ -226,6 +233,11 @@ class TvRideNow extends TvMessage {
     this.chase = const [],
     this.trouble,
     this.workout,
+    this.recording = false,
+    this.near = false,
+    this.race,
+    this.zone,
+    this.box,
   });
 
   factory TvRideNow._read(Map<String, dynamic> map) {
@@ -251,6 +263,7 @@ class TvRideNow extends TvMessage {
             tag: o[3] as String,
             faded: o[4] as bool,
             distance: (o[5] as num).toDouble(),
+            speed: (o as List).length > 6 ? (o[6] as num?)?.toDouble() : null,
           ),
       ],
       pose: map['pose'] as String,
@@ -277,6 +290,21 @@ class TvRideNow extends TvMessage {
               target: workout[4] as int?,
               warning: workout[5] as String?,
             ),
+      recording: map['recording'] as bool? ?? false,
+      near: map['near'] as bool? ?? false,
+      race: switch (map['race']) {
+        final Map<String, dynamic> race => RaceFace.fromJson(race),
+        _ => null,
+      },
+      zone: switch (map['zone']) {
+        [final int of, final int color, final num strength] => (
+          of: of,
+          color: color,
+          strength: strength.toDouble(),
+        ),
+        _ => null,
+      },
+      box: (map['box'] as num?)?.toDouble(),
     );
   }
 
@@ -312,6 +340,17 @@ class TvRideNow extends TvMessage {
   /// What is wrong with the trainer, if anything.
   final String? trouble;
   final TvWorkout? workout;
+  final bool recording;
+
+  /// Whether the phone shows the next kilometre instead of the whole route.
+  final bool near;
+
+  /// Null except in a race.
+  final RaceFace? race;
+  final TvZone? zone;
+
+  /// Metres into the route at which a penalty box stands.
+  final double? box;
 
   @override
   Map<String, Object?> toJson() => {
@@ -328,7 +367,7 @@ class TvRideNow extends TvMessage {
     'maxHeartRate': maxHeartRate,
     'others': [
       for (final o in others)
-        [o.look, o.jersey, o.lane, o.tag, o.faded, o.distance],
+        [o.look, o.jersey, o.lane, o.tag, o.faded, o.distance, o.speed],
     ],
     'pose': pose,
     'weather': switch (weather) {
@@ -349,6 +388,14 @@ class TvRideNow extends TvMessage {
       null => null,
       final w => [w.title, w.left, w.below, w.done, w.target, w.warning],
     },
+    'recording': recording,
+    'near': near,
+    'race': race?.toJson(),
+    'zone': switch (zone) {
+      null => null,
+      final z => [z.of, z.color, z.strength],
+    },
+    'box': box,
   };
 }
 

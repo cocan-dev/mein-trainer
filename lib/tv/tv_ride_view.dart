@@ -8,9 +8,12 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../routes/race.dart';
+import '../routes/race_face.dart';
 import '../routes/route_track.dart';
 import '../ui/effort.dart';
 import '../ui/format.dart';
+import '../ui/race_overlays.dart';
 import '../ui/ride_art.dart';
 import '../ui/road_scene.dart';
 import '../ui/route_view.dart';
@@ -22,6 +25,8 @@ import 'tv_message.dart';
 const _green = Color(0xff4fe08f);
 const _pink = Color(0xffff8f8f);
 const _quiet = Color(0xffdcd9f2);
+const _blue = Color(0xff2f63e6);
+const _ghost = Color(0xff8f9bd0);
 
 /// Laid out as if for a 720p screen, and scaled to the one there is.
 class TvRideView extends StatefulWidget {
@@ -146,7 +151,9 @@ class _TvRideViewState extends State<TvRideView> {
             if (trouble != null)
               Align(
                 alignment: const Alignment(0, -0.3),
-                child: _pill(trouble, 36),
+                child: widget.connected && trouble == 'Paused'
+                    ? _paused()
+                    : _pill(trouble, 36),
               ),
           ],
         ),
@@ -167,11 +174,50 @@ class _TvRideViewState extends State<TvRideView> {
   String get _time =>
       formatDuration(Duration(seconds: widget.now.seconds.floor()));
 
+  Widget _paused() => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 20),
+    decoration: BoxDecoration(
+      color: const Color(0xe611132a),
+      borderRadius: BorderRadius.circular(48),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _words('Paused', 64),
+        const SizedBox(height: 6),
+        _words(
+          '$_time  ·  ${formatKm(widget.now.distance)} km',
+          28,
+          color: _quiet,
+          weight: FontWeight.w600,
+        ),
+      ],
+    ),
+  );
+
+  /// A line about the time, with the red dot while the ride is recorded.
+  Widget _timeLine(String words, double size) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 10,
+    children: [
+      if (widget.now.recording)
+        Icon(
+          Icons.fiber_manual_record,
+          size: size * 0.8,
+          color: const Color(0xffff5a50),
+          semanticLabel: 'Recording',
+        ),
+      _words(words, size, color: _quiet, weight: FontWeight.w600),
+    ],
+  );
+
   List<Widget> _route(RouteTrack track) {
     final now = widget.now;
     final d = now.distance.clamp(0.0, track.length);
-    final grade = track.grade(d);
+    // What the trainer is set to, which is what the phone shows.
+    final grade = now.slope;
     final bend = track.bends.where((b) => b > d).firstOrNull;
+    final race = now.race;
     return [
       Positioned(
         left: _side,
@@ -199,14 +245,14 @@ class _TvRideViewState extends State<TvRideView> {
               ),
             ),
             const SizedBox(height: 8),
-            _words(
-              '${(d / track.length * 100).round()}% done  ·  $_time riding',
+            _timeLine(
+              '${(d / track.length * 100).round()}% done  ·  $_time '
+              '${race == null ? 'riding' : 'race'}',
               26,
-              color: _quiet,
-              weight: FontWeight.w600,
             ),
             const SizedBox(height: 18),
-            for (final line in now.chase)
+            if (race != null) ..._standing(race),
+            for (final line in race == null ? now.chase : const <String>[])
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: _words(
@@ -267,7 +313,18 @@ class _TvRideViewState extends State<TvRideView> {
             SizedBox(
               width: 370,
               height: 120,
-              child: CustomPaint(painter: _Profile(track, d)),
+              child: CustomPaint(
+                painter: now.near
+                    ? _NextKm(track, d)
+                    : _Profile(
+                        track,
+                        d,
+                        now.others
+                            .where((o) => o.faded)
+                            .map((o) => o.distance)
+                            .firstOrNull,
+                      ),
+              ),
             ),
           ],
         ),
@@ -277,9 +334,11 @@ class _TvRideViewState extends State<TvRideView> {
         top: _edge,
         width: 270,
         height: 200,
-        child: CustomPaint(painter: _Shape(track, d)),
+        child: CustomPaint(painter: _Shape(track, d, now.others)),
       ),
-      if (now.weather case final weather?)
+      if (race != null) ..._race(race),
+      // A race needs the room for its own words.
+      if (now.weather case final weather? when race == null)
         Positioned(
           left: 440,
           right: 350,
@@ -290,6 +349,62 @@ class _TvRideViewState extends State<TvRideView> {
         Align(alignment: const Alignment(0, -0.55), child: _pill(news, 40)),
     ];
   }
+
+  /// Where the rider lies, and the time they still have to sit out.
+  List<Widget> _standing(RaceFace race) => [
+    Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: 12,
+      children: [
+        _words(race.place, 72),
+        _words('of ${race.riders}', 32, color: _quiet, weight: FontWeight.w600),
+      ],
+    ),
+    if (race.owed case final owed?)
+      Container(
+        margin: const EdgeInsets.only(top: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        decoration: BoxDecoration(
+          color: _blue,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: _words(owed, 26, weight: FontWeight.w700),
+      ),
+  ];
+
+  /// The drafting clock and words, or whatever has the middle of the screen.
+  List<Widget> _race(RaceFace race) => [
+    if (race.notice case final notice?)
+      Align(alignment: const Alignment(0, -0.45), child: _Notice(notice))
+    else if (race.words case final words?)
+      Positioned(
+        left: 410,
+        right: 350,
+        top: _edge,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 16,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
+              decoration: BoxDecoration(
+                color: const Color(0xe611132a),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(width: 3, color: toneColor(race.tone)),
+              ),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: _words(words, 32, weight: FontWeight.w700),
+              ),
+            ),
+            if (race.seconds case final seconds?)
+              _Ring(seconds: seconds, color: toneColor(race.tone)),
+          ],
+        ),
+      ),
+  ];
 
   List<Widget> _free() {
     final now = widget.now;
@@ -307,7 +422,7 @@ class _TvRideViewState extends State<TvRideView> {
               unit: 'km',
             ),
             const SizedBox(height: 14),
-            _words('$_time riding', 34, color: _quiet, weight: FontWeight.w600),
+            _timeLine('$_time riding', 34),
           ],
         ),
       ),
@@ -446,7 +561,7 @@ class _TvRideViewState extends State<TvRideView> {
                 '$heart',
                 pulse == null ? 'heart' : pulse.name,
                 66,
-                color: _pink,
+                color: pulse?.color ?? _pink,
                 right: true,
               ),
             _Stat(now.cadence?.toString() ?? '–', 'cadence', 66, right: true),
@@ -510,6 +625,187 @@ class _WeatherLine extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A card, a penalty box or being passed, in the middle of the screen. The
+/// rider's own numbers stay in sight around it.
+class _Notice extends StatelessWidget {
+  const _Notice(this.notice);
+
+  final RaceNotice notice;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 540,
+    padding: const EdgeInsets.fromLTRB(32, 26, 32, 30),
+    decoration: BoxDecoration(
+      color: const Color(0xe6100d24),
+      borderRadius: BorderRadius.circular(40),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ...switch (notice.kind) {
+          NoticeKind.box => [
+            _words('Penalty box', 26, color: _quiet, weight: FontWeight.w600),
+            _words(notice.big, 132),
+          ],
+          NoticeKind.passed => const [
+            Icon(Icons.south, size: 110, color: draftWarning),
+          ],
+          NoticeKind.card || NoticeKind.out => [
+            Transform.rotate(
+              angle: -0.12,
+              child: Container(
+                width: 100,
+                height: 142,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _blue,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: _words(notice.big, 30, weight: FontWeight.w700),
+              ),
+            ),
+          ],
+        },
+        const SizedBox(height: 14),
+        Text(
+          notice.title,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 42,
+            height: 1.1,
+            fontWeight: FontWeight.w800,
+            color: Colors.white,
+          ),
+        ),
+        for (final line in notice.lines)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              line,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 25, height: 1.2, color: _quiet),
+            ),
+          ),
+        if (notice.alarm case final alarm?)
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: _words(alarm, 26, color: _pink, weight: FontWeight.w600),
+          ),
+      ],
+    ),
+  );
+}
+
+/// The seconds left to get out of a draft zone, in a ring that empties.
+class _Ring extends StatelessWidget {
+  const _Ring({required this.seconds, required this.color});
+
+  final int seconds;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 150,
+    height: 150,
+    decoration: const BoxDecoration(
+      color: Color(0xe611132a),
+      shape: BoxShape.circle,
+    ),
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        SizedBox.square(
+          dimension: 134,
+          child: CircularProgressIndicator(
+            value: seconds / Race.passTime,
+            strokeWidth: 13,
+            strokeCap: StrokeCap.round,
+            color: color,
+          ),
+        ),
+        _words('$seconds', 66),
+      ],
+    ),
+  );
+}
+
+/// How the race went, big enough to read from the bike.
+class TvRaceResult extends StatelessWidget {
+  const TvRaceResult(this.result, {super.key});
+
+  final RaceResult result;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: FittedBox(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 64, vertical: 40),
+        child: SizedBox(
+          width: 760,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _words(
+                result.headline,
+                34,
+                color: _quiet,
+                weight: FontWeight.w600,
+              ),
+              if (result.place case final place?) ...[
+                _words(place, 210),
+                _words(result.of!, 34, color: _quiet, weight: FontWeight.w600),
+              ],
+              const SizedBox(height: 30),
+              for (final (name, value) in [
+                ...result.rows,
+                if (result.total case final total?) ('Race time', total),
+              ])
+                Container(
+                  margin: const EdgeInsets.only(top: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 28,
+                    vertical: 16,
+                  ),
+                  decoration: BoxDecoration(
+                    color: name == 'Race time'
+                        ? const Color(0xff16322f)
+                        : const Color(0xff1c1a38),
+                    borderRadius: BorderRadius.circular(26),
+                    border: Border.all(
+                      width: 2,
+                      color: name == 'Race time'
+                          ? _green
+                          : const Color(0xff3a3566),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _words(name, 32, weight: FontWeight.w500),
+                      ),
+                      _words(value, 38, weight: FontWeight.w700),
+                    ],
+                  ),
+                ),
+              if (result.remark case final remark?)
+                Padding(
+                  padding: const EdgeInsets.only(top: 26),
+                  child: _words(
+                    remark,
+                    32,
+                    color: _quiet,
+                    weight: FontWeight.w600,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 String _thousands(int n) =>
@@ -616,12 +912,16 @@ void _youAreHere(Canvas canvas, Offset at, double direction) {
     ..restore();
 }
 
-/// The altitude profile, green as far as the rider has come.
+/// The altitude profile in the colors of its steepness, as on the phone, faded
+/// as far as the rider has come.
 class _Profile extends CustomPainter {
-  _Profile(this.track, this.distance);
+  _Profile(this.track, this.distance, this.best);
 
   final RouteTrack track;
   final double distance;
+
+  /// Where the best ride of another day is, if there is one.
+  final double? best;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -633,39 +933,107 @@ class _Profile extends CustomPainter {
           8 -
           (track.elevation(d) - track.lowest) / range * (size.height - 28),
     );
-    Path ground(double to) {
-      final path = Path()..moveTo(0, size.height);
-      for (var i = 0; i <= 120; i++) {
-        final p = at(to * i / 120);
-        path.lineTo(p.dx, p.dy);
-      }
-      return path
-        ..lineTo(at(to).dx, size.height)
-        ..close();
-    }
 
-    canvas
-      ..drawPath(ground(track.length), Paint()..color = const Color(0x45ffffff))
-      ..drawPath(
-        ground(distance),
-        Paint()..color = _green.withValues(alpha: 0.72),
-      )
-      ..drawCircle(at(track.length), 10, Paint()..color = Colors.white);
+    const pieces = 56;
+    final piece = track.length / pieces;
+    for (var i = 0; i < pieces; i++) {
+      final from = i * piece, to = from + piece;
+      final grade = (track.elevation(to) - track.elevation(from)) / piece * 100;
+      final color = gradeColor(grade);
+      final a = at(from), b = at((from + to) / 2), c = at(to);
+      canvas.drawPath(
+        Path()..addPolygon([
+          Offset(a.dx, size.height),
+          a,
+          b,
+          c + const Offset(0.5, 0),
+          Offset(c.dx + 0.5, size.height),
+        ], true),
+        Paint()..color = color.withValues(alpha: to <= distance ? 0.35 : 0.9),
+      );
+    }
+    canvas.drawCircle(at(track.length), 10, Paint()..color = Colors.white);
+    if (best case final best?) {
+      canvas
+        ..drawCircle(at(best), 13, Paint()..color = Colors.white)
+        ..drawCircle(at(best), 10, Paint()..color = _ghost);
+    }
     final me = at(distance);
     _youAreHere(canvas, me, (at(distance + track.length / 50) - me).direction);
   }
 
   @override
   bool shouldRepaint(_Profile old) =>
+      old.distance != distance || old.best != best || old.track != track;
+}
+
+/// The next kilometre close up: how steep each hundred metres of it is.
+class _NextKm extends CustomPainter {
+  _NextKm(this.track, this.distance);
+
+  final RouteTrack track;
+  final double distance;
+
+  void _say(Canvas canvas, String words, Offset at, double size) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: words,
+        style: TextStyle(
+          fontFamily: 'Outfit',
+          fontSize: size,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter
+      ..paint(canvas, at - Offset(painter.width / 2, 0))
+      ..dispose();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    _say(canvas, 'next 1 km', Offset(size.width / 2, -4), 20);
+    final wide = size.width / 10;
+    final tall = size.height - 50;
+    for (var n = 0; n < 10; n++) {
+      final from = distance + n * 100;
+      if (from >= track.length) break;
+      final grade = track.elevation(from + 100) - track.elevation(from);
+      final h = (grade / 13).clamp(0.05, 1.0) * tall;
+      canvas.drawRRect(
+        RRect.fromLTRBAndCorners(
+          n * wide + 2,
+          size.height - h,
+          (n + 1) * wide - 2,
+          size.height,
+          topLeft: const Radius.circular(6),
+          topRight: const Radius.circular(6),
+        ),
+        Paint()..color = gradeColor(grade),
+      );
+      _say(
+        canvas,
+        '${grade.round()}',
+        Offset(n * wide + wide / 2, size.height - h - 25),
+        21,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_NextKm old) =>
       old.distance != distance || old.track != track;
 }
 
 /// The route seen from above, as nothing but its shape.
 class _Shape extends CustomPainter {
-  _Shape(this.track, this.distance);
+  _Shape(this.track, this.distance, this.others);
 
   final RouteTrack track;
   final double distance;
+  final List<TvRider> others;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -735,6 +1103,17 @@ class _Shape extends CustomPainter {
       )
       ..drawCircle(end, 8, Paint()..color = Colors.white);
 
+    for (final other in others) {
+      final spot = at(other.distance);
+      canvas
+        ..drawCircle(spot, 9, Paint()..color = Colors.white)
+        ..drawCircle(
+          spot,
+          6.5,
+          Paint()..color = other.faded ? _ghost : Color(other.jersey),
+        );
+    }
+
     _youAreHere(
       canvas,
       at(distance),
@@ -744,5 +1123,5 @@ class _Shape extends CustomPainter {
 
   @override
   bool shouldRepaint(_Shape old) =>
-      old.distance != distance || old.track != track;
+      old.distance != distance || old.track != track || old.others != others;
 }

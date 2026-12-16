@@ -1,8 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mein_trainer/routes/race.dart';
+import 'package:mein_trainer/routes/race_face.dart';
+import 'package:mein_trainer/routes/route_ride.dart';
 import 'package:mein_trainer/routes/route_track.dart';
+import 'package:mein_trainer/ui/route_view.dart';
 import 'package:mein_trainer/tv/tv_app.dart';
 import 'package:mein_trainer/tv/tv_message.dart';
 import 'package:mein_trainer/weather/weather.dart';
@@ -150,6 +155,154 @@ void main() {
     expect(find.text('Lea 25 m ahead'), findsOneWidget);
     expect(find.text('You passed Tom!'), findsOneWidget);
     await close(tester);
+  });
+
+  group('a race', () {
+    Race race() => Race(
+      RouteTrack.demoClimb(),
+      RaceRules.sprint,
+      rivals: [Rival('Lea', 'w-sprinter', 0, 200, 4008)],
+      boxes: [6000],
+    )..distance = 4000;
+
+    /// The message as it arrives: through JSON and back.
+    TvMessage told(RaceFace face, {TvZone? zone, double? box}) =>
+        TvMessage.fromJson(
+          jsonDecode(
+            jsonEncode(
+              TvRideNow(
+                distance: 4000,
+                seconds: 754,
+                speed: 30,
+                paused: false,
+                race: face,
+                zone: zone,
+                box: box,
+                others: const [
+                  (
+                    look: 'w-sprinter',
+                    jersey: 1,
+                    lane: 0.1,
+                    tag: 'Lea',
+                    faded: false,
+                    distance: 4008,
+                    speed: 30,
+                  ),
+                ],
+              ).toJson(),
+            ),
+          ),
+        )!;
+
+    testWidgets('shows the drafting clock and what to do', (tester) async {
+      await open(tester);
+      final r = race()
+        ..draft = Draft(
+          Rival('Lea', 'w-sprinter', 0, 200, 4008),
+          gap: 8,
+          left: 16.4,
+          passedYou: false,
+          clockStopped: false,
+        );
+      phone
+        ..add(start)
+        ..add(told(RaceFace.of(r)));
+      await tester.pump();
+      expect(find.text('Drafting · pass Lea'), findsOneWidget);
+      expect(find.text('17'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('shows a card at once, and what is owed afterwards', (
+      tester,
+    ) async {
+      await open(tester);
+      final r = race();
+      phone
+        ..add(start)
+        ..add(told(RaceFace.of(r)));
+      await tester.pump();
+      r.cards.add(RaceCard('Lea', 4000));
+      phone.add(told(RaceFace.of(r, NoticeKind.card)));
+      await tester.pump();
+      expect(find.text('Blue card: drafting'), findsOneWidget);
+      phone.add(told(RaceFace.of(r)));
+      await tester.pump();
+      expect(find.text('Blue card: drafting'), findsNothing);
+      expect(find.text('00:30 at the box in 2.0 km'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('counts down in the penalty box', (tester) async {
+      await open(tester);
+      final r = race()..serving = 21.4;
+      phone
+        ..add(start)
+        ..add(told(RaceFace.of(r)));
+      await tester.pump();
+      expect(find.text('Penalty box'), findsOneWidget);
+      expect(find.text('00:22'), findsOneWidget);
+      await close(tester);
+    });
+
+    testWidgets('lays the zone and the box on the road', (tester) async {
+      await open(tester);
+      phone
+        ..add(start)
+        ..add(
+          told(
+            RaceFace.of(race()),
+            zone: (of: 0, color: 0xfff5b83d, strength: 0.5),
+            box: 4100,
+          ),
+        );
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+      final motion = tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((paint) => paint.painter)
+          .whereType<RouteViewPainter>()
+          .single
+          .motion;
+      expect(motion.zone?.of.tag, 'Lea');
+      expect(motion.box, 4100);
+      await close(tester);
+    });
+
+    testWidgets('shows how it went at the line', (tester) async {
+      await open(tester);
+      phone
+        ..add(start)
+        ..add(
+          told(
+            const RaceFace(
+              place: '9th',
+              riders: 24,
+              toGo: '0.0 km to go',
+              result: RaceResult(
+                headline: 'Race finished',
+                place: '9th',
+                of: 'of 24 riders',
+                rows: [
+                  ('Riding time', '10:09'),
+                  ('Drafting, km 2.4', '+ 02:00'),
+                ],
+                total: '12:09',
+                remark: 'Without the card you would have been 1st.',
+              ),
+            ),
+          ),
+        );
+      await tester.pump();
+      expect(find.text('9th'), findsOneWidget);
+      expect(find.text('12:09'), findsOneWidget);
+      expect(
+        find.text('Without the card you would have been 1st.'),
+        findsOneWidget,
+      );
+      await close(tester);
+    });
   });
 
   testWidgets('shows a free ride', (tester) async {

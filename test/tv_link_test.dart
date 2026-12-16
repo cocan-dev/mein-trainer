@@ -74,6 +74,7 @@ void main() {
           tag: 'Lea',
           faded: false,
           distance: 1300.0,
+          speed: 24,
         ),
       ],
     );

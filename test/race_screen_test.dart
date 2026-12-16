@@ -6,6 +6,9 @@ import 'package:mein_trainer/routes/route_ride.dart';
 import 'package:mein_trainer/routes/route_track.dart';
 import 'package:mein_trainer/trainer/trainer_controller.dart';
 import 'package:mein_trainer/ui/route_ride_screen.dart';
+import 'package:mein_trainer/tv/tv_bar.dart';
+import 'package:mein_trainer/tv/tv_link.dart';
+import 'package:mein_trainer/tv/tv_message.dart';
 import 'package:mein_trainer/ui/route_view.dart';
 
 import 'app_test.dart' show app;
@@ -15,6 +18,15 @@ import 'memory_ride_store.dart';
 import 'memory_route_store.dart';
 import 'memory_settings.dart';
 import 'road.dart';
+
+class _ListeningTv extends TvLink {
+  _ListeningTv() : super(remembered: () async => null, remember: (_) async {});
+
+  final heard = <TvRideNow>[];
+
+  @override
+  void update(TvRideNow now) => heard.add(now);
+}
 
 void main() {
   void still(WidgetTester tester) {
@@ -67,8 +79,10 @@ void main() {
     );
     final lea = Rival('Lea', 'w-sprinter', 0, 143, 9);
     final store = MemoryRideStore();
+    final tv = _ListeningTv();
     await tester.pumpWidget(
       MaterialApp(
+        builder: (_, child) => TvScope(link: tv, child: child!),
         home: RouteRideScreen(
           route: NamedRoute('flat', 'Flat', track),
           trainer: trainer,
@@ -148,8 +162,10 @@ void main() {
       v * 84 * 9.81 * 0.004 + 0.2 * v * v * v,
       8,
     );
+    final tv = _ListeningTv();
     await tester.pumpWidget(
       MaterialApp(
+        builder: (_, child) => TvScope(link: tv, child: child!),
         home: RouteRideScreen(
           route: NamedRoute('flat', 'Flat', track),
           trainer: trainer,
@@ -185,6 +201,7 @@ void main() {
       }
       await tester.pump(const Duration(milliseconds: 16));
       final zone = motion().zone;
+      if (frame == 6 * 60) tv.heard.clear();
       if (frame > 6 * 60 && zone != null) {
         gaps.add(zone.of.distance - motion().distance);
       }
@@ -198,15 +215,19 @@ void main() {
     gaps.sort();
     final swing = gaps.last - gaps.first;
     printOnFailure(
-      'swing ' +
-          swing.toStringAsFixed(2) +
-          ' m, worst jump ' +
-          (jump * 100).toStringAsFixed(1) +
-          ' cm a picture',
+      'swing ${swing.toStringAsFixed(2)} m, '
+      'worst jump ${(jump * 100).toStringAsFixed(1)} cm a picture',
     );
     expect(gaps.length, greaterThan(500));
     expect(swing, lessThan(0.6));
     expect(jump, lessThan(0.03));
+
+    // The TV is told the same gap, not one that comes and goes.
+    final told = [
+      for (final now in tv.heard) now.others.single.distance - now.distance,
+    ]..sort();
+    expect(told.length, greaterThan(20));
+    expect(told.last - told.first, lessThan(0.6));
 
     await tester.pumpWidget(const SizedBox());
     await trainer.disconnect();

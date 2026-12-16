@@ -2,13 +2,10 @@
 /// and, at the end, how it went.
 library;
 
-import 'dart:async';
-import 'dart:math';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../routes/race.dart';
-import 'format.dart';
+import '../routes/race_face.dart';
 
 const _glass = Color(0xee11132a);
 const _quiet = Color(0xffc9c6e8);
@@ -19,175 +16,92 @@ const draftClear = Color(0xff86e3cf);
 const draftWarning = Color(0xfff5b83d);
 const draftLate = Color(0xffff5d5d);
 
+Color toneColor(RaceTone tone) => switch (tone) {
+  RaceTone.clear => draftClear,
+  RaceTone.warning => draftWarning,
+  RaceTone.late => draftLate,
+};
+
 /// The color of a draft zone as things stand.
-Color draftColor(Draft? draft) => draft == null || draft.clockStopped
-    ? draftClear
-    : draft.left > 10
-    ? draftWarning
-    : draftLate;
-
-/// 1st, 2nd, 3rd, 4th and so on.
-String ordinal(int n) {
-  if (n % 100 >= 11 && n % 100 <= 13) return '${n}th';
-  return switch (n % 10) {
-    1 => '${n}st',
-    2 => '${n}nd',
-    3 => '${n}rd',
-    _ => '${n}th',
-  };
-}
-
-String _clock(num seconds) => formatDuration(Duration(seconds: seconds.ceil()));
+Color draftColor(Draft? draft) => toneColor(RaceFace.toneOf(draft));
 
 /// Everything a race shows over the road while it is on. Goes on top of the
 /// view and fills it.
-class RaceOverlay extends StatefulWidget {
-  const RaceOverlay({super.key, required this.race, required this.changed});
+class RaceOverlay extends StatelessWidget {
+  const RaceOverlay({super.key, required this.teller});
 
-  final Race race;
-
-  /// Ticks when the race may look different.
-  final Listenable changed;
+  final RaceTeller teller;
 
   @override
-  State<RaceOverlay> createState() => _RaceOverlayState();
-}
-
-enum _Moment { card, passed, out }
-
-class _RaceOverlayState extends State<RaceOverlay> {
-  Race get race => widget.race;
-
-  int _cards = 0;
-  int _passes = 0;
-  _Moment? _moment;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _cards = race.cards.length;
-    _passes = race.timesPassed;
-    widget.changed.addListener(_look);
-  }
-
-  @override
-  void dispose() {
-    widget.changed.removeListener(_look);
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  /// Some things deserve the whole view for a moment.
-  void _look() {
-    if (race.cards.length > _cards) {
-      _cards = race.cards.length;
-      race.out
-          ? _show(_Moment.out, null)
-          : _show(_Moment.card, const Duration(seconds: 5));
-    }
-    if (race.timesPassed > _passes) {
-      _passes = race.timesPassed;
-      // Only worth saying when it leaves the rider in somebody's zone, and
-      // never over a card.
-      if ((race.draft?.passedYou ?? false) &&
-          (_moment == null || _moment == _Moment.passed)) {
-        _show(_Moment.passed, const Duration(milliseconds: 2500));
-      }
-    }
-    setState(() {});
-  }
-
-  void _show(_Moment moment, Duration? howLong) {
-    _timer?.cancel();
-    _moment = moment;
-    if (howLong != null) _timer = Timer(howLong, _dismiss);
-  }
-
-  void _dismiss() {
-    _timer?.cancel();
-    if (mounted) setState(() => _moment = null);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final whole = _whole();
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Positioned(left: 8, top: 8, right: 124, child: _corner()),
-        if (whole == null)
-          Positioned(left: 8, right: 8, bottom: 10, child: _words())
-        else
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: race.serving == null ? _dismiss : null,
-              child: ColoredBox(
-                color: const Color(0xd9100d24),
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: SizedBox(width: 300, child: whole),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: teller,
+    builder: (context, _) {
+      final face = teller.face;
+      final notice = face.notice;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(left: 8, top: 8, right: 124, child: _corner(face)),
+          if (notice == null)
+            Positioned(left: 8, right: 8, bottom: 10, child: _words(face))
+          else
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: notice.kind == NoticeKind.box ? null : teller.dismiss,
+                child: ColoredBox(
+                  color: const Color(0xd9100d24),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: SizedBox(width: 300, child: _whole(notice)),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-      ],
-    );
-  }
+        ],
+      );
+    },
+  );
 
   /// How far is left, what is owed, and the clock while drafting.
-  Widget _corner() {
-    final draft = race.draft;
-    final owed = race.owed;
-    final box = race.nextBox;
-    final left = (race.track.length - race.distance) / 1000;
-    return Align(
-      alignment: Alignment.topLeft,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 8,
-        children: [
+  Widget _corner(RaceFace face) => Align(
+    alignment: Alignment.topLeft,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        _chip(
+          Text(
+            face.toGo,
+            style: const TextStyle(
+              fontSize: 14,
+              color: Colors.white,
+              fontFeatures: _figures,
+            ),
+          ),
+        ),
+        if (face.owed case final owed?)
           _chip(
             Text(
-              '${left.toStringAsFixed(1)} km to go',
+              owed,
               style: const TextStyle(
                 fontSize: 14,
+                fontWeight: FontWeight.w600,
                 color: Colors.white,
                 fontFeatures: _figures,
               ),
             ),
+            color: _blue,
           ),
-          if (owed > Duration.zero && !race.out && race.serving == null)
-            _chip(
-              Text(
-                box == null
-                    ? '+${_clock(owed.inSeconds)} at the finish'
-                    : '${_clock(owed.inSeconds)} at the box in '
-                          '${_far(box - race.distance)}',
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white,
-                  fontFeatures: _figures,
-                ),
-              ),
-              color: _blue,
-            ),
-          if (draft != null && !draft.carded && _moment == null)
-            _Ring(draft: draft, color: draftColor(draft)),
-        ],
-      ),
-    );
-  }
-
-  static String _far(double metres) => metres < 950
-      ? '${(metres / 10).ceil() * 10} m'
-      : '${(metres / 1000).toStringAsFixed(1)} km';
+        if (face.seconds case final seconds?)
+          _Ring(seconds: seconds, color: toneColor(face.tone)),
+      ],
+    ),
+  );
 
   Widget _chip(Widget child, {Color color = _glass}) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
@@ -198,32 +112,9 @@ class _RaceOverlayState extends State<RaceOverlay> {
     child: child,
   );
 
-  /// One line at the bottom of the road: what is going on, or what to do.
-  Widget _words() {
-    final draft = race.draft;
-    String? words;
-    if (race.out) {
-      words = 'Out of the race';
-    } else if (draft != null) {
-      final name = draft.rival.name;
-      words = draft.carded
-          ? 'Pass $name or drop back'
-          : draft.clockStopped
-          ? 'Sharp bend · clock stopped'
-          : draft.passedYou
-          ? '$name passed you · drop back ${max(1, (Race.zone - draft.gap).ceil())} m'
-          : draft.left > 10
-          ? 'Drafting · pass $name'
-          : 'Pass now or get a card';
-    } else {
-      final next = race.next;
-      if (next != null && !race.finished) {
-        final gap = next.distance - race.distance;
-        if (gap > Race.zone && gap < 60) {
-          words = '${next.name}’s zone in ${(gap - Race.zone).ceil()} m';
-        }
-      }
-    }
+  /// One line at the bottom of the road.
+  Widget _words(RaceFace face) {
+    final words = face.words;
     if (words == null) return const SizedBox.shrink();
     return IgnorePointer(
       child: Center(
@@ -232,7 +123,7 @@ class _RaceOverlayState extends State<RaceOverlay> {
           decoration: BoxDecoration(
             color: _glass,
             borderRadius: BorderRadius.circular(999),
-            border: Border.all(width: 2, color: draftColor(draft)),
+            border: Border.all(width: 2, color: toneColor(face.tone)),
           ),
           child: FittedBox(
             fit: BoxFit.scaleDown,
@@ -251,91 +142,48 @@ class _RaceOverlayState extends State<RaceOverlay> {
     );
   }
 
-  /// What takes over the view, if anything does.
-  Widget? _whole() {
-    if (race.serving case final left?) {
-      return _message([
-        const Text('Penalty box', style: TextStyle(color: _quiet)),
-        Text(
-          _clock(left),
-          style: const TextStyle(
-            fontSize: 84,
-            height: 1.1,
-            fontWeight: FontWeight.w800,
-            color: Colors.white,
-            fontFeatures: _figures,
-          ),
-        ),
-        _title('Keep your legs turning'),
-        _text(
-          'Pedal as softly as you like, so the trainer stays on. '
-          'You won’t move until the clock is done.',
-        ),
-        if (race.gonePast > 0)
-          Padding(
-            padding: const EdgeInsets.only(top: 18),
-            child: Text(
-              race.gonePast == 1
-                  ? '1 rider has gone past'
-                  : '${race.gonePast} riders have gone past',
-              style: const TextStyle(fontSize: 16, color: Color(0xffff9a9a)),
+  Widget _whole(RaceNotice notice) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      ...switch (notice.kind) {
+        NoticeKind.box => [
+          const Text('Penalty box', style: TextStyle(color: _quiet)),
+          Text(
+            notice.big,
+            style: const TextStyle(
+              fontSize: 84,
+              height: 1.1,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+              fontFeatures: _figures,
             ),
           ),
-      ]);
-    }
-    switch (_moment) {
-      case null:
-        return null;
-      case _Moment.passed:
-        final draft = race.draft;
-        if (draft == null || !draft.passedYou) return null;
-        return _message([
-          const Icon(Icons.south, size: 76, color: draftWarning),
-          _title('${draft.rival.name} passed you'),
-          _text('Ease off and drop out of the zone.'),
-        ]);
-      case _Moment.card:
-        final box = race.nextBox;
-        final left = race.rules.cardsToLeave - race.cards.length;
-        return _message([
-          _card(_clock(race.rules.penalty.inSeconds)),
-          _title('Blue card: drafting'),
-          _text(
-            'You stayed behind ${race.cards.last.behind} for more than '
-            '${Race.passTime.round()} seconds.',
+        ],
+        NoticeKind.passed => const [
+          Icon(Icons.south, size: 76, color: draftWarning),
+        ],
+        NoticeKind.card || NoticeKind.out => [_card(notice.big)],
+      },
+      _title(notice.title),
+      for (final line in notice.lines) _text(line),
+      if (notice.alarm case final alarm?)
+        Padding(
+          padding: const EdgeInsets.only(top: 18),
+          child: Text(
+            alarm,
+            style: const TextStyle(fontSize: 16, color: Color(0xffff9a9a)),
           ),
-          _text(
-            box == null
-                ? 'There is no penalty box left, so it goes on your time.'
-                : 'Serve it at the penalty box, in ${_far(box - race.distance)}.',
+        ),
+      if (notice.kind == NoticeKind.out)
+        Padding(
+          padding: const EdgeInsets.only(top: 22),
+          child: FilledButton(
+            onPressed: teller.dismiss,
+            child: const Text('Keep riding'),
           ),
-          _text(
-            left == 1
-                ? 'One more and you are out of the race.'
-                : '$left more and you are out of the race.',
-          ),
-        ]);
-      case _Moment.out:
-        return _message([
-          _card('${race.cards.length}'),
-          _title('You’re out of the race'),
-          _text(
-            '${race.cards.length} cards for drafting. '
-            'You can still ride to the finish.',
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 22),
-            child: FilledButton(
-              onPressed: _dismiss,
-              child: const Text('Keep riding'),
-            ),
-          ),
-        ]);
-    }
-  }
-
-  Widget _message(List<Widget> children) =>
-      Column(mainAxisSize: MainAxisSize.min, children: children);
+        ),
+    ],
+  );
 
   Widget _title(String words) => Padding(
     padding: const EdgeInsets.only(top: 14),
@@ -386,14 +234,13 @@ class _RaceOverlayState extends State<RaceOverlay> {
 
 /// The seconds left, in a ring that empties.
 class _Ring extends StatelessWidget {
-  const _Ring({required this.draft, required this.color});
+  const _Ring({required this.seconds, required this.color});
 
-  final Draft draft;
+  final int seconds;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    final seconds = draft.left.ceil();
     return Semantics(
       label: '$seconds seconds to pass',
       excludeSemantics: true,
@@ -407,7 +254,7 @@ class _Ring extends StatelessWidget {
             SizedBox.square(
               dimension: 76,
               child: CircularProgressIndicator(
-                value: draft.left / Race.passTime,
+                value: seconds / Race.passTime,
                 strokeWidth: 8,
                 strokeCap: StrokeCap.round,
                 color: color,
@@ -441,9 +288,7 @@ class RaceResults extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final place = race.place;
-    final cards = race.cards;
-    final clean = race.placeWith(race.ridingTime);
+    final result = RaceResult.of(race);
     final quiet = theme.textTheme.bodyLarge?.copyWith(
       color: colors.onSurfaceVariant,
     );
@@ -491,15 +336,13 @@ class RaceResults extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
-                          race.out
-                              ? 'You finished, out of the race'
-                              : 'Race finished',
+                          result.headline,
                           textAlign: TextAlign.center,
                           style: quiet,
                         ),
-                        if (!race.out) ...[
+                        if (result.place case final place?) ...[
                           Text(
-                            ordinal(place),
+                            place,
                             textAlign: TextAlign.center,
                             style: theme.textTheme.displayLarge?.copyWith(
                               fontSize: 96,
@@ -508,31 +351,25 @@ class RaceResults extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'of ${race.riders} riders',
+                            result.of!,
                             textAlign: TextAlign.center,
                             style: quiet,
                           ),
                         ],
                         const SizedBox(height: 18),
-                        row('Riding time', _clock(race.ridingTime)),
-                        for (final card in cards)
+                        for (final (i, (name, value)) in result.rows.indexed)
                           row(
-                            'Drafting, km ${(card.at / 1000).toStringAsFixed(1)}',
-                            race.out
-                                ? 'blue card'
-                                : '+ ${_clock(race.rules.penalty.inSeconds)}',
-                            color: const Color(0xff7fa4ff),
+                            name,
+                            value,
+                            color: i == 0 ? null : const Color(0xff7fa4ff),
                           ),
-                        if (!race.out)
-                          row('Race time', _clock(race.raceTime), strong: true),
-                        if (!race.out && (cards.isEmpty || clean < place))
+                        if (result.total case final total?)
+                          row('Race time', total, strong: true),
+                        if (result.remark case final remark?)
                           Padding(
                             padding: const EdgeInsets.only(top: 18),
                             child: Text(
-                              cards.isEmpty
-                                  ? 'A clean race, no cards.'
-                                  : 'Without ${cards.length == 1 ? 'the card' : 'the cards'} '
-                                        'you would have been ${ordinal(clean)}.',
+                              remark,
                               textAlign: TextAlign.center,
                               style: quiet,
                             ),

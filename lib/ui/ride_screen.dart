@@ -112,6 +112,7 @@ class _RideScreenState extends State<RideScreen> {
         speed: trainer.speed.value ?? 0,
         paused: trainer.paused.value,
         slope: trainer.slope.value,
+        recording: _recorder.recording.value,
         watts: trainer.power.value,
         heart: widget.heartRate.bpm.value,
         cadence: trainer.cadence.value,

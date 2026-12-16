@@ -10,6 +10,7 @@ import '../rides/ride_exporter.dart';
 import '../rides/ride_recorder.dart';
 import '../rides/ride_store.dart';
 import '../routes/race.dart';
+import '../routes/race_face.dart';
 import '../routes/route_ride.dart';
 import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
@@ -119,6 +120,9 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   /// When the trainer last said that the rider had moved.
   DateTime? _heardAt;
 
+  /// What the race has to say, on this screen and on the TV.
+  RaceTeller? _teller;
+
   /// The draft zone as last drawn, which changes over gently.
   Rival? _zoneOf;
   Color _zoneColor = draftClear;
@@ -186,6 +190,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     trainer.paused.removeListener(_onPause);
     _newsTimer?.cancel();
     _raceTimer?.cancel();
+    _teller?.dispose();
     _weatherTimer?.cancel();
     _tvTimer?.cancel();
     _tv?.endRide();
@@ -240,6 +245,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
             ),
     };
     if (ride is Race) {
+      _teller = RaceTeller(ride, _figuresChanged);
       _raceTimer = Timer.periodic(
         const Duration(milliseconds: 250),
         (_) => _raceOn(),
@@ -289,38 +295,71 @@ class _RouteRideScreenState extends State<RouteRideScreen>
         jersey: _choice.jersey ?? riderLook(_choice.look).jersey,
       ),
     );
-    void tell() => tv.update(
-      TvRideNow(
-        distance: _ride!.distance,
-        seconds: _ride!.time,
-        speed: _ride!.finished ? 0 : (trainer.speed.value ?? 0),
-        paused: trainer.paused.value,
-        watts: trainer.power.value,
-        heart: widget.heartRate.bpm.value,
-        cadence: trainer.cadence.value,
-        ftp: _ftp,
-        maxHeartRate: _maxHeartRate,
-        pose: _pose.pose.name,
-        weather: _felt,
-        news: _news.value,
-        chase: _chaseWords(),
-        trouble: _trouble(),
-        others: [
-          for (final other in _motion.others)
-            (
-              look: other.look,
-              jersey: other.jersey.toARGB32(),
-              lane: other.lane,
-              tag: other.tag,
-              faded: other.faded,
-              distance: other.distance,
-            ),
-        ],
-      ),
-    );
+    void tell() => tv.update(_tvNow());
     tell();
     _tvTimer = Timer.periodic(const Duration(milliseconds: 250), (_) => tell());
   }
+
+  TvRideNow _tvNow() {
+    final ride = _ride!;
+    final race = _race;
+    final kmh = trainer.speed.value ?? 0;
+    final stopped =
+        trainer.paused.value || ride.finished || race?.serving != null;
+    // Everybody as this screen draws them, so that the gaps are the same on
+    // the TV. With the app out of sight nothing is drawn.
+    final drawing = _ticker?.isTicking ?? false;
+    var i = 0;
+    final others = <TvRider>[];
+    for (final other in _motion.others) {
+      final rival = other.faded ? null : ride.rivals[i++];
+      others.add((
+        look: other.look,
+        jersey: other.jersey.toARGB32(),
+        lane: other.lane,
+        tag: other.tag,
+        faded: other.faded,
+        distance: drawing || rival == null ? other.distance : rival.distance,
+        speed: rival == null
+            ? (stopped ? 0 : kmh)
+            : trainer.paused.value || ride.finished
+            ? 0
+            : ride.speedOf(rival) * 3.6,
+      ));
+    }
+    final zone = _motion.zone;
+    return TvRideNow(
+      distance: drawing ? _shown : ride.distance,
+      seconds: ride.time,
+      speed: stopped ? 0 : kmh,
+      paused: trainer.paused.value,
+      slope: trainer.slope.value,
+      recording: _recorder.recording.value,
+      near: _near,
+      race: _teller?.face,
+      zone: zone == null || race == null
+          ? null
+          : (
+              of: _motion.others.indexOf(zone.of),
+              color: _zoneTarget,
+              strength: race.draft == null ? 0.26 : 0.5,
+            ),
+      box: race == null ? null : _motion.box,
+      watts: trainer.power.value,
+      heart: widget.heartRate.bpm.value,
+      cadence: trainer.cadence.value,
+      ftp: _ftp,
+      maxHeartRate: _maxHeartRate,
+      pose: _pose.pose.name,
+      weather: _felt,
+      news: _news.value,
+      chase: _chaseWords(),
+      trouble: _trouble(),
+      others: others,
+    );
+  }
+
+  int get _zoneTarget => draftColor(_race?.draft).toARGB32();
 
   List<String> _chaseWords() {
     final ride = _ride!;
@@ -820,8 +859,8 @@ class _RouteRideScreenState extends State<RouteRideScreen>
           ),
         ),
       ),
-      if (_race case final race?)
-        RaceOverlay(race: race, changed: _figuresChanged)
+      if (_race != null)
+        RaceOverlay(teller: _teller!)
       else
         Positioned(left: 8, top: 8, right: 124, child: _chase()),
       ValueListenableBuilder(

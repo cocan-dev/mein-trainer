@@ -11,6 +11,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../routes/race.dart';
 import '../routes/route_track.dart';
 import '../ui/ride_art.dart';
 import '../ui/rider_art.dart';
@@ -147,6 +148,11 @@ class _TvScreenState extends State<TvScreen>
   double _pedals = 0;
   double _clock = 0;
 
+  /// The draft zone as last drawn, which changes over gently.
+  int? _zoneOf;
+  Color _zoneColor = const Color(0x00000000);
+  double _zoneStrength = 0;
+
   @override
   void initState() {
     super.initState();
@@ -189,6 +195,9 @@ class _TvScreenState extends State<TvScreen>
           _track = message.track;
           _latest = null;
           _figures = null;
+          _motion.zone = null;
+          _motion.box = null;
+          _zoneOf = null;
         });
         widget.keepAwake(true);
       case TvRideNow():
@@ -210,7 +219,9 @@ class _TvScreenState extends State<TvScreen>
             _ticker.start();
           }
         }
-        if (first || pauseChanged) setState(() => _figures = message);
+        if (first || pauseChanged || _atOnce(message)) {
+          setState(() => _figures = message);
+        }
       case TvRideEnd():
         _summaryTimer?.cancel();
         if (message.summary.isNotEmpty) {
@@ -231,9 +242,44 @@ class _TvScreenState extends State<TvScreen>
           _latest = null;
           _figures = null;
           _motion.others.clear();
+          _motion.zone = null;
+          _motion.box = null;
         });
         widget.keepAwake(false);
     }
+  }
+
+  /// Some changes cannot wait for the figures' turn: a countdown, a card, or
+  /// something the rider has just tapped.
+  bool _atOnce(TvRideNow now) {
+    final shown = _figures;
+    if (shown == null) return true;
+    if (shown.near != now.near || shown.others.length != now.others.length) {
+      return true;
+    }
+    return jsonEncode(shown.race?.toJson()) != jsonEncode(now.race?.toJson());
+  }
+
+  void _followZone(TvZone? zone, double dt) {
+    if (zone == null || zone.of < 0 || zone.of >= _motion.others.length) {
+      _motion.zone = null;
+      _zoneOf = null;
+      return;
+    }
+    if (zone.of != _zoneOf) {
+      _zoneOf = zone.of;
+      _zoneColor = Color(zone.color);
+      _zoneStrength = 0;
+    }
+    final step = min(1.0, dt * 4);
+    _zoneColor = Color.lerp(_zoneColor, Color(zone.color), step)!;
+    _zoneStrength += (zone.strength - _zoneStrength) * step;
+    _motion.zone = (
+      of: _motion.others[zone.of],
+      length: Race.zone,
+      color: _zoneColor,
+      strength: _zoneStrength,
+    );
   }
 
   void _followOthers(TvRideNow now) {
@@ -282,29 +328,38 @@ class _TvScreenState extends State<TvScreen>
     if (track == null) return;
     final dt = min((elapsed - _tickedAt).inMicroseconds / 1e6, 0.2);
     _tickedAt = elapsed;
-    final moving = widget.connected.value && !latest.paused && latest.speed > 0;
+    final going = widget.connected.value && !latest.paused;
+    final moving = going && latest.speed > 0;
     _sinceHeard += dt;
-    // Between two words from the phone the ride runs on at its last speed,
-    // and eases over to what the next word says.
-    final ahead = moving ? latest.speed / 3.6 * min(_sinceHeard, 1.0) : 0.0;
+    // Between two words from the phone everybody runs on at their last speed,
+    // and eases over to what the next word says. In a race the others ride on
+    // while this rider stands.
     final ease = min(1.0, dt * 3);
-    double follow(double shown, double said) {
-      final target = said + ahead;
+    double follow(double shown, double said, double kmh) {
+      final speed = going ? kmh / 3.6 : 0.0;
+      final target = said + speed * min(_sinceHeard, 1.0);
       if ((target - shown).abs() > 60) return target;
-      final next = shown + (moving ? latest.speed / 3.6 * dt : 0);
+      final next = shown + speed * dt;
       return min(track.length, next + (target - next) * ease);
     }
 
     for (var i = 0; i < _motion.others.length; i++) {
       final other = _motion.others[i];
-      other.distance = follow(other.distance, latest.others[i].distance);
+      final said = latest.others[i];
+      other.distance = follow(
+        other.distance,
+        said.distance,
+        said.speed ?? latest.speed,
+      );
     }
+    _motion.box = latest.box;
+    _followZone(latest.zone, dt);
     if (moving) {
       _pedals += (latest.cadence ?? 0) / 60 * dt;
       _clock += dt;
     }
     _motion.move(
-      distance: follow(_motion.distance, latest.distance),
+      distance: follow(_motion.distance, latest.distance, latest.speed),
       pedals: _pedals,
       clock: _clock,
       speed: moving ? latest.speed : 0,
@@ -319,6 +374,8 @@ class _TvScreenState extends State<TvScreen>
       backgroundColor: const Color(0xff11132a),
       body: _summary.isNotEmpty
           ? _Summary(_summary)
+          : figures?.race?.result != null
+          ? TvRaceResult(figures!.race!.result!)
           : ride == null || figures == null
           ? TvHome(home: _home, phone: widget.connected.value, art: _art)
           : TvRideView(
