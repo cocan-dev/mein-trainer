@@ -317,9 +317,12 @@ class _TvScreenState extends State<TvScreen>
     }
     // An even thirty pictures a second looks calmer on a TV than as many as it
     // can manage: no picture is asked for until just before every second
-    // refresh of the screen.
+    // refresh of the screen. The road of a free ride is let off only after
+    // this picture: stopped here, it would never have had its turn.
     _ticker.muted = true;
-    _pace.value = false;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _ticker.muted) _pace.value = false;
+    });
     _nextPicture = Timer(const Duration(milliseconds: 24), () {
       _ticker.muted = false;
       _pace.value = true;

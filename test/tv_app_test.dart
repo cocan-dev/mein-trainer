@@ -7,6 +7,7 @@ import 'package:mein_trainer/routes/race.dart';
 import 'package:mein_trainer/routes/race_face.dart';
 import 'package:mein_trainer/routes/route_ride.dart';
 import 'package:mein_trainer/routes/route_track.dart';
+import 'package:mein_trainer/ui/road_scene.dart';
 import 'package:mein_trainer/ui/route_view.dart';
 import 'package:mein_trainer/tv/tv_app.dart';
 import 'package:mein_trainer/tv/tv_message.dart';
@@ -127,6 +128,45 @@ void main() {
     connected.value = false;
     await tester.pump();
     expect(find.text('Waiting for your phone…'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('the road of a free ride takes the slope and moves', (
+    tester,
+  ) async {
+    await open(tester);
+    TvRideNow free(double slope) => TvRideNow(
+      distance: 120,
+      seconds: 30,
+      speed: 24,
+      paused: false,
+      slope: slope,
+    );
+    phone
+      ..add(const TvRideStart(name: 'Free ride'))
+      ..add(free(0));
+    await tester.pump();
+
+    // How the road is drawn right now.
+    dynamic drawn() => tester
+        .widgetList<CustomPaint>(
+          find.descendant(
+            of: find.byType(RoadScene),
+            matching: find.byType(CustomPaint),
+          ),
+        )
+        .map((paint) => paint.painter)
+        .firstWhere((painter) => '${painter.runtimeType}' == '_RoadPainter');
+
+    final phases = <double>{};
+    for (var i = 0; i < 240; i++) {
+      if (i % 15 == 0) phone.add(free(12));
+      await tester.pump(const Duration(milliseconds: 17));
+      phases.add((drawn() as dynamic).motion.phase as double);
+    }
+
+    expect((drawn() as dynamic).motion.slope as double, greaterThan(10));
+    expect(phases.length, greaterThan(30));
     await close(tester);
   });
 
