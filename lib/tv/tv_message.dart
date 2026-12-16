@@ -23,6 +23,7 @@ sealed class TvMessage {
     try {
       final map = json as Map<String, dynamic>;
       return switch (map['is']) {
+        'home' => TvHomeNow._read(map),
         'start' => TvRideStart._read(map),
         'now' => TvRideNow._read(map),
         'end' => TvRideEnd._read(map),
@@ -34,6 +35,46 @@ sealed class TvMessage {
       return null;
     }
   }
+}
+
+/// How far the trainer is from being ridden.
+enum TvTrainer { asleep, found, connected }
+
+/// How things stand on the phone while nobody is riding, and who will ride.
+class TvHomeNow extends TvMessage {
+  const TvHomeNow({
+    this.trainer = TvTrainer.asleep,
+    this.rider = 'w-climber',
+    this.jersey = 0xff27936d,
+  });
+
+  factory TvHomeNow._read(Map<String, dynamic> map) => TvHomeNow(
+    trainer: TvTrainer.values.asNameMap()[map['trainer']] ?? TvTrainer.asleep,
+    rider: map['rider'] as String,
+    jersey: map['jersey'] as int,
+  );
+
+  final TvTrainer trainer;
+  final String rider;
+  final int jersey;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'is': 'home',
+    'trainer': trainer.name,
+    'rider': rider,
+    'jersey': jersey,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      other is TvHomeNow &&
+      other.trainer == trainer &&
+      other.rider == rider &&
+      other.jersey == jersey;
+
+  @override
+  int get hashCode => Object.hash(trainer, rider, jersey);
 }
 
 List<double> _doubles(Object? list) => [

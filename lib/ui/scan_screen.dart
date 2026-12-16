@@ -11,6 +11,9 @@ import '../rides/ride_store.dart';
 import '../routes/route_ride.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
+import '../tv/tv_bar.dart';
+import '../tv/tv_message.dart';
+import 'rider_art.dart';
 import '../workouts/workout.dart';
 import 'format.dart';
 import 'profile_card.dart';
@@ -82,6 +85,9 @@ class _ScanScreenState extends State<ScanScreen> {
   String? _problem;
   String? _details;
 
+  /// Who the TV shows waiting on the road.
+  TvHomeNow _tvRider = const TvHomeNow();
+
   /// The remembered trainer is connected to by itself once, when the app opens.
   /// Never again after that, or ending a ride would start the next one.
   bool _mayAutoConnect = true;
@@ -92,6 +98,36 @@ class _ScanScreenState extends State<ScanScreen> {
     widget.trainer.link.addListener(_onLink);
     widget.trainer.reconnecting.addListener(_onLink);
     _startScan();
+  }
+
+  Future<void> _readRider() async {
+    try {
+      final choice = await widget.settings.readRider();
+      if (choice == null || !mounted) return;
+      setState(
+        () => _tvRider = TvHomeNow(
+          rider: choice.look,
+          jersey: choice.jersey ?? riderLook(choice.look).jersey,
+        ),
+      );
+    } catch (error) {
+      debugPrint('Reading the rider failed: $error');
+    }
+  }
+
+  /// Keeps a TV's home screen in step with this one.
+  void _tellTv(BuildContext context) {
+    TvScope.of(context)?.home(
+      TvHomeNow(
+        trainer: _held && widget.trainer.link.value == LinkState.connected
+            ? TvTrainer.connected
+            : _found.isNotEmpty && !_held
+            ? TvTrainer.found
+            : TvTrainer.asleep,
+        rider: _tvRider.rider,
+        jersey: _tvRider.jersey,
+      ),
+    );
   }
 
   /// Whether a trainer is connected, or about to be again.
@@ -153,6 +189,7 @@ class _ScanScreenState extends State<ScanScreen> {
   }
 
   Future<void> _startScan() async {
+    unawaited(_readRider());
     await _stopScan();
     if (!mounted) return;
     setState(() {
@@ -312,6 +349,7 @@ class _ScanScreenState extends State<ScanScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _tellTv(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Mein Trainer')),
       body: SafeArea(

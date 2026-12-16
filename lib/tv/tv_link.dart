@@ -38,6 +38,9 @@ class TvLink {
   /// The ride in progress, told again to a TV that comes back.
   TvRideStart? _ride;
 
+  /// How things stand while nobody rides, told again to a TV that comes back.
+  TvHomeNow? _home;
+
   /// Counts up whenever the rider turns the TV on or off, so that whatever was
   /// still under way for the time before gives up.
   int _turn = 0;
@@ -145,6 +148,7 @@ class TvLink {
         socket.pingInterval = const Duration(seconds: 3);
         _socket = socket;
         status.value = TvStatus.connected;
+        if (_home case final home?) socket.add(jsonEncode(home.toJson()));
         if (_ride case final ride?) socket.add(jsonEncode(ride.toJson()));
         socket.listen(
           (_) {},
@@ -171,6 +175,13 @@ class TvLink {
     unawaited(_socket?.close());
     _socket = null;
     status.value = TvStatus.off;
+  }
+
+  /// Tells the TV how close the rider is to riding. Safe to call often.
+  void home(TvHomeNow now) {
+    if (now == _home) return;
+    _home = now;
+    _tell(now);
   }
 
   void startRide(TvRideStart ride) {

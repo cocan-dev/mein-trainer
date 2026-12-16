@@ -36,6 +36,11 @@ class _TvNotes extends TvLink {
   void update(TvRideNow now) => told.add(now);
 
   @override
+  void home(TvHomeNow now) {
+    if (told.whereType<TvHomeNow>().lastOrNull != now) told.add(now);
+  }
+
+  @override
   void endRide([TvRideEnd end = const TvRideEnd()]) => told.add(end);
 }
 
@@ -459,6 +464,21 @@ void main() {
     await tap(tester, find.byTooltip('End ride'));
     await tap(tester, find.text("Don't save"));
     expect(tv.told.last, isA<TvRideEnd>());
+  });
+
+  testWidgets('the TV is told when the trainer is found and connected', (
+    tester,
+  ) async {
+    final tv = _TvNotes();
+    await connect(tester, app(FakeTrainer(), tv: tv));
+    expect(
+      tv.told.whereType<TvHomeNow>().first.trainer,
+      isNot(TvTrainer.connected),
+    );
+    expect(
+      tv.told.whereType<TvHomeNow>().map((home) => home.trainer),
+      contains(TvTrainer.connected),
+    );
   });
 
   testWidgets('a free ride is told to the TV, with its summary once saved', (

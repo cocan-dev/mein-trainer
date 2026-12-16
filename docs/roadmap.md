@@ -134,6 +134,8 @@ Left until the whole app is built.
 
 - Route rides, free rides and workouts on an Android TV, told by the phone over wifi: with the weather,
   the riders to catch, and what the ride came to at the end. *(new, 2026-12-16)*
+- A home screen on the TV: the road going by, the steps to get riding, and the ways to ride once the trainer
+  is connected. *(new, 2026-12-16)*
 
 ## Polish, at the end
 

@@ -61,7 +61,36 @@ void main() {
 
   testWidgets('waits for a phone', (tester) async {
     await open(tester);
-    expect(find.text('Start a ride on your phone'), findsOneWidget);
+    connected.value = false;
+    await tester.pump();
+    expect(find.text('Up for a ride?'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('leads the rider on, step by step', (tester) async {
+    await open(tester);
+    phone.add(const TvHomeNow());
+    await tester.pump();
+    expect(find.text('Get on your bike.'), findsOneWidget);
+    expect(find.text('Phone connected'), findsOneWidget);
+    expect(find.text('Pedal a few turns to wake your trainer'), findsOneWidget);
+
+    phone.add(const TvHomeNow(trainer: TvTrainer.found));
+    await tester.pump();
+    expect(find.text('There it is.'), findsOneWidget);
+    expect(find.text('Trainer is awake'), findsOneWidget);
+    expect(find.text('Tap Connect on your phone'), findsOneWidget);
+
+    phone.add(const TvHomeNow(trainer: TvTrainer.connected));
+    await tester.pump();
+    expect(find.text('Where to today?'), findsOneWidget);
+    for (final way in ['Free ride', 'Workout', 'Route']) {
+      expect(find.text(way), findsOneWidget);
+    }
+
+    connected.value = false;
+    await tester.pump();
+    expect(find.text('Up for a ride?'), findsOneWidget);
     await close(tester);
   });
 
@@ -104,7 +133,7 @@ void main() {
     await tester.pump();
     phone.add(const TvRideEnd());
     await tester.pump();
-    expect(find.text('Start a ride on your phone'), findsOneWidget);
+    expect(find.text('Get on your bike.'), findsOneWidget);
     await close(tester);
   });
 
@@ -193,7 +222,7 @@ void main() {
     expect(find.text('Well ridden'), findsOneWidget);
     expect(find.text('212 W'), findsOneWidget);
     await tester.pump(const Duration(seconds: 91));
-    expect(find.text('Start a ride on your phone'), findsOneWidget);
+    expect(find.text('Get on your bike.'), findsOneWidget);
     await close(tester);
   });
 }

@@ -15,6 +15,7 @@ import '../routes/route_track.dart';
 import '../ui/ride_art.dart';
 import '../ui/rider_art.dart';
 import '../ui/route_view.dart';
+import 'tv_home.dart';
 import 'tv_message.dart';
 import 'tv_ride_view.dart';
 
@@ -123,7 +124,8 @@ class _TvScreenState extends State<TvScreen>
 
   TvRideStart? _ride;
   RouteTrack? _track;
-  RideArt? _art;
+  final _art = RideArt();
+  TvHomeNow _home = const TvHomeNow();
   final _motion = RideMotion();
   final _slope = ValueNotifier<double>(0);
   final _speed = ValueNotifier<double?>(0);
@@ -164,23 +166,27 @@ class _TvScreenState extends State<TvScreen>
     _slope.dispose();
     _speed.dispose();
     _pace.dispose();
-    _art?.dispose();
+    _art.dispose();
     super.dispose();
   }
 
   void _onConnection() => setState(() {
-    if (!widget.connected.value) _speed.value = 0;
+    if (widget.connected.value) return;
+    _speed.value = 0;
+    // What the phone last said about the trainer is no longer known.
+    _home = TvHomeNow(rider: _home.rider, jersey: _home.jersey);
   });
 
   void _hear(TvMessage message) {
     switch (message) {
+      case TvHomeNow():
+        setState(() => _home = message);
       case TvRideStart():
         _summaryTimer?.cancel();
         setState(() {
           _summary = const [];
           _ride = message;
           _track = message.track;
-          _art ??= RideArt();
           _latest = null;
           _figures = null;
         });
@@ -314,28 +320,13 @@ class _TvScreenState extends State<TvScreen>
       body: _summary.isNotEmpty
           ? _Summary(_summary)
           : ride == null || figures == null
-          ? const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Mein Trainer',
-                    style: TextStyle(fontSize: 72, fontWeight: FontWeight.w800),
-                  ),
-                  SizedBox(height: 12),
-                  Text(
-                    'Start a ride on your phone',
-                    style: TextStyle(fontSize: 34, color: Color(0xffdcd9f2)),
-                  ),
-                ],
-              ),
-            )
+          ? TvHome(home: _home, phone: widget.connected.value, art: _art)
           : TvRideView(
               ride: ride,
               track: track,
               now: figures,
               motion: _motion,
-              art: _art!,
+              art: _art,
               slope: _slope,
               speed: _speed,
               pace: _pace,
