@@ -11,6 +11,7 @@ import 'package:mein_trainer/rides/ride.dart';
 import 'package:mein_trainer/rides/ride_exporter.dart';
 import 'package:mein_trainer/rides/ride_store.dart';
 import 'package:mein_trainer/routes/pick_gpx.dart';
+import 'package:mein_trainer/routes/race.dart';
 import 'package:mein_trainer/routes/route_store.dart';
 import 'package:mein_trainer/routes/route_ride.dart';
 import 'package:mein_trainer/routes/route_track.dart';
@@ -104,6 +105,138 @@ NamedRoute _curves() {
   );
 }
 
+/// Six flat kilometres with nothing sharp in them, for trying a race.
+final _raceRoad = NamedRoute(
+  'test-race',
+  'Race',
+  RouteTrack(
+    place: (lat: 0, lon: 0),
+    spacing: 100,
+    elevations: List.filled(61, 300.0),
+    headings: [for (var i = 0; i <= 60; i++) 0.5 * sin(i / 6)],
+  ),
+);
+
+/// About what it takes to hold [kmh] on the flat.
+double _wattsFor(double kmh) {
+  final v = kmh / 3.6;
+  return v * 3.3 + 0.2 * v * v * v;
+}
+
+Rival _rider(String name, String look, double kmh, double at) =>
+    Rival(name, look, 0.1, _wattsFor(kmh), at);
+
+/// Name, what to look for, how fast the pretend rider starts out, and the race.
+final _races = <(String, String, double, RaceRules, Race Function(RaceRules))>[
+  (
+    'Catch Lea and pass',
+    'You are faster: into the zone, past, no card',
+    35,
+    RaceRules.half,
+    (rules) => Race(
+      _raceRoad.track,
+      rules,
+      rivals: [
+        _rider('Lea', 'w-sprinter', 30, 26),
+        _rider('Tom', 'm-rouleur', 31, 130),
+        _rider('Ana', 'w-rouleur', 31.5, 260),
+      ],
+    ),
+  ),
+  (
+    'Stay behind too long',
+    'A blue card after 25 s, then 30 s in the penalty box',
+    30.3,
+    RaceRules.sprint,
+    (rules) => Race(
+      _raceRoad.track,
+      rules,
+      boxes: [520, 5700],
+      rivals: [
+        _rider('Lea', 'w-sprinter', 30, 10),
+        _rider('Ben', 'm-classic', 27, -160),
+        _rider('Mia', 'w-climber', 28, -210),
+      ],
+    ),
+  ),
+  (
+    'Somebody passes you',
+    'Press Slower to drop out of the zone',
+    32,
+    RaceRules.half,
+    (rules) => Race(
+      _raceRoad.track,
+      rules,
+      rivals: [_rider('Tom', 'm-rouleur', 36, -7)],
+    ),
+  ),
+  (
+    'The finish',
+    '300 m to the line, with a card already served',
+    38,
+    RaceRules.half,
+    (rules) {
+      final race = Race(
+        _raceRoad.track,
+        rules,
+        startAt: 5700,
+        rivals: [
+          for (var i = 0; i < 23; i++)
+            _rider(
+              'Rider ${i + 1}',
+              'm-classic',
+              31,
+              i < 8 ? 5930 - i * 20.0 : 5500 - i * 60.0,
+            ),
+        ],
+      );
+      race
+        ..time = 11 * 60 + 40
+        ..cards.add(RaceCard('Lea', 2400)..served = true);
+      return race;
+    },
+  ),
+];
+
+/// Buttons to make the pretend rider faster or slower, over a ride.
+class _Legs extends StatefulWidget {
+  const _Legs({required this.ble, required this.kmh});
+
+  final PretendTrainer ble;
+  final double kmh;
+
+  @override
+  State<_Legs> createState() => _LegsState();
+}
+
+class _LegsState extends State<_Legs> {
+  late double _kmh = widget.kmh;
+
+  void _change(double by) {
+    setState(() => _kmh = (_kmh + by).clamp(8, 60));
+    widget.ble.act(
+      effort: (watts: _wattsFor(_kmh).round(), rpm: 90, kmh: _kmh),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    spacing: 6,
+    children: [
+      FilledButton.tonal(
+        onPressed: () => _change(3),
+        child: const Text('Faster'),
+      ),
+      FilledButton.tonal(
+        onPressed: () => _change(-3),
+        child: const Text('Slower'),
+      ),
+    ],
+  );
+}
+
 class TestScreen extends StatefulWidget {
   const TestScreen({
     super.key,
@@ -143,6 +276,8 @@ class _TestScreenState extends State<TestScreen> {
     Effort? effort,
     Weather? weather,
     bool sleepy = false,
+    RaceRules? rules,
+    Race Function(RaceRules)? race,
   }) async {
     widget.ble.act(effort: effort, sleepy: sleepy);
     await _trainer.connect('preview');
@@ -150,7 +285,28 @@ class _TestScreenState extends State<TestScreen> {
     final navigator = Navigator.of(context);
     final ride = await navigator.push(
       MaterialPageRoute<Ride>(
-        builder: (_) => route != null
+        builder: (_) => rules != null
+            ? Stack(
+                children: [
+                  RouteRideScreen(
+                    route: _raceRoad,
+                    trainer: _trainer,
+                    heartRate: _heartRate,
+                    store: widget.store,
+                    exporter: widget.exporter,
+                    settings: widget.settings,
+                    keepAwake: (_) async {},
+                    race: rules,
+                    buildRace: race,
+                  ),
+                  Positioned(
+                    right: 8,
+                    top: 224,
+                    child: _Legs(ble: widget.ble, kmh: effort!.kmh),
+                  ),
+                ],
+              )
+            : route != null
             ? RouteRideScreen(
                 route: route,
                 trainer: _trainer,
@@ -224,6 +380,18 @@ class _TestScreenState extends State<TestScreen> {
                 name,
                 about,
                 () => _ride(route: _road(name, percent), effort: effort),
+              ),
+          ]),
+          _card('Racing', [
+            for (final (name, about, kmh, rules, race) in _races)
+              _entry(
+                name,
+                about,
+                () => _ride(
+                  rules: rules,
+                  race: race,
+                  effort: (watts: _wattsFor(kmh).round(), rpm: 90, kmh: kmh),
+                ),
               ),
           ]),
           _card('The line on the road', [
