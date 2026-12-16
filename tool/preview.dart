@@ -4,6 +4,10 @@
 /// every way of riding one tap away. With `?tv` the TV app runs beside the
 /// phone and is told everything a real TV would be told.
 ///
+/// `?new` starts as somebody who has never used the app, `?pair` puts a TV
+/// beside the phone that does not know it yet, and `?public` is the version
+/// for everybody, without route drawing.
+///
 ///     flutter build web -t tool/preview.dart
 library;
 
@@ -19,6 +23,7 @@ import 'package:mein_trainer/ble/ble_transport.dart';
 import 'package:mein_trainer/drawing/heights.dart';
 import 'package:mein_trainer/drawing/place_search.dart';
 import 'package:mein_trainer/drawing/road_finder.dart';
+import 'package:mein_trainer/report/reporter.dart';
 import 'package:mein_trainer/rides/ride.dart';
 import 'package:mein_trainer/rides/ride_exporter.dart';
 import 'package:mein_trainer/rides/ride_store.dart';
@@ -49,10 +54,12 @@ void main() {
   final trainer = PretendTrainer();
   final store = _PreviewStore();
   final exporter = _PreviewExporter();
-  final settings = _PreviewSettings();
-  final mirror = Uri.base.queryParameters.containsKey('tv')
-      ? _MirrorTv()
+  bool asked(String name) => Uri.base.queryParameters.containsKey(name);
+  final settings = _PreviewSettings(newRider: asked('new'));
+  final mirror = asked('tv') || asked('pair')
+      ? _MirrorTv(asks: asked('pair'))
       : null;
+  final reporter = _PreviewReporter();
   // `?side` lays the phone on its side.
   final phone = SizedBox.fromSize(
     size: Uri.base.queryParameters.containsKey('side')
@@ -82,19 +89,23 @@ void main() {
               pickRoute: pickGpxFile,
               keepAwake: (_) async {},
               weather: openMeteo,
+              reporter: reporter,
+              offerSetup: true,
               tv: mirror ?? _PretendTv(),
-              drawing: Drawing(
-                roads: osrmRoads(),
-                heights: openMeteoHeights(),
-                search: openMeteoPlaces,
-                map: mapLibreMap,
-              ),
+              drawing: asked('public')
+                  ? null
+                  : Drawing(
+                      roads: osrmRoads(),
+                      heights: openMeteoHeights(),
+                      search: openMeteoPlaces,
+                      map: mapLibreMap,
+                    ),
             ),
     ),
   );
   runApp(
-    ColoredBox(
-      color: const Color(0xff444444),
+    _WithEmail(
+      reporter: reporter,
       child: Center(
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -113,7 +124,8 @@ void main() {
                         child: ClipRect(
                           child: TvApp(
                             messages: mirror.messages,
-                            connected: ValueNotifier(true),
+                            connected: mirror.connected,
+                            asking: mirror.asking,
                             keepAwake: (_) async {},
                           ),
                         ),
@@ -127,16 +139,93 @@ void main() {
   );
 }
 
+/// There is no email app to open here, so the email is shown instead.
+class _PreviewReporter implements Reporter {
+  final written = ValueNotifier<String?>(null);
+
+  @override
+  Future<AppInfo> about() async =>
+      (phone: 'Google Pixel 10, Android 16', version: '1.1.0');
+
+  @override
+  Future<bool> email({
+    required String to,
+    required String subject,
+    required String body,
+  }) async {
+    written.value = 'Subject: $subject\n\n$body';
+    return true;
+  }
+}
+
+class _WithEmail extends StatelessWidget {
+  const _WithEmail({required this.reporter, required this.child});
+
+  final _PreviewReporter reporter;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: ColoredBox(
+      color: const Color(0xff444444),
+      child: ValueListenableBuilder(
+        valueListenable: reporter.written,
+        child: child,
+        builder: (context, email, child) => Stack(
+          fit: StackFit.expand,
+          children: [
+            child!,
+            if (email != null)
+              GestureDetector(
+                onTap: () => reporter.written.value = null,
+                child: ColoredBox(
+                  color: const Color(0xaa000000),
+                  child: Center(
+                    child: Container(
+                      width: 340,
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: const Color(0xffffffff),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Text(
+                        'On a phone, the email app opens with this:\n\n'
+                        '$email\n\n(tap to close)',
+                        style: const TextStyle(
+                          fontFamily: 'Outfit',
+                          fontSize: 15,
+                          height: 1.4,
+                          color: Color(0xff1d1838),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// A TV in the same page. Messages go through the same words as on the wire.
 class _MirrorTv extends TvLink {
-  _MirrorTv()
+  _MirrorTv({required this.asks})
     : super(
         remembered: () async => null,
         remember: (_) async {},
         identity: () async => (key: '', name: ''),
       ) {
-    status.value = TvStatus.connected;
+    status.value = asks ? TvStatus.off : TvStatus.connected;
   }
+
+  /// Whether the TV has yet to be told that this phone may come in.
+  bool asks;
+  late final connected = ValueNotifier(!asks);
+  final asking = ValueNotifier<TvAsk?>(null);
+  TvHomeNow? _last;
 
   final _messages = StreamController<TvMessage>.broadcast();
   bool _riding = false;
@@ -149,13 +238,34 @@ class _MirrorTv extends TvLink {
   }
 
   @override
-  Future<void> show({String? at}) async => status.value = TvStatus.connected;
+  Future<void> show({String? at}) async {
+    if (!asks) {
+      status.value = TvStatus.connected;
+      return;
+    }
+    status.value = TvStatus.asking;
+    asking.value = TvAsk('Pixel 10', (allowed) {
+      asking.value = null;
+      status.value = allowed ? TvStatus.connected : TvStatus.refused;
+      if (!allowed) return;
+      asks = false;
+      connected.value = true;
+      if (_last case final home?) _say(home);
+    });
+  }
 
   @override
-  void stop() {}
+  void stop() {
+    if (!asks) return;
+    asking.value = null;
+    status.value = TvStatus.off;
+  }
 
   @override
-  void home(TvHomeNow now) => _say(now);
+  void home(TvHomeNow now) {
+    _last = now;
+    if (!asks) _say(now);
+  }
 
   @override
   void startRide(TvRideStart ride) {
@@ -301,7 +411,22 @@ class _PreviewExporter implements RideExporter {
 
 /// Starts with a made-up FTP, so the effort colors show.
 class _PreviewSettings implements SettingsStore {
-  int? _ftp = 220;
+  _PreviewSettings({required bool newRider})
+    : _setupDone = !newRider,
+      _ftp = newRider ? null : 220,
+      _profile = newRider
+          ? const RiderProfile()
+          : const RiderProfile(weightKg: 75, age: 35);
+
+  bool _setupDone;
+
+  @override
+  Future<bool> readSetupDone() async => _setupDone;
+
+  @override
+  Future<void> writeSetupDone() async => _setupDone = true;
+
+  int? _ftp;
 
   @override
   Future<int?> readFtp() async => _ftp;
@@ -309,7 +434,7 @@ class _PreviewSettings implements SettingsStore {
   @override
   Future<void> writeFtp(int? watts) async => _ftp = watts;
 
-  var _profile = const RiderProfile(weightKg: 75, age: 35);
+  RiderProfile _profile;
 
   @override
   Future<RiderProfile> readProfile() async => _profile;
