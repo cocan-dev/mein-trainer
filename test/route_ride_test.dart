@@ -170,7 +170,7 @@ void main() {
     await tester.pumpAndSettle();
     // Saved, so these times become the ride to chase.
     expect(settings.bests, isEmpty);
-    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Save ride'));
     await tester.pumpAndSettle();
 
     expect(fake.connected, isFalse);

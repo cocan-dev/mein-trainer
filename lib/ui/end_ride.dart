@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../rides/ride.dart';
 import '../rides/ride_recorder.dart';
 import '../rides/ride_store.dart';
+import 'format.dart';
 
 /// Asks what is to become of the ride, and does it. Null when the rider would
 /// rather carry on. Otherwise the ride ends, and [kept] is the saved ride, or
@@ -13,7 +14,7 @@ Future<({Ride? kept})?> endRide(
   required RideStore store,
   String? note,
 }) async {
-  final save = await _ask(context, recorder.hasRide, note);
+  final save = await _ask(context, recorder.soFar, note);
   if (save == null || !context.mounted) return null;
   final ride = await recorder.stop();
   if (ride == null) return (kept: null);
@@ -32,35 +33,90 @@ Future<({Ride? kept})?> endRide(
 }
 
 /// Whether to save; null to carry on riding.
-Future<bool?> _ask(BuildContext context, bool hasRide, String? note) =>
-    showDialog<bool>(
+Future<bool?> _ask(BuildContext context, Ride? ride, String? note) =>
+    showModalBottomSheet<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(hasRide ? 'Save this ride?' : 'End ride?'),
-        content: hasRide || note != null
-            ? Text(
-                [
-                  if (hasRide)
-                    'Saved rides are kept in History. A ride you don’t save '
-                        'is deleted.',
-                  ?note,
-                ].join('\n\n'),
-              )
-            : null,
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Keep riding'),
-          ),
-          if (hasRide)
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text("Don't save"),
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => _EndSheet(ride: ride, note: note),
+    );
+
+/// The one question at the end of a ride, with buttons big enough for tired
+/// hands. The one that deletes the ride stands apart from the others.
+class _EndSheet extends StatelessWidget {
+  const _EndSheet({required this.ride, this.note});
+
+  /// Null when nobody has pedaled yet.
+  final Ride? ride;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ride = this.ride;
+    final quiet = theme.textTheme.bodyLarge?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final watts = ride?.averagePowerW;
+    const big = Size.fromHeight(64);
+    const label = TextStyle(fontSize: 19, fontWeight: FontWeight.w600);
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              ride != null ? 'Save this ride?' : 'End ride?',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(hasRide ? 'Save' : 'End ride'),
-          ),
-        ],
+            if (ride != null && !ride.isEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                [
+                  formatLength(ride.movingTime),
+                  '${(ride.distanceM / 1000).toStringAsFixed(1)} km',
+                  if (watts != null) '$watts W average',
+                ].join(' · '),
+                textAlign: TextAlign.center,
+                style: quiet,
+              ),
+            ],
+            if (note != null) ...[
+              const SizedBox(height: 12),
+              Text(note!, textAlign: TextAlign.center, style: quiet),
+            ],
+            const SizedBox(height: 24),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: big, textStyle: label),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(ride != null ? 'Save ride' : 'End ride'),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.tonal(
+              style: FilledButton.styleFrom(minimumSize: big, textStyle: label),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Keep riding'),
+            ),
+            if (ride != null) ...[
+              const SizedBox(height: 40),
+              TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size.fromHeight(54),
+                  foregroundColor: const Color(0xffff9a9a),
+                ),
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text("Don't save (deletes the ride)"),
+              ),
+            ],
+          ],
+        ),
       ),
     );
+  }
+}

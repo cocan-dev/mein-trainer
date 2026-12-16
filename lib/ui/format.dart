@@ -9,6 +9,14 @@ String formatDuration(Duration d) {
   return d.inHours > 0 ? '${d.inHours}:$rest' : rest;
 }
 
+/// How long something took, in words: `45 sec`, `30 min`, `1 h 2 min`.
+String formatLength(Duration d) => switch (d) {
+  _ when d.inMinutes < 1 => '${d.inSeconds} sec',
+  _ when d.inHours < 1 => '${d.inMinutes} min',
+  _ when d.inMinutes % 60 == 0 => '${d.inHours} h',
+  _ => '${d.inHours} h ${d.inMinutes % 60} min',
+};
+
 String formatKm(double meters) => (meters / 1000).toStringAsFixed(2);
 
 /// Local date and time, such as `2026-12-12 19:55`.

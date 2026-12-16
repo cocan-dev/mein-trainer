@@ -22,6 +22,12 @@ class RideRecorder {
   /// Whether anything has been written down: a ride worth asking about.
   bool get hasRide => _id != null;
 
+  /// The ride as recorded up to now, or null before the first pedal stroke.
+  Ride? get soFar {
+    final id = _id;
+    return id == null ? null : Ride(id, _samples, saved: false);
+  }
+
   /// Set when samples cannot be written.
   final problem = ValueNotifier<String?>(null);
 

@@ -111,7 +111,7 @@ void main() {
 
     await tester.tap(find.byTooltip('End ride'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text("Don't save"));
+    await tester.tap(find.text("Don't save (deletes the ride)"));
     await tester.pumpAndSettle();
 
     // Not saved, so there is no summary.
@@ -218,7 +218,7 @@ void main() {
     await tap(tester, find.text('End ride'));
 
     expect(find.text('Save this ride?'), findsOneWidget);
-    await tap(tester, find.widgetWithText(FilledButton, 'Save'));
+    await tap(tester, find.widgetWithText(FilledButton, 'Save ride'));
     expect(store.unsaved, isEmpty);
     expect(fake.connected, isFalse);
 
@@ -312,7 +312,7 @@ void main() {
     expect(store.samples, isNotEmpty);
 
     await tap(tester, find.byTooltip('End ride'));
-    await tap(tester, find.text("Don't save"));
+    await tap(tester, find.text("Don't save (deletes the ride)"));
     expect(store.samples, isEmpty);
     expect(find.text('Mein Trainer'), findsOneWidget);
     // Lets the last values go stale, which ends their timer.
@@ -462,7 +462,7 @@ void main() {
 
     await pedal(tester, fake);
     await tap(tester, find.byTooltip('End ride'));
-    await tap(tester, find.text("Don't save"));
+    await tap(tester, find.text("Don't save (deletes the ride)"));
     expect(tv.told.last, isA<TvRideEnd>());
   });
 
@@ -495,7 +495,7 @@ void main() {
 
     await pedal(tester, fake);
     await tap(tester, find.byTooltip('End ride'));
-    await tap(tester, find.text('Save'));
+    await tap(tester, find.text('Save ride'));
     final ended = tv.told.whereType<TvRideEnd>().first;
     expect(ended.summary.map((row) => row.$1), contains('Moving time'));
   });
