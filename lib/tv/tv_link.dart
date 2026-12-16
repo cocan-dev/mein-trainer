@@ -10,12 +10,34 @@ import 'package:flutter/foundation.dart';
 
 import 'tv_message.dart';
 
-enum TvStatus { off, looking, connected, reconnecting, notFound }
+enum TvStatus {
+  off,
+  looking,
+
+  /// The TV does not know this phone yet and is asking whether to allow it.
+  asking,
+
+  /// The TV was asked and did not allow this phone.
+  refused,
+
+  /// The app on the TV is too old to talk to this one.
+  outdated,
+  connected,
+  reconnecting,
+  notFound,
+}
+
+/// Who a phone says it is. A TV that has once allowed [key] lets it in again
+/// without asking; [name] is what the TV calls the phone when it does ask.
+typedef TvIdentity = ({String key, String name});
 
 class TvLink {
   TvLink({
     required this.remembered,
     required this.remember,
+    required this.identity,
+    this.answerWithin = const Duration(seconds: 8),
+    this.askFor = const Duration(seconds: 75),
     this.wakePort = tvWakePort,
     this.ridePort = tvRidePort,
     Future<List<String>> Function()? neighbours,
@@ -25,6 +47,12 @@ class TvLink {
   /// The address the TV had last time, and how to keep a new one.
   final Future<String?> Function() remembered;
   final Future<void> Function(String address) remember;
+
+  final Future<TvIdentity> Function() identity;
+
+  /// How long the TV has to answer at all, and how long a person has to.
+  final Duration answerWithin;
+  final Duration askFor;
   final int wakePort;
   final int ridePort;
   final Duration retryAfter;
@@ -34,6 +62,9 @@ class TvLink {
 
   String? _address;
   WebSocket? _socket;
+
+  /// A connection the TV has not said yes to yet.
+  WebSocket? _knocking;
 
   /// The ride in progress, told again to a TV that comes back.
   TvRideStart? _ride;
@@ -138,34 +169,90 @@ class TvLink {
 
   Future<void> _connect(int turn) async {
     while (turn == _turn) {
+      WebSocket? socket;
       try {
-        final socket = await WebSocket.connect('ws://$_address:$ridePort')
+        final who = await identity();
+        socket = await WebSocket.connect('ws://$_address:$ridePort')
             .timeout(const Duration(seconds: 4));
         if (turn != _turn) {
           unawaited(socket.close());
           return;
         }
-        socket.pingInterval = const Duration(seconds: 3);
-        _socket = socket;
-        status.value = TvStatus.connected;
-        if (_home case final home?) socket.add(jsonEncode(home.toJson()));
-        if (_ride case final ride?) socket.add(jsonEncode(ride.toJson()));
-        socket.listen(
-          (_) {},
-          onError: (Object _) {},
-          onDone: () {
-            if (turn != _turn || _socket != socket) return;
-            _socket = null;
+        _knocking = socket;
+        final word = await _knock(socket, turn, who);
+        _knocking = null;
+        if (turn != _turn) {
+          unawaited(socket.close());
+          return;
+        }
+        switch (word) {
+          case 'welcome':
+            _socket = socket;
+            status.value = TvStatus.connected;
+            if (_home case final home?) socket.add(jsonEncode(home.toJson()));
+            if (_ride case final ride?) socket.add(jsonEncode(ride.toJson()));
+            return;
+          case 'no':
+            unawaited(socket.close());
+            status.value = TvStatus.refused;
+            return;
+          case 'silence':
+            unawaited(socket.close());
+            status.value = TvStatus.outdated;
+            return;
+          default:
             status.value = TvStatus.reconnecting;
-            unawaited(_connect(turn));
-          },
-        );
-        return;
+        }
       } on Exception {
+        unawaited(socket?.close());
         if (turn != _turn) return;
         status.value = TvStatus.reconnecting;
-        await Future<void>.delayed(retryAfter);
       }
+      await Future<void>.delayed(retryAfter);
+    }
+  }
+
+  /// Says who this is and waits for the TV's word: `welcome`, `no`, `silence`
+  /// if it says nothing at all, or `gone` if the line drops first.
+  Future<String> _knock(WebSocket socket, int turn, TvIdentity who) {
+    final answer = Completer<String>();
+    void settle(String word) {
+      if (!answer.isCompleted) answer.complete(word);
+    }
+
+    var patience = Timer(answerWithin, () => settle('silence'));
+    socket.pingInterval = const Duration(seconds: 3);
+    socket.listen(
+      (text) {
+        if (answer.isCompleted || text is! String) return;
+        switch (_word(text)) {
+          case 'asking':
+            patience.cancel();
+            patience = Timer(askFor, () => settle('no'));
+            if (turn == _turn) status.value = TvStatus.asking;
+          case final word? when word == 'welcome' || word == 'no':
+            settle(word);
+        }
+      },
+      onError: (Object _) {},
+      onDone: () {
+        settle('gone');
+        if (turn != _turn || _socket != socket) return;
+        _socket = null;
+        status.value = TvStatus.reconnecting;
+        unawaited(_connect(turn));
+      },
+    );
+    socket.add(jsonEncode({'is': 'hi', 'key': who.key, 'name': who.name}));
+    return answer.future.whenComplete(() => patience.cancel());
+  }
+
+  static String? _word(String text) {
+    try {
+      final json = jsonDecode(text);
+      return json is Map && json['is'] is String ? json['is'] as String : null;
+    } on FormatException {
+      return null;
     }
   }
 
@@ -174,12 +261,12 @@ class TvLink {
   void stop() {
     _turn++;
     _tell(const TvRideEnd());
+    _send({'is': 'bye'});
     unawaited(_socket?.close());
+    unawaited(_knocking?.close());
     _socket = null;
+    _knocking = null;
     status.value = TvStatus.off;
-    if (_address case final address?) {
-      unawaited(_ask(address, '/close', const Duration(seconds: 5)));
-    }
   }
 
   /// Tells the TV how close the rider is to riding. Safe to call often.
@@ -210,9 +297,11 @@ class TvLink {
     _tell(end);
   }
 
-  void _tell(TvMessage message) {
+  void _tell(TvMessage message) => _send(message.toJson());
+
+  void _send(Map<String, Object?> words) {
     final socket = _socket;
     if (socket == null || socket.readyState != WebSocket.open) return;
-    socket.add(jsonEncode(message.toJson()));
+    socket.add(jsonEncode(words));
   }
 }

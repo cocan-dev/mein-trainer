@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
@@ -47,6 +48,7 @@ void main() {
         remember: (address) async {
           await (await _tvFile()).writeAsString(address, flush: true);
         },
+        identity: _identity,
       ),
       drawing: Drawing(
         roads: osrmRoads(),
@@ -61,3 +63,25 @@ void main() {
 
 Future<File> _tvFile() async =>
     File('${(await getApplicationSupportDirectory()).path}/tv');
+
+/// A key made once and kept, so a TV that has allowed this phone knows it
+/// again, and the phone's model for the TV to ask with.
+Future<TvIdentity> _identity() async {
+  final file = File('${(await getApplicationSupportDirectory()).path}/tv-key');
+  var key = await file.exists() ? (await file.readAsString()).trim() : '';
+  if (key.length < 32) {
+    final random = Random.secure();
+    key = [
+      for (var i = 0; i < 16; i++)
+        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ].join();
+    await file.writeAsString(key, flush: true);
+  }
+  var name = '';
+  try {
+    name = (await const PhoneReporter().about()).phone.split(',').first;
+  } catch (error) {
+    debugPrint('Asking for the name of the phone failed: $error');
+  }
+  return (key: key, name: name);
+}

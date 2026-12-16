@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -18,19 +19,52 @@ import '../ui/rider_art.dart';
 import '../ui/route_view.dart';
 import 'tv_home.dart';
 import 'tv_message.dart';
+import 'tv_question.dart';
 import 'tv_ride_view.dart';
 
-/// Takes the phone's messages off the network.
-class TvReceiver {
-  TvReceiver({this.port = tvRidePort});
+/// A phone the TV does not know, waiting to hear whether it may come in.
+class TvAsk {
+  TvAsk(this.name, this.answer);
 
+  final String name;
+  final void Function(bool allowed) answer;
+}
+
+/// Takes the phone's messages off the network. A phone is heard only once it
+/// has been allowed, with the remote, on this TV.
+class TvReceiver {
+  TvReceiver({
+    required this.known,
+    required this.keep,
+    this.closeApp,
+    this.port = tvRidePort,
+    this.askFor = const Duration(seconds: 60),
+  });
+
+  /// The phones allowed before, by their keys, and how to add one.
+  final Future<Set<String>> Function() known;
+  final Future<void> Function(String key) keep;
+
+  /// Puts the app away, when the phone says the riding is over.
+  final Future<void> Function()? closeApp;
+
+  /// How long the question stays up.
+  final Duration askFor;
   final int port;
   final _messages = StreamController<TvMessage>.broadcast();
   final connected = ValueNotifier(false);
+
+  /// The question on screen, if there is one.
+  final asking = ValueNotifier<TvAsk?>(null);
   HttpServer? _server;
   WebSocket? _phone;
 
+  /// Who [asking] is about.
+  ({WebSocket socket, String key, Timer timer})? _stranger;
+
   Stream<TvMessage> get messages => _messages.stream;
+
+  int get boundPort => _server!.port;
 
   Future<void> start() async {
     final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
@@ -41,36 +75,129 @@ class TvReceiver {
         unawaited(request.response.close());
         return;
       }
-      final socket = await WebSocketTransformer.upgrade(request);
-      // The newest phone has the screen.
-      unawaited(_phone?.close());
-      _phone = socket;
-      socket.pingInterval = const Duration(seconds: 3);
-      connected.value = true;
-      socket.listen(
-        (text) {
-          if (text is! String || _phone != socket) return;
-          Object? json;
-          try {
-            json = jsonDecode(text);
-          } on FormatException {
-            return;
-          }
-          if (TvMessage.fromJson(json) case final message?) {
-            _messages.add(message);
-          }
-        },
-        onError: (Object _) {},
-        onDone: () {
-          if (_phone != socket) return;
-          _phone = null;
-          connected.value = false;
-        },
-      );
+      _meet(await WebSocketTransformer.upgrade(request));
     });
   }
 
+  void _meet(WebSocket socket) {
+    socket.pingInterval = const Duration(seconds: 3);
+    var saidHello = false;
+    final patience = Timer(const Duration(seconds: 10), socket.close);
+    socket.listen(
+      (text) {
+        if (text is! String) return;
+        Object? json;
+        try {
+          json = jsonDecode(text);
+        } on FormatException {
+          return;
+        }
+        if (!saidHello) {
+          if (json
+              case {
+                'is': 'hi',
+                'key': final String key,
+                'name': final String name,
+              }
+              when key.length >= 16 && key.length <= 128) {
+            saidHello = true;
+            patience.cancel();
+            unawaited(_greet(socket, key, name));
+          }
+          return;
+        }
+        if (_phone != socket) return;
+        if (json case {'is': 'bye'}) {
+          unawaited(closeApp?.call());
+        } else if (TvMessage.fromJson(json) case final message?) {
+          _messages.add(message);
+        }
+      },
+      onError: (Object _) {},
+      onDone: () {
+        patience.cancel();
+        if (_stranger?.socket == socket) _endAsking();
+        if (_phone != socket) return;
+        _phone = null;
+        connected.value = false;
+      },
+    );
+  }
+
+  Future<void> _greet(WebSocket socket, String key, String name) async {
+    var allowed = false;
+    try {
+      allowed = (await known()).contains(key);
+    } catch (error) {
+      debugPrint('Reading the allowed phones failed: $error');
+    }
+    if (socket.readyState != WebSocket.open) return;
+    if (allowed) return _letIn(socket);
+
+    final other = _stranger;
+    if (other != null) {
+      // One question at a time. The same phone, back again, takes its own
+      // place; another one has to come back later.
+      if (other.key != key) {
+        unawaited(socket.close());
+        return;
+      }
+      _endAsking();
+      unawaited(other.socket.close());
+    }
+    final clean = name.replaceAll(RegExp(r'\s+'), ' ').trim();
+    _stranger = (
+      socket: socket,
+      key: key,
+      timer: Timer(askFor, () => _answer(socket, false)),
+    );
+    asking.value = TvAsk(
+      clean.isEmpty ? 'this phone' : clean.substring(0, min(clean.length, 40)),
+      (allowed) => _answer(socket, allowed),
+    );
+    _say(socket, 'asking');
+  }
+
+  void _answer(WebSocket socket, bool allowed) {
+    final stranger = _stranger;
+    if (stranger == null || stranger.socket != socket) return;
+    _endAsking();
+    if (!allowed) {
+      _say(socket, 'no');
+      unawaited(socket.close());
+      return;
+    }
+    unawaited(
+      keep(stranger.key).catchError((Object error) {
+        debugPrint('Keeping the phone failed: $error');
+      }),
+    );
+    _letIn(socket);
+  }
+
+  void _letIn(WebSocket socket) {
+    // The newest phone has the screen.
+    unawaited(_phone?.close());
+    _phone = socket;
+    connected.value = true;
+    _say(socket, 'welcome');
+  }
+
+  void _endAsking() {
+    _stranger?.timer.cancel();
+    _stranger = null;
+    asking.value = null;
+  }
+
+  void _say(WebSocket socket, String word) {
+    if (socket.readyState != WebSocket.open) return;
+    socket.add(jsonEncode({'is': word}));
+  }
+
   Future<void> close() async {
+    final stranger = _stranger;
+    _endAsking();
+    await stranger?.socket.close();
     await _phone?.close();
     await _server?.close(force: true);
   }
@@ -82,23 +209,43 @@ class TvApp extends StatelessWidget {
     required this.messages,
     required this.connected,
     required this.keepAwake,
+    this.asking,
   });
 
   final Stream<TvMessage> messages;
   final ValueNotifier<bool> connected;
   final Future<void> Function(bool) keepAwake;
 
+  /// A phone asking to be let in, while there is one.
+  final ValueListenable<TvAsk?>? asking;
+
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Mein Trainer',
-    debugShowCheckedModeBanner: false,
-    theme: appTheme,
-    home: TvScreen(
+  Widget build(BuildContext context) {
+    final screen = TvScreen(
       messages: messages,
       connected: connected,
       keepAwake: keepAwake,
-    ),
-  );
+    );
+    return MaterialApp(
+      title: 'Mein Trainer',
+      debugShowCheckedModeBanner: false,
+      theme: appTheme,
+      home: switch (asking) {
+        null => screen,
+        final asking => Stack(
+          fit: StackFit.expand,
+          children: [
+            screen,
+            ValueListenableBuilder(
+              valueListenable: asking,
+              builder: (_, ask, _) =>
+                  ask == null ? const SizedBox.shrink() : TvQuestion(ask),
+            ),
+          ],
+        ),
+      },
+    );
+  }
 }
 
 class TvScreen extends StatefulWidget {

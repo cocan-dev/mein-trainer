@@ -60,8 +60,8 @@ class BootReceiver : BroadcastReceiver() {
 
 /**
  * Answers the phone also while the TV is off: `/hello` says who is here, and
- * `/wake` switches the screen on and opens the app, and `/close` puts the app
- * away again.
+ * `/wake` switches the screen on and opens the app, and `/close`, from the TV
+ * itself only, puts the app away again.
  */
 class WakeService : Service() {
     private var server: ServerSocket? = null
@@ -116,7 +116,12 @@ class WakeService : Service() {
                     ).acquire(15_000)
                     open()
                 }
-                if (path == "/close") close()
+                // Only the app itself may put the app away: it does when a
+                // phone it has allowed says so.
+                if (path == "/close") {
+                    if (!it.inetAddress.isLoopbackAddress) return
+                    close()
+                }
                 val body = "mein-trainer-tv"
                 it.getOutputStream().write(
                     "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body"

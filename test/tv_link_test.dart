@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mein_trainer/routes/route_track.dart';
+import 'package:mein_trainer/tv/tv_app.dart';
 import 'package:mein_trainer/tv/tv_link.dart';
 import 'package:mein_trainer/tv/tv_message.dart';
 
@@ -12,6 +13,11 @@ class _FakeTv {
   final asked = <String>[];
   final heard = <TvMessage>[];
   final sockets = <WebSocket>[];
+
+  /// What it answers a phone that says hello with; null says nothing.
+  List<String>? answers = ['welcome'];
+  Object? hello;
+  int goodbyes = 0;
 
   Future<void> start() async {
     wake = await HttpServer.bind('127.0.0.1', 0);
@@ -24,9 +30,20 @@ class _FakeTv {
     ride = await HttpServer.bind('127.0.0.1', 0);
     ride.transform(WebSocketTransformer()).listen((socket) {
       sockets.add(socket);
-      socket.listen(
-        (text) => heard.add(TvMessage.fromJson(jsonDecode(text as String))!),
-      );
+      socket.listen((text) {
+        final json = jsonDecode(text as String) as Map;
+        switch (json['is']) {
+          case 'hi':
+            hello = json;
+            for (final word in answers ?? const <String>[]) {
+              socket.add(jsonEncode({'is': word}));
+            }
+          case 'bye':
+            goodbyes++;
+          default:
+            heard.add(TvMessage.fromJson(json)!);
+        }
+      });
     });
   }
 
@@ -117,6 +134,8 @@ void main() {
         wakePort: tv.wake.port,
         ridePort: tv.ride.port,
         neighbours: () async => ['127.0.0.1'],
+        identity: () async => (key: 'a' * 32, name: 'Pixel 10'),
+        answerWithin: const Duration(milliseconds: 400),
         retryAfter: const Duration(milliseconds: 50),
       );
     });
@@ -148,11 +167,51 @@ void main() {
       await _until(() => link.status.value == TvStatus.connected);
     });
 
-    test('stopping closes the app on the TV', () async {
+    test('stopping tells the TV to put the app away', () async {
       await link.show();
       link.stop();
-      await _until(() => tv.asked.contains('/close'));
+      await _until(() => tv.goodbyes == 1);
       expect(link.status.value, TvStatus.off);
+    });
+
+    test('the phone says who it is', () async {
+      await link.show();
+      expect(tv.hello, {'is': 'hi', 'key': 'a' * 32, 'name': 'Pixel 10'});
+    });
+
+    test('while the TV asks, nothing of the ride is told', () async {
+      tv.answers = ['asking'];
+      link.startRide(start);
+      final shown = link.show();
+      await _until(() => link.status.value == TvStatus.asking);
+      expect(tv.heard, isEmpty);
+      tv.sockets.single.add(jsonEncode({'is': 'welcome'}));
+      await shown;
+      expect(link.status.value, TvStatus.connected);
+      await _until(() => tv.heard.whereType<TvRideStart>().isNotEmpty);
+    });
+
+    test('a TV that says no is not asked again by itself', () async {
+      tv.answers = ['asking', 'no'];
+      await link.show();
+      expect(link.status.value, TvStatus.refused);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(tv.sockets, hasLength(1));
+    });
+
+    test('giving up while the TV asks takes the question away', () async {
+      tv.answers = ['asking'];
+      final shown = link.show();
+      await _until(() => link.status.value == TvStatus.asking);
+      link.stop();
+      await shown;
+      expect(link.status.value, TvStatus.off);
+    });
+
+    test('a TV that says nothing has an old app on it', () async {
+      tv.answers = null;
+      await link.show();
+      expect(link.status.value, TvStatus.outdated);
     });
 
     test('a TV that drops out is not told to close', () async {
@@ -160,13 +219,14 @@ void main() {
       await _until(() => tv.sockets.length == 1);
       await tv.sockets.single.close();
       await _until(() => tv.sockets.length == 2);
-      expect(tv.asked, isNot(contains('/close')));
+      expect(tv.goodbyes, 0);
     });
 
     test('a TV on another network is reached by its address', () async {
       final far = TvLink(
         remembered: () async => null,
         remember: (address) async => kept = address,
+        identity: () async => (key: 'a' * 32, name: 'Pixel 10'),
         wakePort: tv.wake.port,
         ridePort: tv.ride.port,
         neighbours: () async => [],
@@ -181,10 +241,109 @@ void main() {
       final alone = TvLink(
         remembered: () async => null,
         remember: (_) async {},
+        identity: () async => (key: 'a' * 32, name: 'Pixel 10'),
         neighbours: () async => [],
       );
       await alone.show();
       expect(alone.status.value, TvStatus.notFound);
+    });
+  });
+
+  group('the TV itself', () {
+    late TvReceiver receiver;
+    late Set<String> allowed;
+    late int putAway;
+    final sockets = <WebSocket>[];
+
+    setUp(() async {
+      allowed = {};
+      putAway = 0;
+      receiver = TvReceiver(
+        port: 0,
+        known: () async => allowed,
+        keep: (key) async => allowed.add(key),
+        closeApp: () async => putAway++,
+      );
+      await receiver.start();
+    });
+
+    tearDown(() async {
+      for (final socket in sockets) {
+        await socket.close();
+      }
+      sockets.clear();
+      await receiver.close();
+    });
+
+    Future<(WebSocket, List<String>)> knock(String key) async {
+      final socket = await WebSocket.connect(
+        'ws://127.0.0.1:${receiver.boundPort}',
+      );
+      sockets.add(socket);
+      final words = <String>[];
+      socket.listen(
+        (text) =>
+            words.add((jsonDecode(text as String) as Map)['is'] as String),
+      );
+      socket.add(jsonEncode({'is': 'hi', 'key': key, 'name': 'Pixel 10'}));
+      return (socket, words);
+    }
+
+    test('asks about a phone it does not know, and keeps a yes', () async {
+      final (_, words) = await knock('b' * 32);
+      await _until(() => receiver.asking.value != null);
+      expect(receiver.asking.value!.name, 'Pixel 10');
+      expect(receiver.connected.value, isFalse);
+      receiver.asking.value!.answer(true);
+      await _until(() => words.contains('welcome'));
+      expect(receiver.connected.value, isTrue);
+      expect(allowed, {'b' * 32});
+      expect(receiver.asking.value, isNull);
+    });
+
+    test('does not ask about a phone it knows', () async {
+      allowed.add('b' * 32);
+      final (_, words) = await knock('b' * 32);
+      await _until(() => words.contains('welcome'));
+      expect(words, ['welcome']);
+    });
+
+    test('a no lets nobody in', () async {
+      final (_, words) = await knock('b' * 32);
+      await _until(() => receiver.asking.value != null);
+      receiver.asking.value!.answer(false);
+      await _until(() => words.contains('no'));
+      expect(receiver.connected.value, isFalse);
+      expect(allowed, isEmpty);
+    });
+
+    test('the question goes away with the phone', () async {
+      final (socket, _) = await knock('b' * 32);
+      await _until(() => receiver.asking.value != null);
+      await socket.close();
+      await _until(() => receiver.asking.value == null);
+    });
+
+    test('a phone that is not let in is not heard', () async {
+      final heard = <TvMessage>[];
+      final listening = receiver.messages.listen(heard.add);
+      addTearDown(listening.cancel);
+      final (socket, _) = await knock('b' * 32);
+      await _until(() => receiver.asking.value != null);
+      socket
+        ..add(jsonEncode(start.toJson()))
+        ..add(jsonEncode({'is': 'bye'}));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(heard, isEmpty);
+      expect(putAway, 0);
+    });
+
+    test('a phone that was let in can put the app away', () async {
+      allowed.add('b' * 32);
+      final (socket, words) = await knock('b' * 32);
+      await _until(() => words.contains('welcome'));
+      socket.add(jsonEncode({'is': 'bye'}));
+      await _until(() => putAway == 1);
     });
   });
 }

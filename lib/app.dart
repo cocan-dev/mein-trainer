@@ -115,7 +115,10 @@ class _TrainerAppState extends State<TrainerApp> {
       theme: appTheme,
       builder: (context, child) => ReportScope(
         reporter: widget.reporter,
-        child: TvScope(link: widget.tv, child: child!),
+        child: TvScope(
+          link: widget.tv,
+          child: TvAskingCover(link: widget.tv, child: child!),
+        ),
       ),
       home: HomeScreen(
         ble: widget.ble,

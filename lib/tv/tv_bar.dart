@@ -41,6 +41,90 @@ class TvButton extends StatelessWidget {
   }
 }
 
+/// Lies over the whole app while the TV asks whether this phone may show
+/// rides on it, to say where to look and what to press.
+class TvAskingCover extends StatelessWidget {
+  const TvAskingCover({super.key, required this.link, required this.child});
+
+  final TvLink? link;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final link = this.link;
+    if (link == null) return child;
+    return ValueListenableBuilder(
+      valueListenable: link.status,
+      child: child,
+      builder: (context, status, child) => Stack(
+        fit: StackFit.expand,
+        children: [
+          child!,
+          if (status == TvStatus.asking) _LookAtTv(onCancel: link.stop),
+        ],
+      ),
+    );
+  }
+}
+
+class _LookAtTv extends StatelessWidget {
+  const _LookAtTv({required this.onCancel});
+
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surface,
+      child: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) => SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight - 48),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CircleAvatar(
+                    radius: 72,
+                    backgroundColor: theme.colorScheme.primary.withValues(
+                      alpha: 0.14,
+                    ),
+                    child: Icon(
+                      Icons.tv,
+                      size: 64,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  Text(
+                    'Look at your TV',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Press OK on the TV remote to allow this phone.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                  TextButton(onPressed: onCancel, child: const Text('Cancel')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// How it is going with the TV, once it was asked for.
 class TvBar extends StatelessWidget {
   const TvBar({super.key});
@@ -71,6 +155,19 @@ class TvBar extends StatelessWidget {
           TvStatus.looking => line(Icons.tv, 'Looking for your TV…', [
             button('Cancel', link.stop),
           ]),
+          TvStatus.asking => line(Icons.tv, 'Look at your TV', [
+            button('Cancel', link.stop),
+          ]),
+          TvStatus.refused => line(
+            Icons.tv_off,
+            'Your TV didn’t allow this phone',
+            [button('Try again', link.show), button('Close', link.stop)],
+          ),
+          TvStatus.outdated => line(
+            Icons.tv_off,
+            'Update Mein Trainer on your TV',
+            [button('Try again', link.show), button('Close', link.stop)],
+          ),
           TvStatus.connected => line(Icons.connected_tv, 'Showing on your TV', [
             button('Stop', link.stop),
           ]),

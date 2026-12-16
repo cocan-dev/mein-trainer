@@ -20,7 +20,12 @@ import 'memory_settings.dart';
 import 'road.dart';
 
 class _ListeningTv extends TvLink {
-  _ListeningTv() : super(remembered: () async => null, remember: (_) async {});
+  _ListeningTv()
+    : super(
+        remembered: () async => null,
+        remember: (_) async {},
+        identity: () async => (key: '', name: ''),
+      );
 
   final heard = <TvRideNow>[];
 

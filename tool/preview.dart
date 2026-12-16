@@ -129,7 +129,12 @@ void main() {
 
 /// A TV in the same page. Messages go through the same words as on the wire.
 class _MirrorTv extends TvLink {
-  _MirrorTv() : super(remembered: () async => null, remember: (_) async {}) {
+  _MirrorTv()
+    : super(
+        remembered: () async => null,
+        remember: (_) async {},
+        identity: () async => (key: '', name: ''),
+      ) {
     status.value = TvStatus.connected;
   }
 
@@ -341,7 +346,12 @@ class _PreviewSettings implements SettingsStore {
 
 /// A browser cannot reach a TV, so the button only acts as if it had.
 class _PretendTv extends TvLink {
-  _PretendTv() : super(remembered: () async => null, remember: (_) async {});
+  _PretendTv()
+    : super(
+        remembered: () async => null,
+        remember: (_) async {},
+        identity: () async => (key: '', name: ''),
+      );
 
   @override
   Future<void> show({String? at}) async {
