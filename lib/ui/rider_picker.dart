@@ -1,12 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../settings/rider_choice.dart';
+import '../settings/rider_profile.dart';
 import 'rider_art.dart';
 
 /// Who rides the routes: a row that shows the choice, and opens the picker.
 class RiderRow extends StatelessWidget {
-  const RiderRow({super.key, required this.choice, required this.onChoose});
+  const RiderRow({
+    super.key,
+    required this.choice,
+    required this.onChoose,
+    this.sex,
+  });
 
+  /// Only riders of this sex are offered, or all of them when it is not known.
+  final Sex? sex;
   final RiderChoice choice;
   final void Function(RiderChoice) onChoose;
 
@@ -24,7 +32,7 @@ class RiderRow extends StatelessWidget {
           context: context,
           showDragHandle: true,
           isScrollControlled: true,
-          builder: (_) => _RiderSheet(choice, onChoose),
+          builder: (_) => _RiderSheet(choice, sex, onChoose),
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -63,10 +71,11 @@ class RiderRow extends StatelessWidget {
   }
 }
 
-/// Four women, four men and the colour of the jersey.
+/// Four women, four men or both, and the colour of the jersey.
 class _RiderSheet extends StatefulWidget {
-  const _RiderSheet(this.choice, this.onChoose);
+  const _RiderSheet(this.choice, this.sex, this.onChoose);
 
+  final Sex? sex;
   final RiderChoice choice;
   final void Function(RiderChoice) onChoose;
 
@@ -94,11 +103,12 @@ class _RiderSheetState extends State<_RiderSheet> {
           spacing: 8,
           children: [
             Text('Your rider', style: theme.textTheme.titleLarge),
-            for (final (title, woman) in const [
-              ('Women', true),
-              ('Men', false),
+            for (final (title, woman) in [
+              if (widget.sex != Sex.male) ('Women', true),
+              if (widget.sex != Sex.female) ('Men', false),
             ]) ...[
-              Text(title, style: theme.textTheme.bodySmall),
+              if (widget.sex == null)
+                Text(title, style: theme.textTheme.bodySmall),
               Row(
                 spacing: 8,
                 children: [

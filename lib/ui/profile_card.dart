@@ -4,6 +4,7 @@ import '../settings/rider_profile.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
 import 'ride_library.dart';
+import 'sex_picker.dart';
 
 /// What the rider has said about themselves, on the Ride tab. Tapping it opens
 /// a panel to change it.
@@ -31,7 +32,7 @@ class ProfileCard extends StatelessWidget {
     final (profile, ftp) = entered;
     trainer.setRiderWeight(profile.weightKg);
     try {
-      await settings.writeProfile(profile);
+      await settings.saveProfile(profile);
       await settings.writeFtp(ftp);
     } catch (error) {
       debugPrint('Saving the profile failed: $error');
@@ -73,7 +74,7 @@ class ProfileCard extends StatelessWidget {
 String _kilos(double weight) =>
     weight == weight.roundToDouble() ? '${weight.round()}' : '$weight';
 
-/// Four numbers, each of which may be left empty. Closes with the profile and
+/// The sex and four numbers, each of which may be left out. Closes with the profile and
 /// the FTP, or with nothing when swiped away.
 class _ProfileSheet extends StatefulWidget {
   const _ProfileSheet(this.profile, this.ftp);
@@ -86,6 +87,7 @@ class _ProfileSheet extends StatefulWidget {
 }
 
 class _ProfileSheetState extends State<_ProfileSheet> {
+  late Sex? _sex = widget.profile.sex;
   late final _weight = _Entry(
     'Weight',
     'kg',
@@ -122,6 +124,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
     if (_entries.any((entry) => entry.error != null)) return;
     Navigator.pop(context, (
       RiderProfile(
+        sex: _sex,
         weightKg: _weight.value?.toDouble(),
         age: _age.value?.toInt(),
         maxHeartRate: _maxHeartRate.value?.toInt(),
@@ -166,6 +169,10 @@ class _ProfileSheetState extends State<_ProfileSheet> {
           spacing: 14,
           children: [
             Text('Your profile', style: theme.textTheme.titleLarge),
+            SexPicker(
+              value: _sex,
+              onChanged: (sex) => setState(() => _sex = sex),
+            ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: 12,

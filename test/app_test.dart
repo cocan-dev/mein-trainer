@@ -578,6 +578,26 @@ void main() {
     expect(fake.written, contains(equals(userConfiguration(riderKg: 72.5))));
   });
 
+  testWidgets('only riders of the sex in the profile are offered', (
+    tester,
+  ) async {
+    final settings = MemorySettings(250);
+    await tester.pumpWidget(app(FakeTrainer(), settings: settings));
+    await tester.pumpAndSettle();
+
+    await tap(tester, find.byTooltip('Profile'));
+    await tap(tester, find.text('FTP 250'));
+    await tap(tester, find.text('Male'));
+    await tap(tester, find.text('Save'));
+    expect(settings.profile.sex, Sex.male);
+    expect(settings.rider!.look, 'm-climber');
+    expect(find.textContaining('Climber, man'), findsOneWidget);
+
+    await tap(tester, find.text('Your rider'));
+    expect(find.byKey(const ValueKey('m-sprinter')), findsOneWidget);
+    expect(find.byKey(const ValueKey('w-sprinter')), findsNothing);
+  });
+
   testWidgets('the heart rate zone shows while riding', (tester) async {
     final fake = FakeTrainer()..strapAround = true;
     final settings = MemorySettings()

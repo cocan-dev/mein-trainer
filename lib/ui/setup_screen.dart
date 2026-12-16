@@ -1,5 +1,5 @@
-/// What a new rider sees before anything else: find the trainer, say what you
-/// weigh, and go.
+/// What a new rider sees before anything else: find the trainer, say a little
+/// about yourself, and go.
 library;
 
 import 'dart:async';
@@ -16,7 +16,9 @@ import '../tv/tv_bar.dart';
 import '../tv/tv_link.dart';
 import 'report_screen.dart';
 import 'road_scene.dart';
+import 'sex_picker.dart';
 import 'strap_card.dart';
+import 'weight_ruler.dart';
 
 /// How the setup ended: with a trainer connected, ready for a first ride, or
 /// without one, for a look around.
@@ -30,7 +32,8 @@ Future<bool> isNewRider(SettingsStore settings) async {
     if (await settings.readDevice(DeviceRole.trainer) != null) return false;
     if (await settings.readFtp() != null) return false;
     final profile = await settings.readProfile();
-    return profile.weightKg == null &&
+    return profile.sex == null &&
+        profile.weightKg == null &&
         profile.age == null &&
         profile.maxHeartRate == null;
   } catch (error) {
@@ -64,21 +67,22 @@ class _SetupScreenState extends State<SetupScreen> {
   int _step = 0;
   FoundDevice? _trainer;
   int _weight = 75;
+  Sex? _sex;
 
   void _found(FoundDevice trainer) => setState(() {
     _trainer = trainer;
     _step = 1;
   });
 
-  void _weighed() {
-    final profile = RiderProfile(weightKg: _weight.toDouble());
+  Future<void> _aboutDone() async {
+    final profile = RiderProfile(sex: _sex, weightKg: _weight.toDouble());
     widget.trainer.setRiderWeight(profile.weightKg);
-    unawaited(
-      widget.settings.writeProfile(profile).catchError((Object error) {
-        debugPrint('Saving the weight failed: $error');
-      }),
-    );
     setState(() => _step = 2);
+    try {
+      await widget.settings.saveProfile(profile);
+    } catch (error) {
+      debugPrint('Saving the profile failed: $error');
+    }
   }
 
   Future<void> _finish({required bool ride}) async {
@@ -127,16 +131,18 @@ class _SetupScreenState extends State<SetupScreen> {
                 ),
                 1 => _Step(
                   number: 2,
-                  title: 'What do you weigh?',
+                  title: 'About you',
                   words:
-                      'So a hill feels as hard for you as it would outside. '
+                      'So your rider looks like you, and hills feel right. '
                       'It stays on your phone.',
-                  middle: _Weight(
+                  middle: _About(
+                    sex: _sex,
+                    onSex: (sex) => setState(() => _sex = sex),
                     kilos: _weight,
-                    onChanged: (kilos) => setState(() => _weight = kilos),
+                    onKilos: (kilos) => _weight = kilos,
                   ),
                   button: 'Next',
-                  onButton: _weighed,
+                  onButton: _aboutDone,
                   link: 'Skip',
                   onLink: () => setState(() => _step = 2),
                 ),
@@ -603,106 +609,37 @@ class _LookingState extends State<_Looking>
   }
 }
 
-/// A number with a minus and a plus, which keep counting while held.
-class _Weight extends StatelessWidget {
-  const _Weight({required this.kilos, required this.onChanged});
+/// Step two: female or male, and the weight.
+class _About extends StatelessWidget {
+  const _About({
+    required this.sex,
+    required this.onSex,
+    required this.kilos,
+    required this.onKilos,
+  });
 
+  final Sex? sex;
+  final void Function(Sex) onSex;
   final int kilos;
-  final void Function(int) onChanged;
+  final void Function(int) onKilos;
 
   @override
-  Widget build(BuildContext context) => Column(
-    children: [
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text.rich(
-          TextSpan(
-            text: '$kilos',
-            children: const [
-              TextSpan(
-                text: ' kg',
-                style: TextStyle(
-                  fontSize: 32,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xffc3bfd8),
-                ),
-              ),
-            ],
-          ),
-          style: const TextStyle(
-            fontSize: 112,
-            height: 1,
-            fontWeight: FontWeight.w700,
-            color: Colors.white,
-          ),
-        ),
-      ),
-      const SizedBox(height: 20),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: 48,
-        children: [
-          _Held(
-            label: 'Lighter',
-            icon: Icons.remove,
-            onStep: () {
-              if (kilos > 30) onChanged(kilos - 1);
-            },
-          ),
-          _Held(
-            label: 'Heavier',
-            icon: Icons.add,
-            onStep: () {
-              if (kilos < 200) onChanged(kilos + 1);
-            },
-          ),
-        ],
-      ),
-    ],
-  );
-}
-
-class _Held extends StatefulWidget {
-  const _Held({required this.label, required this.icon, required this.onStep});
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onStep;
-
-  @override
-  State<_Held> createState() => _HeldState();
-}
-
-class _HeldState extends State<_Held> {
-  Timer? _repeat;
-
-  void _stop() {
-    _repeat?.cancel();
-    _repeat = null;
+  Widget build(BuildContext context) {
+    final label = Theme.of(context).textTheme.bodyMedium
+        ?.copyWith(color: const Color(0xffc3bfd8));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Sex', style: label),
+        const SizedBox(height: 8),
+        SexPicker(value: sex, onChanged: onSex),
+        const SizedBox(height: 28),
+        Text('Weight', style: label),
+        const SizedBox(height: 8),
+        WeightRuler(kilos: kilos, onChanged: onKilos),
+      ],
+    );
   }
-
-  @override
-  void dispose() {
-    _stop();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onLongPressStart: (_) => _repeat = Timer.periodic(
-      const Duration(milliseconds: 90),
-      (_) => widget.onStep(),
-    ),
-    onLongPressEnd: (_) => _stop(),
-    onLongPressCancel: _stop,
-    child: IconButton.filledTonal(
-      // No tooltip: it would take the long press for itself.
-      icon: Icon(widget.icon, semanticLabel: widget.label),
-      iconSize: 40,
-      padding: const EdgeInsets.all(20),
-      onPressed: widget.onStep,
-    ),
-  );
 }
 
 /// The heart rate strap and the TV, for those who have them.

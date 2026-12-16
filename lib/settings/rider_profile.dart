@@ -1,6 +1,11 @@
+enum Sex { female, male }
+
 /// What the app knows about the rider's body. Every part is optional.
 class RiderProfile {
-  const RiderProfile({this.weightKg, this.age, this.maxHeartRate});
+  const RiderProfile({this.sex, this.weightKg, this.age, this.maxHeartRate});
+
+  /// Decides which riders there are to choose from.
+  final Sex? sex;
 
   /// Makes a climb feel right: a heavier rider pushes harder.
   final double? weightKg;

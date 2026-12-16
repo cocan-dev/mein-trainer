@@ -421,6 +421,7 @@ class _ScanScreenState extends State<ScanScreen> {
         builder: (context, _) =>
             widget.library.rides != null &&
                 widget.library.ftp == null &&
+                widget.library.profile.sex == null &&
                 widget.library.profile.weightKg == null &&
                 widget.library.profile.age == null
             ? ProfileCard(
@@ -817,7 +818,15 @@ class _ProfileSheetState extends State<_ProfileSheet> {
   @override
   void initState() {
     super.initState();
+    // A change to the profile can change the rider with it.
+    widget.library.addListener(_load);
     _load();
+  }
+
+  @override
+  void dispose() {
+    widget.library.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -854,7 +863,14 @@ class _ProfileSheetState extends State<_ProfileSheet> {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
             ),
-            RiderRow(choice: _choice, onChoose: _choose),
+            ListenableBuilder(
+              listenable: widget.library,
+              builder: (context, _) => RiderRow(
+                choice: _choice,
+                sex: widget.library.profile.sex,
+                onChoose: _choose,
+              ),
+            ),
             ProfileCard(
               library: widget.library,
               settings: widget.settings,

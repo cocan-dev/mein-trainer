@@ -43,6 +43,16 @@ abstract interface class SettingsStore {
   Future<void> writeBest(String route, List<double> splits);
 }
 
+extension SaveProfile on SettingsStore {
+  /// Saves the profile, and makes the rider on the road match its sex.
+  Future<void> saveProfile(RiderProfile profile) async {
+    await writeProfile(profile);
+    if (profile.sex == null) return;
+    final rider = await readRider() ?? const RiderChoice();
+    await writeRider(rider.forSex(profile.sex));
+  }
+}
+
 class FileSettingsStore implements SettingsStore {
   FileSettingsStore(this._directory);
 
@@ -64,6 +74,7 @@ class FileSettingsStore implements SettingsStore {
       if (at > 0) values[line.substring(0, at)] = line.substring(at + 1).trim();
     }
     return RiderProfile(
+      sex: Sex.values.asNameMap()[values['sex']],
       weightKg: double.tryParse(values['weight'] ?? ''),
       age: int.tryParse(values['age'] ?? ''),
       maxHeartRate: int.tryParse(values['maxHeartRate'] ?? ''),
@@ -74,6 +85,7 @@ class FileSettingsStore implements SettingsStore {
   Future<void> writeProfile(RiderProfile profile) => _write(
     'profile',
     [
+      if (profile.sex != null) 'sex=${profile.sex!.name}',
       if (profile.weightKg != null) 'weight=${profile.weightKg}',
       if (profile.age != null) 'age=${profile.age}',
       if (profile.maxHeartRate != null) 'maxHeartRate=${profile.maxHeartRate}',

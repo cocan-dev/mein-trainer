@@ -50,9 +50,15 @@ void main() {
     expect(profile.zoneMaxHeartRate, 180);
 
     await store.writeProfile(
-      const RiderProfile(weightKg: 72.5, age: 40, maxHeartRate: 191),
+      const RiderProfile(
+        sex: Sex.male,
+        weightKg: 72.5,
+        age: 40,
+        maxHeartRate: 191,
+      ),
     );
     profile = await store.readProfile();
     expect((profile.weightKg, profile.zoneMaxHeartRate), (72.5, 191));
+    expect(profile.sex, Sex.male);
   });
 }
