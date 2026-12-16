@@ -19,6 +19,7 @@ import 'ride_library.dart';
 import 'rides_screen.dart';
 import 'routes_screen.dart';
 import 'scan_screen.dart';
+import 'setup_screen.dart';
 import 'summary_screen.dart';
 import 'workouts_screen.dart';
 
@@ -37,6 +38,7 @@ class HomeScreen extends StatefulWidget {
     required this.keepAwake,
     this.weather,
     this.drawing,
+    this.setUp,
   });
 
   final BleTransport ble;
@@ -50,6 +52,9 @@ class HomeScreen extends StatefulWidget {
   final Future<void> Function(bool) keepAwake;
   final WeatherSource? weather;
   final Drawing? drawing;
+
+  /// How the first-time setup ended, when it has just been gone through.
+  final SetupEnd? setUp;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -140,6 +145,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 route: _route,
                 race: _race,
                 onPlanOver: _forgetPlan,
+                setUp: widget.setUp,
               ),
             ),
             WorkoutsScreen(

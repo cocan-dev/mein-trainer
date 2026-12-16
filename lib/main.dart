@@ -38,6 +38,7 @@ void main() {
       pickRoute: pickGpxFile,
       weather: openMeteo,
       reporter: const PhoneReporter(),
+      offerSetup: true,
       tv: TvLink(
         remembered: () async {
           final file = await _tvFile();

@@ -26,6 +26,7 @@ import 'profile_card.dart';
 import 'ride_library.dart';
 import 'ride_screen.dart';
 import 'route_ride_screen.dart';
+import 'setup_screen.dart';
 import 'strap_card.dart';
 import 'summary_screen.dart';
 
@@ -48,7 +49,12 @@ class ScanScreen extends StatefulWidget {
     required this.route,
     this.race,
     required this.onPlanOver,
+    this.setUp,
   });
+
+  /// How the first-time setup ended: with the trainer already connected, and
+  /// perhaps with the first ride asked for.
+  final SetupEnd? setUp;
 
   final BleTransport ble;
   final TrainerController trainer;
@@ -110,7 +116,21 @@ class _ScanScreenState extends State<ScanScreen> {
     super.initState();
     widget.trainer.link.addListener(_onLink);
     widget.trainer.reconnecting.addListener(_onLink);
-    _startScan();
+    final handedOver = widget.setUp?.trainer;
+    if (handedOver != null &&
+        widget.trainer.link.value == LinkState.connected) {
+      _device = handedOver;
+      _mayAutoConnect = false;
+      unawaited(_readRider());
+      if (widget.setUp!.ride) {
+        // "Start riding" was the tap; there is no second one to make.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _ride();
+        });
+      }
+    } else {
+      _startScan();
+    }
   }
 
   Future<void> _readRider() async {

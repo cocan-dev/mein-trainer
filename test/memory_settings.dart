@@ -37,6 +37,14 @@ class MemorySettings implements SettingsStore {
   @override
   Future<void> writeRider(RiderChoice choice) async => rider = choice;
 
+  bool setupDone = false;
+
+  @override
+  Future<bool> readSetupDone() async => setupDone;
+
+  @override
+  Future<void> writeSetupDone() async => setupDone = true;
+
   final bests = <String, List<double>>{};
 
   @override

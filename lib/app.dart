@@ -11,6 +11,7 @@ import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
 import 'trainer/trainer_controller.dart';
 import 'ui/home_screen.dart';
+import 'ui/setup_screen.dart';
 import 'tv/tv_bar.dart';
 import 'tv/tv_link.dart';
 import 'ui/route_map.dart';
@@ -54,6 +55,7 @@ class TrainerApp extends StatefulWidget {
     this.drawing,
     this.tv,
     this.reporter,
+    this.offerSetup = false,
     this.now = DateTime.now,
   });
 
@@ -78,6 +80,10 @@ class TrainerApp extends StatefulWidget {
   /// Sends problem reports; null where that is not possible.
   final Reporter? reporter;
 
+  /// Whether somebody who has never used the app is walked through setting it
+  /// up.
+  final bool offerSetup;
+
   @override
   State<TrainerApp> createState() => _TrainerAppState();
 }
@@ -86,10 +92,20 @@ class _TrainerAppState extends State<TrainerApp> {
   late final _trainer = TrainerController(widget.ble, now: widget.now);
   late final _heartRate = HeartRateMonitor(widget.ble);
 
+  /// Null until it is known whether this is a new rider.
+  late bool? _settingUp = widget.offerSetup ? null : false;
+  SetupEnd? _setUp;
+
   @override
   void initState() {
     super.initState();
     _loadProfile();
+    if (widget.offerSetup) _lookForNewRider();
+  }
+
+  Future<void> _lookForNewRider() async {
+    final isNew = await isNewRider(widget.settings);
+    if (mounted) setState(() => _settingUp = isNew);
   }
 
   Future<void> _loadProfile() async {
@@ -120,19 +136,33 @@ class _TrainerAppState extends State<TrainerApp> {
           child: TvAskingCover(link: widget.tv, child: child!),
         ),
       ),
-      home: HomeScreen(
-        ble: widget.ble,
-        trainer: _trainer,
-        heartRate: _heartRate,
-        store: widget.store,
-        exporter: widget.exporter,
-        settings: widget.settings,
-        routes: widget.routes,
-        pickRoute: widget.pickRoute,
-        keepAwake: widget.keepAwake,
-        weather: widget.weather,
-        drawing: widget.drawing,
-      ),
+      home: switch (_settingUp) {
+        null => const Scaffold(),
+        true => SetupScreen(
+          ble: widget.ble,
+          trainer: _trainer,
+          heartRate: _heartRate,
+          settings: widget.settings,
+          onDone: (end) => setState(() {
+            _setUp = end;
+            _settingUp = false;
+          }),
+        ),
+        false => HomeScreen(
+          ble: widget.ble,
+          trainer: _trainer,
+          heartRate: _heartRate,
+          store: widget.store,
+          exporter: widget.exporter,
+          settings: widget.settings,
+          routes: widget.routes,
+          pickRoute: widget.pickRoute,
+          keepAwake: widget.keepAwake,
+          weather: widget.weather,
+          drawing: widget.drawing,
+          setUp: _setUp,
+        ),
+      },
     );
   }
 }

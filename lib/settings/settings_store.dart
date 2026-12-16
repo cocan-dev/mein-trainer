@@ -32,6 +32,11 @@ abstract interface class SettingsStore {
 
   Future<void> writeRider(RiderChoice choice);
 
+  /// Whether the first-time setup has been gone through.
+  Future<bool> readSetupDone();
+
+  Future<void> writeSetupDone();
+
   /// The times of the best ride on a route, empty before there is one.
   Future<List<double>> readBest(String route);
 
@@ -105,6 +110,12 @@ class FileSettingsStore implements SettingsStore {
     'rider',
     [choice.look, if (choice.jersey != null) '${choice.jersey}'].join('\n'),
   );
+
+  @override
+  Future<bool> readSetupDone() async => await _read('setup') != null;
+
+  @override
+  Future<void> writeSetupDone() => _write('setup', 'done');
 
   @override
   Future<List<double>> readBest(String route) async => [
