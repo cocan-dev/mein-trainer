@@ -129,6 +129,8 @@ Left until the whole app is built.
 - TV: with the TV off, tap "Show on TV" on the phone and ride a route. The TV comes on by itself and follows
   the ride, a pause shows on it, and ending the ride brings back its waiting screen.
 - TV: switch the TV off in the middle of a ride. The ride goes on as if nothing happened.
+- A race: whether the air gets noticeably lighter inside a draft zone, whether 25 seconds feels fair, and whether
+  soft pedaling in the penalty box keeps the Neo awake.
 - The new look, from the saddle: the numbers, Flatter and Steeper, and the word Paused can be read and pressed
   while riding.
 
@@ -138,6 +140,14 @@ Left until the whole app is built.
   the riders to catch, and what the ride came to at the end. *(new, 2026-12-16)*
 - A home screen on the TV: the road going by, the steps to get riding, and the ways to ride once the trainer
   is connected. *(new, 2026-12-16)*
+
+## Racing
+
+- Race a route against 23 riders, with the drafting rule of triathlon: a 12 m zone painted on the road, 25 seconds to
+  pass, blue cards served in a penalty box. *(new, 2026-12-16)*
+- Before the app goes to other people: check the penalty times against the official rulebooks. The World Triathlon
+  ones match its own announcement; the half and full distance ones have only been read in a guide.
+- Not yet: the draft zone and the cards on the TV.
 
 ## Polish, at the end
 
