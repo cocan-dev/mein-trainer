@@ -19,6 +19,7 @@ import 'end_ride.dart';
 import 'format.dart';
 import 'ftp_dialog.dart';
 import 'link_status.dart';
+import 'peeking_goat.dart';
 import 'ride_controls.dart';
 import 'ride_hud.dart';
 import 'road_scene.dart';
@@ -303,6 +304,13 @@ class _RideScreenState extends State<RideScreen> {
                   ),
                 ),
                 const HudShade(),
+                // Under the numbers, so he never hides one.
+                ListenableBuilder(
+                  listenable: Listenable.merge([trainer.paused, _ftp]),
+                  builder: (context, _) => trainer.paused.value
+                      ? const SizedBox.shrink()
+                      : PeekingGoat(trainer: trainer, ftp: _ftp.value),
+                ),
                 ValueListenableBuilder(
                   valueListenable: trainer.paused,
                   builder: (context, paused, _) => paused

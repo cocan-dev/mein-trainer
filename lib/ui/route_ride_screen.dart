@@ -26,6 +26,7 @@ import 'link_status.dart';
 import 'race_overlays.dart';
 import 'ride_art.dart';
 import 'ride_controls.dart';
+import 'peeking_goat.dart';
 import 'ride_hud.dart';
 import 'rider_art.dart';
 import 'riding_pose.dart';
@@ -707,6 +708,13 @@ class _RouteRideScreenState extends State<RouteRideScreen>
               ),
             ),
           const HudShade(),
+          // Under the numbers, so he never hides one.
+          ValueListenableBuilder(
+            valueListenable: trainer.paused,
+            builder: (context, paused, _) => paused
+                ? const SizedBox.shrink()
+                : PeekingGoat(trainer: trainer, ftp: _ftp),
+          ),
           if (race != null) RaceOverlay(teller: _teller!),
           _newsLine(size, s),
           ValueListenableBuilder(
