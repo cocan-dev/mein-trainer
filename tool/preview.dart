@@ -53,8 +53,11 @@ void main() {
   final mirror = Uri.base.queryParameters.containsKey('tv')
       ? _MirrorTv()
       : null;
+  // `?side` lays the phone on its side.
   final phone = SizedBox.fromSize(
-    size: _phone,
+    size: Uri.base.queryParameters.containsKey('side')
+        ? _phone.flipped
+        : _phone,
     child: ClipRect(
       child: Uri.base.queryParameters.containsKey('test')
           ? MaterialApp(
