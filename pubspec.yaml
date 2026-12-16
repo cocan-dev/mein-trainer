@@ -41,6 +41,7 @@ dependencies:
   share_plus: ^13.3.1
   file_picker: ^13.6.1
   http: ^1.7.0
+  crypto: ^3.0.8
   maplibre_gl: 0.28.1
 
 dev_dependencies:

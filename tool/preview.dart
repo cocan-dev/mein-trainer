@@ -217,6 +217,8 @@ class _MirrorTv extends TvLink {
         remembered: () async => null,
         remember: (_) async {},
         identity: () async => (key: '', name: ''),
+        isPaired: (_) async => false,
+        paired: (_) async {},
       ) {
     status.value = asks ? TvStatus.off : TvStatus.connected;
   }
@@ -476,6 +478,8 @@ class _PretendTv extends TvLink {
         remembered: () async => null,
         remember: (_) async {},
         identity: () async => (key: '', name: ''),
+        isPaired: (_) async => false,
+        paired: (_) async {},
       );
 
   @override

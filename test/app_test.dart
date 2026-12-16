@@ -28,6 +28,8 @@ class _TvNotes extends TvLink {
         remembered: () async => null,
         remember: (_) async {},
         identity: () async => (key: '', name: ''),
+        isPaired: (_) async => false,
+        paired: (_) async {},
       );
 
   final told = <TvMessage>[];
