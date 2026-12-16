@@ -7,7 +7,7 @@ import 'fake_trainer.dart';
 void main() {
   test('averages the power over the last three seconds', () {
     final trainer = TrainerController(FakeTrainer());
-    final average = AveragePower(trainer);
+    final average = AveragePower(trainer.power);
     addTearDown(average.dispose);
 
     trainer.power.value = 100;

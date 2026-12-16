@@ -12,6 +12,7 @@ import '../routes/race_face.dart';
 import '../routes/route_track.dart';
 import '../ui/effort.dart';
 import '../ui/format.dart';
+import '../ui/peeking_goat.dart';
 import '../ui/race_overlays.dart';
 import '../ui/ride_art.dart';
 import '../ui/road_scene.dart';
@@ -35,6 +36,7 @@ class TvRideView extends StatefulWidget {
     required this.ride,
     required this.track,
     required this.now,
+    required this.watts,
     required this.motion,
     required this.art,
     required this.slope,
@@ -50,6 +52,9 @@ class TvRideView extends StatefulWidget {
 
   /// The figures to show, changed about once a second.
   final TvRideNow now;
+
+  /// The power as the phone last told it, without waiting for the figures.
+  final ValueListenable<int?> watts;
 
   /// Where everyone is on a route, changed with every picture.
   final RideMotion motion;
@@ -125,6 +130,18 @@ class _TvRideViewState extends State<TvRideView> {
                       ),
                     ),
             ),
+            // Under the figures, and on a layer of his own: they are kept as a
+            // picture, and he moves.
+            if (widget.connected && !now.paused)
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: PeekingGoat(
+                    power: widget.watts,
+                    ftp: now.ftp,
+                    tv: true,
+                  ),
+                ),
+              ),
             Positioned.fill(
               child: SnapshotWidget(
                 controller: _kept,

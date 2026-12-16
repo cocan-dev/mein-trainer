@@ -320,6 +320,7 @@ class _TvScreenState extends State<TvScreen>
   final _motion = RideMotion();
   final _slope = ValueNotifier<double>(0);
   final _speed = ValueNotifier<double?>(0);
+  final _watts = ValueNotifier<int?>(null);
 
   /// Whether anything may move in the picture being asked for now.
   final _pace = ValueNotifier<bool>(true);
@@ -361,6 +362,7 @@ class _TvScreenState extends State<TvScreen>
     _motion.dispose();
     _slope.dispose();
     _speed.dispose();
+    _watts.dispose();
     _pace.dispose();
     _art.dispose();
     super.dispose();
@@ -398,6 +400,7 @@ class _TvScreenState extends State<TvScreen>
         _sinceHeard = 0;
         _followOthers(message);
         _slope.value = message.slope;
+        _watts.value = message.watts;
         _speed.value = widget.connected.value && !message.paused
             ? message.speed
             : 0;
@@ -425,6 +428,7 @@ class _TvScreenState extends State<TvScreen>
           ..stop()
           ..muted = false;
         _pace.value = true;
+        _watts.value = null;
         setState(() {
           _summary = message.summary;
           _ride = null;
@@ -575,6 +579,7 @@ class _TvScreenState extends State<TvScreen>
               ride: ride,
               track: track,
               now: figures,
+              watts: _watts,
               motion: _motion,
               art: _art,
               slope: _slope,

@@ -713,7 +713,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
             valueListenable: trainer.paused,
             builder: (context, paused, _) => paused
                 ? const SizedBox.shrink()
-                : PeekingGoat(trainer: trainer, ftp: _ftp),
+                : PeekingGoat(power: trainer.power, ftp: _ftp),
           ),
           if (race != null) RaceOverlay(teller: _teller!),
           _newsLine(size, s),

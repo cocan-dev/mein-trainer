@@ -65,7 +65,7 @@ class _RideScreenState extends State<RideScreen> {
       null => (kind: RideKind.free, name: 'Free ride'),
     },
   );
-  late final _averagePower = AveragePower(trainer);
+  late final _averagePower = AveragePower(trainer.power);
   final _ftp = ValueNotifier<int?>(null);
   final _maxHeartRate = ValueNotifier<int?>(null);
   bool _asking = false;
@@ -309,7 +309,7 @@ class _RideScreenState extends State<RideScreen> {
                   listenable: Listenable.merge([trainer.paused, _ftp]),
                   builder: (context, _) => trainer.paused.value
                       ? const SizedBox.shrink()
-                      : PeekingGoat(trainer: trainer, ftp: _ftp.value),
+                      : PeekingGoat(power: trainer.power, ftp: _ftp.value),
                 ),
                 ValueListenableBuilder(
                   valueListenable: trainer.paused,

@@ -4,18 +4,27 @@ library;
 
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../trainer/trainer_controller.dart';
 import 'average_power.dart';
 import 'ride_hud.dart';
 
 /// The goat, over the whole of a ride screen. Out of sight until the power has
 /// gone over [ftp], and away again once the rider eases off.
 class PeekingGoat extends StatefulWidget {
-  const PeekingGoat({super.key, required this.trainer, required this.ftp});
+  const PeekingGoat({
+    super.key,
+    required this.power,
+    required this.ftp,
+    this.tv = false,
+  });
 
-  final TrainerController trainer;
+  /// The watts as they come in.
+  final ValueListenable<int?> power;
+
+  /// On the TV he comes up from below, where no numbers are.
+  final bool tv;
 
   /// Null without an FTP, and then there is nothing to go over.
   final int? ftp;
@@ -41,7 +50,7 @@ class _PeekingGoatState extends State<PeekingGoat>
   @override
   void initState() {
     super.initState();
-    _power = AveragePower(widget.trainer)..addListener(_look);
+    _power = AveragePower(widget.power)..addListener(_look);
   }
 
   @override
@@ -97,9 +106,15 @@ class _PeekingGoatState extends State<PeekingGoat>
   Widget _scene(Size size, double t) {
     double part(double from, double to, Curve curve) =>
         curve.transform(((t - from) / (to - from)).clamp(0.0, 1.0));
-    final s = hudScale(size);
+    final tv = widget.tv;
+    // The TV's ride is laid out for one size and scaled as a whole.
+    final s = tv ? 1.7 : hudScale(size);
     final wide = size.width > size.height;
-    final width = (wide ? 128 : 172) * s;
+    final width = (tv
+        ? 210.0
+        : wide
+        ? 128 * s
+        : 172 * s);
     final height = width * _GoatPainter.box.height / _GoatPainter.box.width;
     final out = part(0, 0.6, Curves.easeOutBack);
     final goat = CustomPaint(
@@ -128,6 +143,23 @@ class _PeekingGoatState extends State<PeekingGoat>
         ),
       ),
     );
+    if (tv) {
+      final top = size.height - height * (0.78 - 0.85 * (1 - out));
+      return Stack(
+        children: [
+          Positioned(
+            left: size.width * 0.35,
+            top: top,
+            child: Transform.rotate(angle: -12 * pi / 180, child: goat),
+          ),
+          Positioned(
+            left: size.width * 0.37,
+            top: size.height - height * 0.78 - 58,
+            child: bubble,
+          ),
+        ],
+      );
+    }
     // Upright he leans in from the right, above the numbers. On a phone on its
     // side the numbers are there, so he hangs in from the top instead.
     if (wide) {

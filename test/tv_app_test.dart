@@ -115,6 +115,26 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('the goat comes up over the FTP, and not in a pause', (
+    tester,
+  ) async {
+    await open(tester);
+    phone
+      ..add(start)
+      ..add(now());
+    await tester.pump();
+    final goat = find.text('Oh. We’re racing.');
+    expect(goat, findsNothing);
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(goat, findsOneWidget);
+    phone.add(now(paused: true));
+    await tester.pump();
+    expect(goat, findsNothing);
+    await close(tester);
+  });
+
   testWidgets('says when the ride is paused, and when the phone is gone', (
     tester,
   ) async {

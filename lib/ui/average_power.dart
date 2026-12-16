@@ -2,25 +2,23 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
-import '../trainer/trainer_controller.dart';
-
 /// Power averaged over the last three seconds, so that what shows the effort
 /// zone does not flicker.
 class AveragePower extends ValueNotifier<int?> {
-  AveragePower(this._trainer) : super(null) {
+  AveragePower(this._power) : super(null) {
     _timer = Timer.periodic(step, (_) => tick());
   }
 
   static const step = Duration(milliseconds: 250);
   static const _length = 12;
 
-  final TrainerController _trainer;
+  final ValueListenable<int?> _power;
   late final Timer _timer;
   final _samples = <int>[];
 
   @visibleForTesting
   void tick() {
-    final watts = _trainer.power.value;
+    final watts = _power.value;
     if (watts == null) {
       _samples.clear();
     } else {

@@ -12,7 +12,7 @@ void main() {
 
   Future<void> show(WidgetTester tester, {int? ftp = 250}) => tester.pumpWidget(
     MaterialApp(
-      home: PeekingGoat(trainer: trainer, ftp: ftp),
+      home: PeekingGoat(power: trainer.power, ftp: ftp),
     ),
   );
 
