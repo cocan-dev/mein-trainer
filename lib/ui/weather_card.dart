@@ -87,9 +87,22 @@ class WeatherCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    const Text(
-                      'Open-Meteo.com',
-                      style: TextStyle(fontSize: 9, color: _quiet),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          if (side != WindSide.calm)
+                            TextSpan(
+                              text: '${side.effect}  ·  ',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: color,
+                              ),
+                            ),
+                          const TextSpan(text: 'Open-Meteo.com'),
+                        ],
+                      ),
+                      style: const TextStyle(fontSize: 9, color: _quiet),
                     ),
                   ],
                 ),

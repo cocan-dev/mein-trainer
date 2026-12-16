@@ -694,6 +694,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
                 child: Column(
                   children: [
                     _top(),
+                    _progress(),
                     Expanded(child: _profile()),
                     _numbers(),
                     controls,
@@ -706,6 +707,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
         return Column(
           children: [
             _top(),
+            _progress(),
             Expanded(child: _view()),
             SizedBox(
               height: (box.maxHeight * 0.15).clamp(96, 132),
@@ -717,6 +719,41 @@ class _RouteRideScreenState extends State<RouteRideScreen>
         );
       },
     ),
+  );
+
+  Widget _progress() => ValueListenableBuilder(
+    valueListenable: _figuresChanged,
+    builder: (context, _, _) {
+      final done = (_ride?.distance ?? 0) / _track.length;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+        child: Row(
+          spacing: 10,
+          children: [
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: done,
+                  minHeight: 6,
+                  color: const Color(0xff4fe08f),
+                  backgroundColor: const Color(0x26ffffff),
+                ),
+              ),
+            ),
+            Text(
+              '${(done * 100).round()}% done',
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.2,
+                color: _quiet,
+                fontFeatures: _figures,
+              ),
+            ),
+          ],
+        ),
+      );
+    },
   );
 
   /// The slope, the time and what is left.
@@ -1014,6 +1051,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
       ValueNotifier<T> value,
       String Function(T) format, {
       Color Function(T)? color,
+      Widget Function(T)? below,
       double size = 42,
       int flex = 1,
     }) => Expanded(
@@ -1046,7 +1084,13 @@ class _RouteRideScreenState extends State<RouteRideScreen>
                 ),
               ),
             ),
-            Text(name, style: const TextStyle(fontSize: 14, color: _quiet)),
+            if (below == null)
+              _label(name)
+            else
+              ValueListenableBuilder(
+                valueListenable: value,
+                builder: (_, v, _) => below(v),
+              ),
           ],
         ),
       ),
@@ -1067,6 +1111,8 @@ class _RouteRideScreenState extends State<RouteRideScreen>
               color: (v) => v == null || ftp == null
                   ? Colors.white
                   : powerZone(v, ftp).color,
+              below: (v) =>
+                  _effort(v == null || ftp == null ? null : powerZone(v, ftp)),
               size: 50,
               flex: 3,
             ),
@@ -1079,18 +1125,26 @@ class _RouteRideScreenState extends State<RouteRideScreen>
                 color: (v) => v == null || maxHeartRate == null
                     ? Colors.white
                     : heartZone(v, maxHeartRate).color,
+                below: (v) => _label(
+                  v == null || maxHeartRate == null
+                      ? 'heart bpm'
+                      : heartZone(v, maxHeartRate).name,
+                ),
                 flex: 2,
               ),
             number<int?>(
               'rpm',
               trainer.cadence,
               (v) => v?.toString() ?? '–',
+              // In line with the labels beside it, which have the zones under them.
+              below: (_) => _under(_label('rpm')),
               flex: 2,
             ),
             number<double?>(
               'km/h',
               trainer.speed,
               (v) => v == null ? '–' : v.toStringAsFixed(1),
+              below: (_) => _under(_label('km/h')),
               flex: 2,
             ),
           ],
@@ -1098,4 +1152,49 @@ class _RouteRideScreenState extends State<RouteRideScreen>
       ),
     );
   }
+
+  Widget _label(String words) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(
+      words,
+      maxLines: 1,
+      style: const TextStyle(fontSize: 14, color: _quiet),
+    ),
+  );
+
+  Widget _under(Widget label, [Widget? strip]) => Column(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 3,
+    children: [
+      label,
+      SizedBox(height: 7, child: strip),
+    ],
+  );
+
+  /// The effort in words and in place among the zones, not by color alone.
+  Widget _effort(PowerZone? effort) => _under(
+    _label(effort == null ? 'watts' : 'watts · ${effort.name}'),
+    effort == null
+        ? null
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 3,
+              children: [
+                for (final zone in powerZones)
+                  Container(
+                    width: 17,
+                    height: zone == effort ? 7 : 4,
+                    decoration: BoxDecoration(
+                      color: zone.color.withValues(
+                        alpha: zone == effort ? 1 : 0.35,
+                      ),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+  );
 }
