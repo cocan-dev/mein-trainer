@@ -6,8 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'effort.dart';
 
-/// The road ahead at dusk. It rises into a hill on a climb, falls away over a
-/// crest on a descent, and passes by at the speed of the wheel.
+/// The road ahead at dusk. On a climb it narrows and slips over a round
+/// hilltop, on a descent it drops over an edge with a valley below, and it
+/// passes by at the speed of the wheel.
 class RoadScene extends StatefulWidget {
   const RoadScene({
     super.key,
@@ -102,7 +103,11 @@ class _RoadSceneState extends State<RoadScene>
           // Painted once; only the road is redrawn as it moves.
           RepaintBoundary(
             child: CustomPaint(
-              painter: _SkyPainter(widget.roadCenter, widget.horizonAt),
+              painter: _SkyPainter(
+                _motion,
+                widget.roadCenter,
+                widget.horizonAt,
+              ),
             ),
           ),
           RepaintBoundary(
@@ -120,8 +125,21 @@ class _RoadSceneState extends State<RoadScene>
   }
 }
 
+/// How much of a descent a slope is, from 0 on the flat to 1.
+double _descent(double slope) => (-slope / 12).clamp(0.0, 1.0);
+
 class _Motion extends ChangeNotifier {
   _Motion(this.slope);
+
+  /// Changes only with the slope, for what need not be redrawn as the road
+  /// passes by. Looking down a descent lifts the horizon.
+  late final down = ValueNotifier(_descent(slope));
+
+  @override
+  void dispose() {
+    down.dispose();
+    super.dispose();
+  }
 
   /// The slope as drawn, on its way to the one set.
   double slope;
@@ -132,6 +150,7 @@ class _Motion extends ChangeNotifier {
   void move({required double slope, double? phase}) {
     this.slope = slope;
     this.phase = phase ?? this.phase;
+    down.value = _descent(slope);
     notifyListeners();
   }
 }
@@ -157,8 +176,10 @@ class _Sketch {
 }
 
 class _SkyPainter extends CustomPainter {
-  _SkyPainter(this.roadCenter, this.horizonAt);
+  _SkyPainter(this.motion, this.roadCenter, this.horizonAt)
+    : super(repaint: motion.down);
 
+  final _Motion motion;
   final double roadCenter;
   final double? horizonAt;
 
@@ -175,7 +196,15 @@ class _SkyPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final s = _Sketch(size, roadCenter, horizonAt);
+    final sketch = _Sketch(size, roadCenter, horizonAt);
+    final s = (
+      width: sketch.width,
+      height: sketch.height,
+      center: sketch.center,
+      x: sketch.x,
+      y: sketch.y,
+      horizon: sketch.horizon - motion.down.value * 0.164 * sketch.height,
+    );
     final sky = Rect.fromLTWH(0, 0, s.width, s.horizon + 8 * s.y);
     canvas.drawRect(
       sky,
@@ -212,7 +241,9 @@ class _SkyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SkyPainter old) =>
-      old.roadCenter != roadCenter || old.horizonAt != horizonAt;
+      old.motion != motion ||
+      old.roadCenter != roadCenter ||
+      old.horizonAt != horizonAt;
 }
 
 class _RoadPainter extends CustomPainter {
@@ -231,83 +262,35 @@ class _RoadPainter extends CustomPainter {
     final s = _Sketch(size, roadCenter, horizonAt);
     final slope = motion.slope;
     final phase = motion.phase;
-    final up = max(slope, 0);
-    final down = max(-slope, 0);
-    // Climbing lifts the far end of the road; descending sinks it.
-    final top = s.horizon - (up * 4.2 - down * 3.4) * s.y;
-    final half = (4 + up * 1.5 + down * 6) * s.x;
-    final bend = up * 1.6 - down * 1.2;
+    final up = (slope / 20).clamp(0.0, 1.0);
+    final down = _descent(slope);
+    final horizon = s.horizon - down * 0.164 * s.height;
+    // Where the road goes out of sight: up on a hilltop, or down at an edge.
+    final top = s.horizon + (down * 0.085 - up * 0.17) * s.height;
 
-    // The road's edge, from the far end (0) to the rider (1).
-    double edge(double u, int side) {
-      final q = 1 - u;
-      return s.center +
-          side *
-              (half * q * q +
-                  2 * (half + (55 - bend * 1.5) * s.x) * q * u +
-                  150 * s.x * u * u);
+    double sway(double u) =>
+        sin((1 - u) * 2.2) * (1 - u) * (up + down) * 27 * s.x;
+    double middle(double u) => s.center + sway(u);
+
+    // Half the road's width, from the far end (0) to the rider (1). It always
+    // narrows into the distance, however steep.
+    double half(double u) {
+      final far = (3 + down * 20) * s.x;
+      return far + (150 * s.x - far) * pow(u, 1.35 + up * 0.5);
     }
 
+    double edge(double u, int side) => middle(u) + side * half(u);
     double drop(double u) =>
-        top +
-        (s.height - top) * u * (u * 0.45 + 0.55) +
-        bend * s.y * 2 * u * (1 - u);
+        top + (s.height - top) * pow(u, 1.25 - up * 0.25 + down * 0.2);
+
+    if (down > 0) _paintValley(canvas, s, horizon, top, middle(0), down);
+    _paintGround(canvas, s, top, middle(0), up, down);
 
     final color = slopeColor(slope);
-    final ground = Path();
-    if (slope > 0.3) {
-      final foot = s.horizon + 14 * s.y;
-      ground
-        ..moveTo(-20, foot + 4 * s.y)
-        ..cubicTo(
-          s.center - 80 * s.x,
-          foot,
-          s.center - 30 * s.x - half,
-          top,
-          s.center,
-          top - 2,
-        )
-        ..cubicTo(
-          s.center + 30 * s.x + half,
-          top,
-          s.center + 80 * s.x,
-          foot,
-          s.width + 20,
-          foot + 4 * s.y,
-        );
-    } else {
-      ground
-        ..moveTo(-20, top + 10 * s.y)
-        ..quadraticBezierTo(
-          s.center,
-          top - 6 * s.y,
-          s.width + 20,
-          top + 10 * s.y,
-        );
-    }
-    ground
-      ..lineTo(s.width + 20, s.height)
-      ..lineTo(-20, s.height)
-      ..close();
-    canvas.drawPath(ground, Paint()..color = const Color(0xff14222e));
-
-    // Over the crest, the road shows again far below.
-    if (slope < -0.3) {
-      canvas.drawPath(
-        Path()
-          ..moveTo(s.center - 3 * s.x, top)
-          ..lineTo(s.center - 0.5, s.horizon)
-          ..lineTo(s.center + 0.5, s.horizon)
-          ..lineTo(s.center + 3 * s.x, top)
-          ..close(),
-        Paint()..color = const Color(0xff1b2a44),
-      );
-    }
-
     final road = Path();
     final left = Path();
     final right = Path();
-    const steps = 16;
+    const steps = 32;
     for (var i = 0; i <= steps; i++) {
       final u = i / steps;
       final y = drop(u);
@@ -329,6 +312,7 @@ class _RoadPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.5 * s.x
       ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
       ..color = color;
     canvas
       ..drawPath(left, line)
@@ -341,10 +325,10 @@ class _RoadPainter extends CustomPainter {
       final near = (0.4 + u * u * 5) * s.x;
       canvas.drawPath(
         Path()
-          ..moveTo(s.center - near / 3, drop(u))
-          ..lineTo(s.center + near / 3, drop(u))
-          ..lineTo(s.center + near, drop(end))
-          ..lineTo(s.center - near, drop(end))
+          ..moveTo(middle(u) - near / 3, drop(u))
+          ..lineTo(middle(u) + near / 3, drop(u))
+          ..lineTo(middle(end) + near, drop(end))
+          ..lineTo(middle(end) - near, drop(end))
           ..close(),
         paint..color = Colors.white.withValues(alpha: 0.25 + u * 0.6),
       );
@@ -364,6 +348,132 @@ class _RoadPainter extends CustomPainter {
         );
       }
     }
+  }
+
+  /// The land under the road: nearly flat, rounding into a hill as the road
+  /// climbs and into the edge of a drop as it falls.
+  void _paintGround(
+    Canvas canvas,
+    _Sketch s,
+    double top,
+    double crest,
+    double up,
+    double down,
+  ) {
+    double mix(double a, double b, double t) => a + (b - a) * t;
+    double ease(double t) => t * t * (3 - 2 * t);
+    final hill = ease((up * 20 / 3).clamp(0.0, 1.0));
+    final brink = ease((down * 12 / 3).clamp(0.0, 1.0));
+    final side = mix(
+      top + mix(10 * s.y, 0.028 * s.height, brink),
+      s.horizon + 0.065 * s.height,
+      hill,
+    );
+    final peak = top - mix(mix(6 * s.y, 0, brink), 7 * s.x, hill);
+    // On a flat screen as on a tall one, the hill is as wide as there is room.
+    final wide = max(s.width * 0.7, 240 * s.x) * (0.95 - up * 0.12);
+    final from = -40 * s.x, to = s.width + 40 * s.x;
+    double control(double flat, double round) => mix(flat, round, hill);
+    final ground = Path()
+      ..moveTo(from, side)
+      ..cubicTo(
+        control(mix(from, crest, 1 / 3), crest - wide * 0.55),
+        control(mix(side, peak, 2 / 3), s.horizon + 0.022 * s.height),
+        control(mix(from, crest, 2 / 3), crest - wide * 0.34),
+        peak,
+        crest,
+        peak,
+      )
+      ..cubicTo(
+        control(mix(crest, to, 1 / 3), crest + wide * 0.34),
+        peak,
+        control(mix(crest, to, 2 / 3), crest + wide * 0.55),
+        control(mix(peak, side, 1 / 3), s.horizon + 0.022 * s.height),
+        to,
+        side,
+      )
+      ..lineTo(to, s.height)
+      ..lineTo(from, s.height)
+      ..close();
+    final box = Rect.fromLTRB(0, peak, s.width, s.height);
+    canvas.drawPath(
+      ground,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.lerp(const Color(0xff14222e), const Color(0xff1d3040), hill)!,
+            const Color(0xff121e2a),
+          ],
+        ).createShader(box),
+    );
+  }
+
+  /// Seen over the edge of a descent: dark fields, the lights of a village and
+  /// the same road again, far below.
+  void _paintValley(
+    Canvas canvas,
+    _Sketch s,
+    double horizon,
+    double top,
+    double edge,
+    double down,
+  ) {
+    final bottom = top + 0.06 * s.height;
+    double row(double t) => horizon + (top - horizon) * t;
+    canvas.drawRect(
+      Rect.fromLTRB(0, horizon, s.width, bottom),
+      Paint()..color = const Color(0xff172238),
+    );
+    canvas.drawPath(
+      Path()..addPolygon([
+        Offset(0, row(0.45)),
+        Offset(s.width * 0.32, row(0.2)),
+        Offset(s.width * 0.66, row(0.55)),
+        Offset(s.width, row(0.25)),
+        Offset(s.width, bottom),
+        Offset(0, bottom),
+      ], true),
+      Paint()..color = const Color(0xff131d30),
+    );
+    final seen = (down * 6).clamp(0.0, 1.0);
+    final deep = top - horizon;
+    canvas.drawPath(
+      Path()
+        ..moveTo(edge, top)
+        ..cubicTo(
+          s.center + 47 * s.x * deep / (0.2 * s.height),
+          row(0.6),
+          s.center - 52 * s.x * deep / (0.2 * s.height),
+          row(0.3),
+          s.center + 6 * s.x,
+          horizon + 3 * s.y,
+        ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5 * s.x
+        ..color = const Color(0xff89bee2).withValues(alpha: 0.35 * seen),
+    );
+    final light = Paint()
+      ..color = const Color(0xffffd28c).withValues(alpha: min(1, down * 1.4));
+    final room = max(4.0, deep - 8 * s.y);
+    for (var i = 0; i < 26; i++) {
+      canvas.drawCircle(
+        Offset(
+          _scatter(i) * s.width,
+          horizon + 4 * s.y + _scatter(i + 57) * room,
+        ),
+        1.1 * s.x,
+        light,
+      );
+    }
+  }
+
+  /// A number from 0 to 1 that is the same every time for the same [n].
+  static double _scatter(int n) {
+    final v = sin(n * 127.1) * 43758.5453;
+    return v - v.floorToDouble();
   }
 
   @override
