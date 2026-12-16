@@ -166,6 +166,7 @@ class _RouteSheetState extends State<_RouteSheet> {
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(64),
                 textStyle: const TextStyle(
+                  fontFamily: 'Outfit',
                   fontSize: 19,
                   fontWeight: FontWeight.w600,
                 ),

@@ -60,7 +60,11 @@ class _EndSheet extends StatelessWidget {
     );
     final watts = ride?.averagePowerW;
     const big = Size.fromHeight(64);
-    const label = TextStyle(fontSize: 19, fontWeight: FontWeight.w600);
+    const label = TextStyle(
+      fontFamily: 'Outfit',
+      fontSize: 19,
+      fontWeight: FontWeight.w600,
+    );
     return SafeArea(
       top: false,
       child: SingleChildScrollView(
