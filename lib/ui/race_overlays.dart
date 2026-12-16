@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -210,7 +211,7 @@ class _RaceOverlayState extends State<RaceOverlay> {
           : draft.clockStopped
           ? 'Sharp bend · clock stopped'
           : draft.passedYou
-          ? '$name passed you · drop back ${(Race.zone - draft.gap).ceil()} m'
+          ? '$name passed you · drop back ${max(1, (Race.zone - draft.gap).ceil())} m'
           : draft.left > 10
           ? 'Drafting · pass $name'
           : 'Pass now or get a card';

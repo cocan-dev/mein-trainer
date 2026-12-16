@@ -136,6 +136,21 @@ void main() {
     expect(r.timesPassed, 0);
   });
 
+  test('the edge of a zone is not in and out', () {
+    final lea = still('Lea', 500);
+    final r = race([lea]);
+
+    sit(r, lea, 12.6, 5);
+    expect(r.draft, isNull);
+    sit(r, lea, 11, 2);
+    lea.distance = r.distance + 12.6;
+    r.advance(0, 0.1);
+    expect(r.draft, isNotNull);
+    lea.distance = r.distance + 13.5;
+    r.advance(0, 0.1);
+    expect(r.draft, isNull);
+  });
+
   test('the clock stops in a sharp bend', () {
     // Turning half a right angle every hundred metres.
     final winding = road(headings: [for (var i = 0; i < 200; i++) i * 3.0]);

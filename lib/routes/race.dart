@@ -302,10 +302,13 @@ class Race extends RouteRide {
 
   bool _inZone(Rival rival) {
     final gap = rival.distance - distance;
+    // Once inside, it takes a clear metre more to be out, so that riding
+    // along the edge of a zone is not in and out all the time.
+    final reach = rival == draft?.rival ? zone + 1 : zone;
     return !_finishedAt.containsKey(rival) &&
         (_ahead[rival] ?? true) &&
         gap > 0 &&
-        gap <= zone;
+        gap <= reach;
   }
 
   bool get _sharpBend =>

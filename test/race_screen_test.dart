@@ -6,6 +6,7 @@ import 'package:mein_trainer/routes/route_ride.dart';
 import 'package:mein_trainer/routes/route_track.dart';
 import 'package:mein_trainer/trainer/trainer_controller.dart';
 import 'package:mein_trainer/ui/route_ride_screen.dart';
+import 'package:mein_trainer/ui/route_view.dart';
 
 import 'app_test.dart' show app;
 import 'fake_exporter.dart';
@@ -116,6 +117,96 @@ void main() {
     expect(find.text('Race time'), findsOneWidget);
     expect(find.text('Done'), findsOneWidget);
     expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    await trainer.disconnect();
+    await tester.pump(const Duration(seconds: 10));
+  });
+
+  testWidgets('the draft zone lies still behind a rider at the same pace', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var time = DateTime(2026, 12, 16, 10);
+    final fake = FakeTrainer();
+    final trainer = TrainerController(fake, now: () => time);
+    await trainer.connect('trainer');
+    final track = RouteTrack(
+      spacing: 1000,
+      elevations: [0, 0, 0, 0],
+      headings: [0, 0, 0, 0],
+    );
+    const kmh = 30.0;
+    // What it takes to hold that pace on the flat.
+    const v = kmh / 3.6;
+    final lea = Rival(
+      'Lea',
+      'w-sprinter',
+      0,
+      v * 84 * 9.81 * 0.004 + 0.2 * v * v * v,
+      8,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RouteRideScreen(
+          route: NamedRoute('flat', 'Flat', track),
+          trainer: trainer,
+          heartRate: HeartRateMonitor(fake),
+          store: MemoryRideStore(),
+          exporter: FakeExporter(),
+          settings: MemorySettings(),
+          keepAwake: (_) async {},
+          race: RaceRules.half,
+          buildRace: (rules) => Race(track, rules, rivals: [lea]),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    RideMotion motion() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((paint) => paint.painter)
+        .whereType<RouteViewPainter>()
+        .single
+        .motion;
+
+    // Sixty pictures a second, and a word from the trainer twice a second, as
+    // unevenly as Bluetooth brings them.
+    var next = 0;
+    var word = 0;
+    final gaps = <double>[];
+    for (var frame = 0; frame < 16 * 60; frame++) {
+      time = time.add(const Duration(milliseconds: 16));
+      if (frame == next) {
+        fake.ride(kmh: kmh, rpm: 90, watts: 150);
+        next += const [27, 36, 31, 24, 38][word++ % 5];
+      }
+      await tester.pump(const Duration(milliseconds: 16));
+      final zone = motion().zone;
+      if (frame > 6 * 60 && zone != null) {
+        gaps.add(zone.of.distance - motion().distance);
+      }
+    }
+
+    var jump = 0.0;
+    for (var i = 1; i < gaps.length; i++) {
+      final by = (gaps[i] - gaps[i - 1]).abs();
+      if (by > jump) jump = by;
+    }
+    gaps.sort();
+    final swing = gaps.last - gaps.first;
+    printOnFailure(
+      'swing ' +
+          swing.toStringAsFixed(2) +
+          ' m, worst jump ' +
+          (jump * 100).toStringAsFixed(1) +
+          ' cm a picture',
+    );
+    expect(gaps.length, greaterThan(500));
+    expect(swing, lessThan(0.6));
+    expect(jump, lessThan(0.03));
 
     await tester.pumpWidget(const SizedBox());
     await trainer.disconnect();

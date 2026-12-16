@@ -115,6 +115,9 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   /// A race runs on by the clock, whether the rider pedals or not.
   Timer? _raceTimer;
   DateTime? _racedAt;
+
+  /// When the trainer last said that the rider had moved.
+  DateTime? _heardAt;
   RiderChoice _choice = const RiderChoice();
   int? _ftp;
   int? _maxHeartRate;
@@ -234,7 +237,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     if (ride is Race) {
       _raceTimer = Timer.periodic(
         const Duration(milliseconds: 250),
-        (_) => _raceStep(),
+        (_) => _raceOn(),
       );
     }
     setState(() {
@@ -381,7 +384,11 @@ class _RouteRideScreenState extends State<RouteRideScreen>
 
   /// The trainer says how far the wheel has gone; the route goes that far on.
   void _onDistance() {
-    if (_race != null) return;
+    if (_race != null) {
+      _heardAt = trainer.now();
+      _raceStep();
+      return;
+    }
     final total = trainer.distanceMeters.value;
     final meters = total - _counted;
     _counted = total;
@@ -399,6 +406,18 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     _followSlope();
     if (_still) _show(0);
     _figuresChanged.value++;
+  }
+
+  /// While the trainer reports movement, the race moves on with each report,
+  /// so that everybody is moved at the same moment and the gaps between them
+  /// hold still. Only when it goes quiet does the clock move the race on.
+  void _raceOn() {
+    final heard = _heardAt;
+    if (heard != null &&
+        trainer.now().difference(heard) < const Duration(milliseconds: 1200)) {
+      return;
+    }
+    _raceStep();
   }
 
   /// Moves a race on by the time that has passed and the road covered in it.
