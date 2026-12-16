@@ -1,11 +1,13 @@
 /// The real app in a browser, with a pretend trainer: for trying out screens
 /// without a phone or a bike. Only the routes you add are kept when the page is
 /// closed. With `?test` in the address it opens the test screen instead, with
-/// every way of riding one tap away.
+/// every way of riding one tap away. With `?tv` the TV app runs beside the
+/// phone and is told everything a real TV would be told.
 ///
 ///     flutter build web -t tool/preview.dart
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:math';
@@ -25,7 +27,10 @@ import 'package:mein_trainer/routes/route_store.dart';
 import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
+import 'package:mein_trainer/tv/tv_app.dart';
+import 'package:mein_trainer/tv/tv_bar.dart';
 import 'package:mein_trainer/tv/tv_link.dart';
+import 'package:mein_trainer/tv/tv_message.dart';
 import 'package:mein_trainer/ui/maplibre_route_map.dart';
 import 'package:mein_trainer/ui/route_map.dart';
 import 'package:mein_trainer/ui/route_ride_screen.dart';
@@ -45,51 +50,120 @@ void main() {
   final store = _PreviewStore();
   final exporter = _PreviewExporter();
   final settings = _PreviewSettings();
+  final mirror = Uri.base.queryParameters.containsKey('tv')
+      ? _MirrorTv()
+      : null;
+  final phone = SizedBox.fromSize(
+    size: _phone,
+    child: ClipRect(
+      child: Uri.base.queryParameters.containsKey('test')
+          ? MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: appTheme,
+              builder: (_, child) => TvScope(link: mirror, child: child!),
+              home: TestScreen(
+                ble: trainer,
+                store: store,
+                exporter: exporter,
+                settings: settings,
+                routes: _PreviewRoutes(),
+                pickRoute: pickGpxFile,
+              ),
+            )
+          : TrainerApp(
+              ble: trainer,
+              store: store,
+              exporter: exporter,
+              settings: settings,
+              routes: _PreviewRoutes(),
+              pickRoute: pickGpxFile,
+              keepAwake: (_) async {},
+              weather: openMeteo,
+              tv: mirror ?? _PretendTv(),
+              drawing: Drawing(
+                roads: osrmRoads(),
+                heights: openMeteoHeights(),
+                search: openMeteoPlaces,
+                map: mapLibreMap,
+              ),
+            ),
+    ),
+  );
   runApp(
     ColoredBox(
       color: const Color(0xff444444),
       child: Center(
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: SizedBox.fromSize(
-            size: _phone,
-            child: ClipRect(
-              child: Uri.base.queryParameters.containsKey('test')
-                  ? MaterialApp(
-                      debugShowCheckedModeBanner: false,
-                      theme: appTheme,
-                      home: TestScreen(
-                        ble: trainer,
-                        store: store,
-                        exporter: exporter,
-                        settings: settings,
-                        routes: _PreviewRoutes(),
-                        pickRoute: pickGpxFile,
+          child: mirror == null
+              ? phone
+              : Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 28,
+                    children: [
+                      phone,
+                      SizedBox(
+                        width: 1180,
+                        height: 1180 * 9 / 16,
+                        child: ClipRect(
+                          child: TvApp(
+                            messages: mirror.messages,
+                            connected: ValueNotifier(true),
+                            keepAwake: (_) async {},
+                          ),
+                        ),
                       ),
-                    )
-                  : TrainerApp(
-                      ble: trainer,
-                      store: store,
-                      exporter: exporter,
-                      settings: settings,
-                      routes: _PreviewRoutes(),
-                      pickRoute: pickGpxFile,
-                      keepAwake: (_) async {},
-                      weather: openMeteo,
-                      tv: _PretendTv(),
-                      drawing: Drawing(
-                        roads: osrmRoads(),
-                        heights: openMeteoHeights(),
-                        search: openMeteoPlaces,
-                        map: mapLibreMap,
-                      ),
-                    ),
-            ),
-          ),
+                    ],
+                  ),
+                ),
         ),
       ),
     ),
   );
+}
+
+/// A TV in the same page. Messages go through the same words as on the wire.
+class _MirrorTv extends TvLink {
+  _MirrorTv() : super(remembered: () async => null, remember: (_) async {}) {
+    status.value = TvStatus.connected;
+  }
+
+  final _messages = StreamController<TvMessage>.broadcast();
+  bool _riding = false;
+
+  Stream<TvMessage> get messages => _messages.stream;
+
+  void _say(TvMessage message) {
+    final heard = TvMessage.fromJson(jsonDecode(jsonEncode(message.toJson())));
+    if (heard != null) _messages.add(heard);
+  }
+
+  @override
+  Future<void> show({String? at}) async => status.value = TvStatus.connected;
+
+  @override
+  void stop() {}
+
+  @override
+  void home(TvHomeNow now) => _say(now);
+
+  @override
+  void startRide(TvRideStart ride) {
+    _riding = true;
+    _say(ride);
+  }
+
+  @override
+  void update(TvRideNow now) => _say(now);
+
+  @override
+  void endRide([TvRideEnd end = const TvRideEnd()]) {
+    if (!_riding) return;
+    _riding = false;
+    _say(end);
+  }
 }
 
 class _PreviewStore implements RideStore {
