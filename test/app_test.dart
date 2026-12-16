@@ -599,6 +599,8 @@ void main() {
       100,
       scrollable: find.byType(Scrollable).hitTestable().first,
     );
+    await tester.ensureVisible(find.text(name));
+    await tester.pumpAndSettle();
     await tap(tester, find.text(name));
     await tap(tester, find.text('Start'));
   }

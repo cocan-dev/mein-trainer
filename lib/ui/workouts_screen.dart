@@ -29,46 +29,96 @@ class WorkoutsScreen extends StatelessWidget {
     if (start == true) onStart(workout);
   }
 
+  /// Easiest first, each with how it feels in the legs and the lungs.
+  static const _groups = [
+    (
+      'Easy to steady',
+      Color(0xff53e08a),
+      {
+        'Easy spin': 'you can chat all the way',
+        'Endurance': 'you can talk in sentences',
+      },
+    ),
+    (
+      'Hard',
+      Color(0xfff09a45),
+      {
+        'Sweet spot': 'a few words at a time',
+        'Threshold': 'as hard as you can hold',
+      },
+    ),
+    (
+      'Very hard',
+      Color(0xffff5a50),
+      {
+        'VO2 max': 'short efforts, out of breath',
+        '30/30s': '30 seconds fast, 30 easy',
+      },
+    ),
+    (
+      'How strong are you?',
+      Color(0xff86d6c8),
+      {'Fitness test': 'harder every minute, until you stop'},
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final all = {
+      for (final workout in [...workouts, rampTest]) workout.name: workout,
+    };
     return Scaffold(
       appBar: AppBar(title: const Text('Workouts')),
       body: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         children: [
-          for (final workout in [...workouts, rampTest])
-            Card(
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => _open(context, workout),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    spacing: 12,
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              workout.name,
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            Text(
-                              _length(workout),
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ],
-                        ),
-                      ),
-                      Expanded(flex: 2, child: WorkoutChart(workout)),
-                    ],
-                  ),
-                ),
+          for (final (heading, color, feels) in _groups) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 14, 6, 6),
+              child: Text(
+                heading,
+                style: theme.textTheme.titleSmall?.copyWith(color: color),
               ),
             ),
+            for (final MapEntry(key: name, value: feel) in feels.entries)
+              _card(context, all[name]!, feel),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, Workout workout, String feel) {
+    final theme = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _open(context, workout),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            spacing: 12,
+            children: [
+              Expanded(
+                flex: 3,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(workout.name, style: theme.textTheme.titleMedium),
+                    Text(
+                      workout.isTest ? feel : '${_length(workout)} · $feel',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(flex: 2, child: WorkoutChart(workout)),
+            ],
+          ),
+        ),
       ),
     );
   }
