@@ -199,6 +199,17 @@ class RouteViewPainter extends CustomPainter {
         ? (0xff77765f, 0xff6e6d58)
         : (0xff568039, 0xff4c7234);
     var top = h;
+    // Where the road falls away, the nearest stretch ends short of the bottom
+    // of the picture; ground and road carry on down to it.
+    if (count > 1 && _y[0] < h && _y[0] > _y[1]) {
+      final more = (h - _y[0]) / (_y[0] - _y[1]);
+      final x = _x[0] + (_x[0] - _x[1]) * more;
+      final scale = _scale[0] + (_scale[0] - _scale[1]) * more;
+      final near = gradeColor(track.grade(_distance[0])).toARGB32();
+      _land.quad(0, h, w, h, w, _y[0], 0, _y[0], even);
+      _strip(x, h, scale, _x[0], _y[0], _scale[0], 2.75, near);
+      _strip(x, h, scale, _x[0], _y[0], _scale[0], 2.45, 0xff373a49);
+    }
     for (var i = 0; i < count - 1; i++) {
       _hiddenBelow[i] = top;
       if (_y[i + 1] >= top) continue;
