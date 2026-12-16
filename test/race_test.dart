@@ -113,11 +113,27 @@ void main() {
     r.advance(505, 1);
     expect(r.draft, isNull);
 
-    tom.distance = r.distance - 0.2;
+    tom.distance = r.distance + 2;
     r.advance(0, 1);
 
     expect(r.passedBy, tom);
     expect(r.draft!.passedYou, isTrue);
+  });
+
+  test('riders who are level do not pass each other back and forth', () {
+    final tom = still('Tom', 500);
+    final r = race([tom]);
+    r.advance(tom.distance - 5, 1);
+
+    final news = <String>[];
+    for (var i = 0; i < 20; i++) {
+      final to = tom.distance + (i.isEven ? 0.8 : -0.8);
+      final said = r.advance(to - r.distance, 0.01);
+      if (said != null) news.add(said);
+    }
+
+    expect(news, isEmpty);
+    expect(r.timesPassed, 0);
   });
 
   test('the clock stops in a sharp bend', () {

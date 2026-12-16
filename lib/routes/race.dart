@@ -167,6 +167,12 @@ class Race extends RouteRide {
   /// Those a card was given for, until the rider is out of their zone.
   final _cardedFor = <Rival>{};
 
+  /// Who counts as up the road. Two riders who are about level keep their
+  /// order until one is clearly past, as neither position is known that well.
+  final _ahead = <Rival, bool>{};
+
+  static const _clearly = 1.5;
+
   /// Race seconds at which each rider crossed the line.
   final _finishedAt = <Rival, double>{};
 
@@ -221,9 +227,10 @@ class Race extends RouteRide {
     _started = true;
     time += seconds;
 
-    final wereAhead = {
-      for (final rival in rivals) rival: rival.distance > distance,
-    };
+    for (final rival in rivals) {
+      _ahead[rival] ??= rival.distance > distance;
+    }
+    final wereAhead = Map.of(_ahead);
     for (final rival in rivals) {
       if (_finishedAt.containsKey(rival)) continue;
       rival.distance += speedOf(rival) * seconds;
@@ -234,9 +241,10 @@ class Race extends RouteRide {
     }
 
     if (serving case final left?) {
-      gonePast += rivals
-          .where((r) => !wereAhead[r]! && r.distance > distance)
-          .length;
+      for (final rival in rivals) {
+        _ahead[rival] = rival.distance > distance;
+        if (!wereAhead[rival]! && _ahead[rival]!) gonePast++;
+      }
       if (left > seconds) {
         serving = left - seconds;
       } else {
@@ -260,12 +268,19 @@ class Race extends RouteRide {
       serving = owed.inSeconds.toDouble();
       gonePast = 0;
       draft = null;
+      for (final rival in rivals) {
+        _ahead[rival] = rival.distance > distance;
+      }
       return null;
     }
 
     String? news;
     for (final rival in rivals) {
-      final ahead = _finishedAt.containsKey(rival) || rival.distance > distance;
+      final gap = rival.distance - distance;
+      final ahead =
+          _finishedAt.containsKey(rival) ||
+          (gap.abs() > _clearly ? gap > 0 : wereAhead[rival]!);
+      _ahead[rival] = ahead;
       rival.passed = !ahead;
       if (wereAhead[rival]! && !ahead) {
         _used.remove(rival);
