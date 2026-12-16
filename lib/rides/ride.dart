@@ -30,11 +30,20 @@ class RideSample {
   bool get moving => (speedKmh ?? 0) > 0 || (powerW ?? 0) > 0;
 }
 
+/// How a ride was ridden.
+enum RideKind { free, workout, route }
+
+/// What a ride was, to tell it apart later.
+typedef RideLabel = ({RideKind kind, String name});
+
 class Ride {
   /// Standing still before the first and after the last pedal stroke is not
   /// part of the ride.
-  Ride(this.id, List<RideSample> samples, {this.saved = true})
+  Ride(this.id, List<RideSample> samples, {this.saved = true, this.label})
     : samples = _trim(samples);
+
+  /// Null for rides from before they were labelled.
+  final RideLabel? label;
 
   /// Samples further apart than this had a dropout between them.
   static const _maxGap = Duration(milliseconds: 2500);

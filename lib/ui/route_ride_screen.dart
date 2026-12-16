@@ -76,6 +76,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     trainer,
     widget.store,
     heartRate: widget.heartRate.bpm,
+    label: (kind: RideKind.route, name: widget.route.name),
   );
   late final _track = widget.route.track;
   late final _map = RouteMapImage(_track);

@@ -100,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ride: ride,
           store: widget.store,
           exporter: widget.exporter,
+          ftp: _library.ftp,
         ),
       ),
     );

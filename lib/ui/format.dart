@@ -69,6 +69,23 @@ String formatDay(DateTime time, DateTime now) {
   return t.year == today.year ? day : '$day ${t.year}';
 }
 
+const _longWeekdays = [
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+  'Sunday',
+];
+
+/// Local date and time in words, such as `Wednesday 16 December, 10:19`.
+String formatLongDate(DateTime time) {
+  final t = time.toLocal();
+  return '${_longWeekdays[t.weekday - 1]} ${t.day} ${_months[t.month - 1]}, '
+      '${formatTime(t)}';
+}
+
 /// `December`, with the year when it is not this one.
 String formatMonth(DateTime time, DateTime now) {
   final t = time.toLocal();

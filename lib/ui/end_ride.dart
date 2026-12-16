@@ -29,7 +29,7 @@ Future<({Ride? kept})?> endRide(
     debugPrint('Ending the ride failed: $error');
     return (kept: null);
   }
-  return (kept: Ride(ride.id, ride.samples, saved: true));
+  return (kept: Ride(ride.id, ride.samples, saved: true, label: ride.label));
 }
 
 /// Whether to save; null to carry on riding.

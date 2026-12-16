@@ -11,7 +11,10 @@ import 'ride_store.dart';
 /// While the trainer is out of reach nothing is written, and the recording
 /// carries on after reconnecting.
 class RideRecorder {
-  RideRecorder(this._trainer, this._store, {this._heartRate});
+  RideRecorder(this._trainer, this._store, {this._heartRate, this._label});
+
+  /// What is being ridden, kept with the recording.
+  final RideLabel? _label;
 
   final TrainerController _trainer;
   final RideStore _store;
@@ -25,7 +28,7 @@ class RideRecorder {
   /// The ride as recorded up to now, or null before the first pedal stroke.
   Ride? get soFar {
     final id = _id;
-    return id == null ? null : Ride(id, _samples, saved: false);
+    return id == null ? null : Ride(id, _samples, saved: false, label: _label);
   }
 
   /// Set when samples cannot be written.
@@ -79,8 +82,16 @@ class RideRecorder {
       return;
     }
     _wasPaused = false;
+    final first = _id == null;
     final id = _id ??= '${sample.time.millisecondsSinceEpoch}';
     _samples.add(sample);
+    final label = _label;
+    if (first && label != null) {
+      _writes = _writes
+          .then((_) => _store.label(id, label))
+          // Only the name is lost; the samples say whether saving works.
+          .catchError((Object error) => debugPrint('Naming failed: $error'));
+    }
     _writes = _writes
         .then((_) => _store.append(id, sample))
         .then(
@@ -102,7 +113,7 @@ class RideRecorder {
     await _writes;
     final id = _id;
     if (id == null) return null;
-    return Ride(id, _samples, saved: false);
+    return Ride(id, _samples, saved: false, label: _label);
   }
 
   void dispose() => _timer?.cancel();

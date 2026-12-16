@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mein_trainer/rides/ride.dart';
 import 'package:mein_trainer/rides/ride_store.dart';
 
 import 'ride_samples.dart';
@@ -60,6 +61,20 @@ void main() {
 
     await store.delete('new');
     expect((await store.list()).map((r) => r.id), ['old']);
+  });
+
+  test('keeps what a ride was, and forgets it with the ride', () async {
+    await store.append('a', sample(0));
+    expect((await store.list()).single.label, isNull);
+
+    await store.label('a', (kind: RideKind.route, name: 'Milan–San Remo'));
+    await store.save('a');
+
+    final ride = (await store.list()).single;
+    expect(ride.label, (kind: RideKind.route, name: 'Milan–San Remo'));
+
+    await store.delete('a');
+    expect(directory.listSync(), isEmpty);
   });
 
   test('keeps the heart rate and still reads rides without it', () {

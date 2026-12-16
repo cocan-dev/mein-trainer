@@ -62,6 +62,10 @@ class _RideScreenState extends State<RideScreen> {
     trainer,
     widget.store,
     heartRate: widget.heartRate.bpm,
+    label: switch (widget.workout) {
+      final workout? => (kind: RideKind.workout, name: workout.name),
+      null => (kind: RideKind.free, name: 'Free ride'),
+    },
   );
   late final _averagePower = AveragePower(trainer);
   final _ftp = ValueNotifier<int?>(null);

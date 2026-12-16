@@ -6,7 +6,7 @@ import '../rides/ride.dart';
 import 'effort.dart';
 import 'format.dart';
 
-/// One ride in the history, with a graph of its power to tell it apart.
+/// One ride in the history: what it was, and a picture to tell it apart.
 class RideCard extends StatelessWidget {
   const RideCard({
     super.key,
@@ -24,59 +24,49 @@ class RideCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodyMedium?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    final power = ride.averagePowerW;
-    final cadence = ride.averageCadenceRpm;
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 8,
             children: [
-              Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${formatDay(ride.start, now)}, '
-                      '${formatTime(ride.start)}',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                  Text(
-                    formatDuration(ride.movingTime),
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ],
+              Text(
+                ride.label?.name ?? 'Ride',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
+              const SizedBox(height: 2),
+              Text(
+                '${formatDay(ride.start, now)}, ${formatTime(ride.start)} · '
+                '${formatLength(ride.movingTime)} · '
+                '${(ride.distanceM / 1000).toStringAsFixed(1)} km',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
               ExcludeSemantics(
                 child: SizedBox(
-                  height: 36,
+                  height: 40,
                   child: CustomPaint(
-                    painter: _PowerGraph(ride, ftp, theme.colorScheme.primary),
+                    painter: ride.label?.kind == RideKind.route
+                        ? _HillGraph(ride)
+                        : PowerGraph(ride, ftp, theme.colorScheme.primary),
                   ),
                 ),
               ),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 8,
-                children: [
-                  Text('${formatKm(ride.distanceM)} km', style: muted),
-                  if (power != null) Text('$power W avg', style: muted),
-                  if (cadence != null) Text('$cadence rpm', style: muted),
-                ],
-              ),
               if (!ride.saved)
-                Text(
-                  'Not saved: recording was interrupted',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.error,
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Not saved: recording was interrupted',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
                   ),
                 ),
             ],
@@ -87,9 +77,94 @@ class RideCard extends StatelessWidget {
   }
 }
 
+/// What the colors of a power graph mean.
+class EffortLegend extends StatelessWidget {
+  const EffortLegend({super.key});
+
+  static const _names = ['easy', 'steady', 'brisk', 'hard', 'very hard'];
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant);
+    return Wrap(
+      spacing: 14,
+      runSpacing: 4,
+      children: [
+        for (final (i, zone) in powerZones.indexed)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 5,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: zone.color,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                child: const SizedBox.square(dimension: 10),
+              ),
+              Text(_names[i], style: style),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// The hills of a route ride, worked out from the slopes on the way.
+class _HillGraph extends CustomPainter {
+  _HillGraph(this.ride);
+
+  static const _parts = 64;
+
+  final Ride ride;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final samples = ride.samples;
+    final length = ride.distanceM;
+    if (samples.length < 2 || length <= 0) return;
+    final heights = List.filled(_parts + 1, 0.0);
+    var height = 0.0, part = 1;
+    for (var i = 1; i < samples.length && part <= _parts; i++) {
+      final step = samples[i].distanceM - samples[i - 1].distanceM;
+      if (step > 0) height += step * samples[i].slopePercent / 100;
+      while (part <= _parts && samples[i].distanceM >= length * part / _parts) {
+        heights[part++] = height;
+      }
+    }
+    for (; part <= _parts; part++) {
+      heights[part] = height;
+    }
+    final low = heights.reduce(min);
+    // Small differences in height must not look like mountains.
+    final rise = max(100.0, heights.reduce(max) - low);
+    double y(int i) =>
+        size.height - 4 - (heights[i] - low) / rise * (size.height - 6);
+    final piece = length / _parts;
+    for (var i = 0; i < _parts; i++) {
+      final left = i * size.width / _parts;
+      final right = (i + 1) * size.width / _parts + 0.5;
+      canvas.drawPath(
+        Path()..addPolygon([
+          Offset(left, size.height),
+          Offset(left, y(i)),
+          Offset(right, y(i + 1)),
+          Offset(right, size.height),
+        ], true),
+        Paint()
+          ..color = gradeColor((heights[i + 1] - heights[i]) / piece * 100),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HillGraph old) => old.ride != ride;
+}
+
 /// Bars of average power, each in the color of its zone when the FTP is known.
-class _PowerGraph extends CustomPainter {
-  _PowerGraph(this.ride, this.ftp, this.plain);
+class PowerGraph extends CustomPainter {
+  PowerGraph(this.ride, this.ftp, this.plain);
 
   static const _bars = 32;
 
@@ -134,6 +209,6 @@ class _PowerGraph extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_PowerGraph old) =>
+  bool shouldRepaint(PowerGraph old) =>
       old.ride != ride || old.ftp != ftp || old.plain != plain;
 }

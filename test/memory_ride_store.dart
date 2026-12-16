@@ -5,6 +5,10 @@ import 'package:mein_trainer/rides/ride_store.dart';
 class MemoryRideStore implements RideStore {
   final samples = <String, List<RideSample>>{};
   final unsaved = <String>{};
+  final labels = <String, RideLabel>{};
+
+  @override
+  Future<void> label(String id, RideLabel label) async => labels[id] = label;
   Object? failure;
 
   @override
@@ -21,7 +25,12 @@ class MemoryRideStore implements RideStore {
   Future<List<Ride>> list() async =>
       [
           for (final entry in samples.entries)
-            Ride(entry.key, entry.value, saved: !unsaved.contains(entry.key)),
+            Ride(
+              entry.key,
+              entry.value,
+              saved: !unsaved.contains(entry.key),
+              label: labels[entry.key],
+            ),
         ].where((ride) => !ride.isEmpty).toList()
         ..sort((a, b) => b.start.compareTo(a.start));
 

@@ -133,13 +133,27 @@ class _PreviewStore implements RideStore {
 
   final _unsaved = <String>{};
 
+  final _labels = <String, RideLabel>{
+    'steady': (kind: RideKind.free, name: 'Free ride'),
+    'intervals': (kind: RideKind.workout, name: 'VO2 max'),
+    'climb': (kind: RideKind.route, name: 'Milan–San Remo finale'),
+  };
+
+  @override
+  Future<void> label(String id, RideLabel label) async => _labels[id] = label;
+
   @override
   Future<void> save(String id) async => _unsaved.remove(id);
 
   @override
   Future<List<Ride>> list() async => [
     for (final entry in _rides.entries)
-      Ride(entry.key, entry.value, saved: !_unsaved.contains(entry.key)),
+      Ride(
+        entry.key,
+        entry.value,
+        saved: !_unsaved.contains(entry.key),
+        label: _labels[entry.key],
+      ),
   ]..sort((a, b) => b.start.compareTo(a.start));
 
   @override

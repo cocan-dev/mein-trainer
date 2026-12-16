@@ -12,6 +12,9 @@ abstract interface class RideStore {
   /// Adds one sample to a recording, creating it if needed.
   Future<void> append(String id, RideSample sample);
 
+  /// Writes down what the recording is of.
+  Future<void> label(String id, RideLabel label);
+
   /// Keeps a recording for good.
   Future<void> save(String id);
 
@@ -26,6 +29,7 @@ class FileRideStore implements RideStore {
 
   static const _saved = '.ride';
   static const _unsaved = '.part';
+  static const _label = '.name';
 
   /// Where the rides go, looked up only when first needed.
   final Future<Directory> Function() _directory;
@@ -39,6 +43,24 @@ class FileRideStore implements RideStore {
       mode: FileMode.append,
       flush: true,
     );
+  }
+
+  @override
+  Future<void> label(String id, RideLabel label) async {
+    final file = await _file(id, _label);
+    await file.parent.create(recursive: true);
+    await file.writeAsString('${label.kind.name}\n${label.name}', flush: true);
+  }
+
+  Future<RideLabel?> _readLabel(String id) async {
+    try {
+      final file = await _file(id, _label);
+      if (!await file.exists()) return null;
+      return decodeLabel(await file.readAsString());
+    } catch (_) {
+      // A ride without its name is still a ride.
+      return null;
+    }
   }
 
   @override
@@ -56,10 +78,12 @@ class FileRideStore implements RideStore {
       final name = entry.uri.pathSegments.last;
       final saved = name.endsWith(_saved);
       if (entry is! File || !(saved || name.endsWith(_unsaved))) continue;
+      final id = name.substring(0, name.lastIndexOf('.'));
       final ride = Ride(
-        name.substring(0, name.lastIndexOf('.')),
+        id,
         decodeSamples(await entry.readAsString()),
         saved: saved,
+        label: await _readLabel(id),
       );
       if (!ride.isEmpty) rides.add(ride);
     }
@@ -68,7 +92,7 @@ class FileRideStore implements RideStore {
 
   @override
   Future<void> delete(String id) async {
-    for (final extension in [_saved, _unsaved]) {
+    for (final extension in [_saved, _unsaved, _label]) {
       final file = await _file(id, extension);
       if (await file.exists()) await file.delete();
     }
@@ -76,6 +100,15 @@ class FileRideStore implements RideStore {
 
   Future<File> _file(String id, String extension) async =>
       File('${(await _directory()).path}/$id$extension');
+}
+
+/// Null when the text is not a label.
+RideLabel? decodeLabel(String text) {
+  final line = text.indexOf('\n');
+  if (line < 0) return null;
+  final kind = RideKind.values.asNameMap()[text.substring(0, line)];
+  final name = text.substring(line + 1).trim();
+  return kind == null || name.isEmpty ? null : (kind: kind, name: name);
 }
 
 /// `time,power,cadence,speed,distance,slope,afterPause,heartRate`, empty when

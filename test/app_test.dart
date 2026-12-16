@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:mein_trainer/ui/ride_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mein_trainer/app.dart';
 import 'package:mein_trainer/routes/pick_gpx.dart';
@@ -222,8 +223,11 @@ void main() {
     expect(store.unsaved, isEmpty);
     expect(fake.connected, isFalse);
 
-    expect(find.text('210 W'), findsNWidgets(2));
-    await tap(tester, find.text('Save FIT file'));
+    expect(find.text('Free ride'), findsOneWidget);
+    // The average, large, and the highest.
+    expect(find.text('210'), findsOneWidget);
+    expect(find.text('210 W'), findsOneWidget);
+    await tap(tester, find.text('Save for Strava or Garmin'));
     expect(exporter.saved.single, endsWith('.fit'));
     // Lets the last values go stale, which ends their timer.
     await tester.pump(const Duration(seconds: 4));
@@ -329,7 +333,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tap(tester, find.text('History'));
-    await tap(tester, find.textContaining('01:10'));
+    // A ride from before rides had names.
+    await tap(tester, find.byType(RideCard));
     await tap(tester, find.byTooltip('Delete ride'));
     await tap(tester, find.widgetWithText(FilledButton, 'Delete'));
 

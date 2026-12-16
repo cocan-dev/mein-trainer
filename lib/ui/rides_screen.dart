@@ -33,7 +33,7 @@ class RidesScreen extends StatelessWidget {
           if (rides.isEmpty) return const _NoRides();
           final today = now();
           // Month headings and rides in one list, so only visible ones build.
-          final items = <Object>[];
+          final items = <Object>[if (library.ftp != null) const EffortLegend()];
           for (final month in _byMonth(rides)) {
             items
               ..add(_heading(month, today))
@@ -49,6 +49,10 @@ class RidesScreen extends StatelessWidget {
                 ftp: library.ftp,
                 now: today,
                 onTap: () => onOpen(ride),
+              ),
+              final EffortLegend legend => Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                child: legend,
               ),
               final heading => Padding(
                 padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
@@ -104,7 +108,7 @@ class _NoRides extends StatelessWidget {
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const Text(
-              'Press Record during a ride, then save it.',
+              'Ride, then save it at the end, and it appears here.',
               textAlign: TextAlign.center,
             ),
           ],
