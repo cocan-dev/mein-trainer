@@ -126,7 +126,7 @@ class _TrainerAppState extends State<TrainerApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Mein Trainer',
+      title: 'Col du Sofa',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
       builder: (context, child) => ReportScope(

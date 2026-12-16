@@ -121,7 +121,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // Not saved, so there is no summary.
-    expect(find.text('Mein Trainer'), findsOneWidget);
+    expect(find.text('Col du Sofa'), findsOneWidget);
     expect(fake.connected, isFalse);
     expect(awake, [true, false]);
   });
@@ -323,7 +323,7 @@ void main() {
     await tap(tester, find.byTooltip('End ride'));
     await tap(tester, find.text("Don't save (deletes the ride)"));
     expect(store.samples, isEmpty);
-    expect(find.text('Mein Trainer'), findsOneWidget);
+    expect(find.text('Col du Sofa'), findsOneWidget);
     // Lets the last values go stale, which ends their timer.
     await tester.pump(const Duration(seconds: 4));
   });

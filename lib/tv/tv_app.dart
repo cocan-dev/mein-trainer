@@ -227,7 +227,7 @@ class TvApp extends StatelessWidget {
       keepAwake: keepAwake,
     );
     return MaterialApp(
-      title: 'Mein Trainer',
+      title: 'Col du Sofa',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
       home: switch (asking) {

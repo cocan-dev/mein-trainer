@@ -475,7 +475,7 @@ class _ScanScreenState extends State<ScanScreen> {
       children: [
         Expanded(
           child: Text(
-            'Mein Trainer',
+            'Col du Sofa',
             style: Theme.of(context).textTheme.titleLarge
                 ?.copyWith(fontWeight: FontWeight.w600),
           ),

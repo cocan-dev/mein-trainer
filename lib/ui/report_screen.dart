@@ -68,7 +68,7 @@ class _ReportScreenState extends State<ReportScreen> {
     try {
       opened = await widget.reporter.email(
         to: reportAddress,
-        subject: 'Mein Trainer: a problem or an idea',
+        subject: 'Col du Sofa: a problem or an idea',
         body: body,
       );
     } catch (error) {

@@ -1,4 +1,4 @@
-# Mein Trainer
+# Col du Sofa
 
 Controls a Tacx Neo 2T smart trainer from Android (and later iPhone/iPad) over
 Bluetooth (FTMS, or Tacx FE-C for trainers without it). Requirements: [docs/requirements.md](docs/requirements.md). Plan: [docs/roadmap.md](docs/roadmap.md).

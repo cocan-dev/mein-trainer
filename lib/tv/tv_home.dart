@@ -228,7 +228,7 @@ class _Heading extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       const Text(
-        'Mein Trainer',
+        'Col du Sofa',
         style: TextStyle(
           fontSize: 28,
           fontWeight: FontWeight.w700,
@@ -269,7 +269,7 @@ class _Steps extends StatelessWidget {
     final words = [
       done > 0
           ? 'Phone connected'
-          : 'Open Mein Trainer on your phone and tap Show on TV',
+          : 'Open Col du Sofa on your phone and tap Show on TV',
       done > 1 ? 'Trainer is awake' : 'Pedal a few turns to wake your trainer',
       'Tap Connect on your phone',
     ];

@@ -676,11 +676,11 @@ class _Extras extends StatelessWidget {
                   link.show,
                 ),
                 TvStatus.outdated => (
-                  'Update Mein Trainer on your TV, then tap here',
+                  'Update Col du Sofa on your TV, then tap here',
                   link.show,
                 ),
                 TvStatus.notFound => (
-                  'No TV found. Open Mein Trainer on it, then tap here',
+                  'No TV found. Open Col du Sofa on it, then tap here',
                   link.show,
                 ),
               };

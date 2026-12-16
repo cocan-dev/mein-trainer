@@ -61,7 +61,7 @@ class TvQuestion extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Mein Trainer',
+                  'Col du Sofa',
                   style: TextStyle(
                     color: Color(0xff4ade80),
                     fontSize: 28,

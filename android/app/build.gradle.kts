@@ -41,11 +41,11 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        manifestPlaceholders["appLabel"] = "Mein Trainer"
+        manifestPlaceholders["appLabel"] = "Col du Sofa"
         if (idSuffix != null) {
             applicationIdSuffix = ".$idSuffix"
             manifestPlaceholders["appLabel"] =
-                if (idSuffix == "tv") "Mein Trainer" else "Trainer $idSuffix"
+                if (idSuffix == "tv") "Col du Sofa" else "Sofa $idSuffix"
         }
     }
 

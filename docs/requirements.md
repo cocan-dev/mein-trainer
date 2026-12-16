@@ -64,7 +64,7 @@ Everything works without internet except live weather.
   (Decided: Android first.)
 - Which open services give weather, elevation data and road finding?
 - Which open source license? (Decided: Apache-2.0.)
-- What is the app called?
+- What is the app called? (Decided: Col du Sofa.)
 
 ## Decisions
 

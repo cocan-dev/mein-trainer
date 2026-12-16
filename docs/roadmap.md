@@ -195,4 +195,4 @@ our own.
    for example using where you are now, or only to route rides?
 2. Too high heart rate lowers the target power. A slope or route ride has no target. Show only a warning there?
 3. Should a workout be able to run on top of a route, or are they separate ways to ride?
-4. What is the app called?
+4. What is the app called? (Decided on 2026-12-16: Col du Sofa.)

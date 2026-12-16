@@ -165,7 +165,7 @@ class TvBar extends StatelessWidget {
           ),
           TvStatus.outdated => line(
             Icons.tv_off,
-            'Update Mein Trainer on your TV',
+            'Update Col du Sofa on your TV',
             [button('Try again', link.show), button('Close', link.stop)],
           ),
           TvStatus.connected => line(Icons.connected_tv, 'Showing on your TV', [
