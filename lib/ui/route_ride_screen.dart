@@ -118,6 +118,11 @@ class _RouteRideScreenState extends State<RouteRideScreen>
 
   /// When the trainer last said that the rider had moved.
   DateTime? _heardAt;
+
+  /// The draft zone as last drawn, which changes over gently.
+  Rival? _zoneOf;
+  Color _zoneColor = draftClear;
+  double _zoneStrength = 0;
   RiderChoice _choice = const RiderChoice();
   int? _ftp;
   int? _maxHeartRate;
@@ -526,7 +531,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
         );
       }
     }
-    if (race != null) _showRace(race);
+    if (race != null) _showRace(race, dt);
     final rpm = moving ? (trainer.cadence.value ?? 0) : 0;
     final wanted = poseFor(
       watts: trainer.power.value ?? 0,
@@ -546,7 +551,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   }
 
   /// Tells the road view whose zone to paint and where the box stands.
-  void _showRace(Race race) {
+  void _showRace(Race race, double dt) {
     _motion.box = race.serving != null ? race.distance + 4 : race.nextBox;
     _motion.zone = null;
     if (race.out || race.finished || race.serving != null) return;
@@ -556,12 +561,26 @@ class _RouteRideScreenState extends State<RouteRideScreen>
       final next = race.next;
       if (next != null && next.distance - race.distance < 60) of = next;
     }
-    if (of == null) return;
+    if (of == null) {
+      _zoneOf = null;
+      return;
+    }
+    final color = draftColor(draft);
+    final strength = draft == null ? 0.26 : 0.5;
+    if (of != _zoneOf) {
+      // Somebody else's zone comes up out of nothing.
+      _zoneOf = of;
+      _zoneColor = color;
+      _zoneStrength = 0;
+    }
+    final step = dt == 0 ? 1.0 : min(1.0, dt * 4);
+    _zoneColor = Color.lerp(_zoneColor, color, step)!;
+    _zoneStrength += (strength - _zoneStrength) * step;
     _motion.zone = (
       of: _motion.others[race.rivals.indexOf(of)],
       length: Race.zone,
-      color: draftColor(draft),
-      inside: draft != null,
+      color: _zoneColor,
+      strength: _zoneStrength,
     );
   }
 

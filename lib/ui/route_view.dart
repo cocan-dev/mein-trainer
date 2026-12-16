@@ -62,9 +62,9 @@ class RideMotion extends ChangeNotifier {
 
   final others = <OtherRider>[];
 
-  /// Whose draft zone is painted on the road, in what color, and whether the
-  /// rider followed is inside it.
-  ({OtherRider of, double length, Color color, bool inside})? zone;
+  /// Whose draft zone lies on the road, in what color, and how strongly: faint
+  /// while the rider followed is still coming up to it, full once inside.
+  ({OtherRider of, double length, Color color, double strength})? zone;
 
   /// Metres into the route at which a penalty box waits for the rider.
   double? box;
@@ -146,6 +146,7 @@ class RouteViewPainter extends CustomPainter {
   final _hiddenBelow = Float64List(_cuts);
 
   final _land = _Triangles(6000);
+  final _glow = _Triangles(2400);
   final _sprite = Paint()..filterQuality = FilterQuality.low;
 
   @override
@@ -697,40 +698,66 @@ class RouteViewPainter extends CustomPainter {
   }
 
   /// The stretch of the right lane behind a rider in which following is
-  /// drafting, lying on the road like a shadow.
+  /// drafting: light on the road, soft at the sides, strongest at the wheel
+  /// and fading backwards, with a gentle rise where the zone begins.
   void _paintZone(Canvas canvas, int count, double focal) {
     final zone = motion.zone;
     if (zone == null) return;
     final to = zone.of.distance;
-    final left = <Offset>[];
-    final right = <Offset>[];
-    var s = max(to - zone.length, _distance[0] + 0.01);
+    final from = to - zone.length;
+    // Metres right of the middle of the road, and how much light is there.
+    const across = [
+      (0.0, 0.0),
+      (0.5, 0.7),
+      (1.25, 1.0),
+      (2.0, 0.7),
+      (2.5, 0.0),
+    ];
+    double ease(double t) {
+      final x = t.clamp(0.0, 1.0);
+      return x * x * (3 - 2 * x);
+    }
+
+    double along(double s) {
+      final t = (s - from) / zone.length;
+      final body = 0.1 + 0.9 * t * t;
+      final edge = 0.4 * exp(-pow((s - from - 0.4) / 0.5, 2));
+      return min(1.0, body + edge) * ease((s - from + 0.6) / 0.9);
+    }
+
+    final rgb = zone.color.toARGB32() & 0xffffff;
+    int color(double light) =>
+        ((light * zone.strength * 255).round().clamp(0, 255) << 24) | rgb;
+
+    ({double x, double y, double unit, double z})? before;
+    var lightBefore = 0.0;
+    var s = max(from - 0.6, _distance[0] + 0.01);
     while (true) {
       final p = _spot(s, count, focal);
-      if (p == null) {
-        // Over a crest the rest is out of sight.
-        if (left.isNotEmpty) break;
-      } else {
-        left.add(Offset(p.x + 0.12 * p.unit, p.y));
-        right.add(Offset(p.x + 2.38 * p.unit, p.y));
+      final light = along(s) * ease((to - s) / 1.5);
+      if (p != null && before != null) {
+        for (var i = 0; i < across.length - 1; i++) {
+          final (a, inA) = across[i];
+          final (b, inB) = across[i + 1];
+          final nearA = Offset(before.x + a * before.unit, before.y);
+          final nearB = Offset(before.x + b * before.unit, before.y);
+          final farA = Offset(p.x + a * p.unit, p.y);
+          final farB = Offset(p.x + b * p.unit, p.y);
+          _glow
+            ..corner(nearA, color(lightBefore * inA))
+            ..corner(farA, color(light * inA))
+            ..corner(farB, color(light * inB))
+            ..corner(nearA, color(lightBefore * inA))
+            ..corner(farB, color(light * inB))
+            ..corner(nearB, color(lightBefore * inB));
+        }
       }
+      before = p;
+      lightBefore = light;
       if (s >= to) break;
-      s = min(to, s + 0.6);
+      s = min(to, s + 0.4);
     }
-    if (left.length < 2) return;
-    final shape = Path()..addPolygon([...left, ...right.reversed], true);
-    canvas
-      ..drawPath(
-        shape,
-        Paint()..color = zone.color.withValues(alpha: zone.inside ? 0.42 : 0.2),
-      )
-      ..drawPath(
-        shape,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = zone.inside ? 2.5 : 1.5
-          ..color = zone.color,
-      );
+    _glow.paint(canvas);
   }
 
   /// Lines rushing past when going fast.
@@ -828,6 +855,11 @@ class _Triangles {
   final Float32List _places;
   final Int32List _colors;
   int _count = 0;
+
+  /// One corner of a triangle whose colors differ from corner to corner.
+  void corner(Offset at, int color) {
+    if (_count < _colors.length) _corner(at.dx, at.dy, color);
+  }
 
   void _corner(double x, double y, int color) {
     _places[_count * 2] = x;
