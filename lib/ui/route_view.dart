@@ -10,6 +10,7 @@ import '../weather/weather.dart';
 import 'effort.dart';
 import 'ride_art.dart';
 import 'rider_art.dart';
+import 'riding_line.dart';
 import 'riding_pose.dart';
 import 'weather_art.dart';
 
@@ -28,7 +29,7 @@ class OtherRider {
   final String look;
   final Color jersey;
 
-  /// Metres to the right of the middle of the road.
+  /// Metres to the right of the line a rider alone would take.
   final double lane;
 
   /// Written over the head.
@@ -116,6 +117,11 @@ class RouteViewPainter extends CustomPainter {
   static const _back = 5.4;
   static const _eye = 2.4;
 
+  /// Metres right of the middle of the road that the eye is at. It follows the
+  /// rider only part of the way, so that they are seen to move across.
+  static double _eyeAside(double line) =>
+      laneMiddle * 0.75 + (line - laneMiddle) * 0.6;
+
   /// Slopes are drawn steeper than they are, to be felt.
   static const _exaggeration = 2.0;
 
@@ -145,6 +151,7 @@ class RouteViewPainter extends CustomPainter {
     final focal = min(h * 0.72, w * 1.6);
     final here = track.heading(d);
     final base = track.elevation(d);
+    final eye = _eyeAside(ridingLine(track, d));
     // How far up the climb, from 0 to 1.
     final climbed = d / track.length;
 
@@ -162,7 +169,7 @@ class RouteViewPainter extends CustomPainter {
       final rise = (track.elevation(s) - base) * _exaggeration;
       _distance[count] = s;
       _scale[count] = focal / z;
-      _x[count] = w / 2 + aside * focal / z;
+      _x[count] = w / 2 + (aside - eye) * focal / z;
       _y[count] = horizon - (rise - _eye) * focal / z;
       count++;
       z *= _growth;
@@ -174,7 +181,7 @@ class RouteViewPainter extends CustomPainter {
     _paintRoadside(canvas, count, focal);
     paintHaze(canvas, weather, size, top, horizon);
     _paintSpeed(canvas, size, horizon);
-    _paintRider(canvas, size, horizon, focal, here);
+    _paintRider(canvas, size, horizon, focal, eye);
     paintFalling(
       canvas,
       weather,
@@ -631,8 +638,13 @@ class RouteViewPainter extends CustomPainter {
         p.z,
         () {
           final k = 1.95 * p.unit / riderHeight;
-          final x = p.x + other.lane * p.unit;
+          final x =
+              p.x + (ridingLine(track, other.distance) + other.lane) * p.unit;
           final uphill = track.grade(other.distance) >= climbingGrade;
+          canvas
+            ..save()
+            ..translate(x, p.y)
+            ..rotate(ridingLean(track, other.distance));
           art
               .rider(
                 other.look,
@@ -641,7 +653,7 @@ class RouteViewPainter extends CustomPainter {
               )
               .paint(
                 canvas,
-                Offset(x, p.y),
+                Offset.zero,
                 k,
                 // Each pedals at its own place in the stroke.
                 motion.company + i * 0.22,
@@ -649,6 +661,7 @@ class RouteViewPainter extends CustomPainter {
                     ? (Paint()..color = const Color(0x80ffffff))
                     : _sprite,
               );
+          canvas.restore();
           if (p.z > 90) return;
           final head = p.y - 255 * k - 9;
           canvas.drawRRect(
@@ -698,12 +711,19 @@ class RouteViewPainter extends CustomPainter {
     Size size,
     double horizon,
     double focal,
-    double here,
+    double eye,
   ) {
     final d = motion.distance;
-    final foot = Offset(size.width / 2, horizon + _eye * focal / _back);
+    final line = passingLine(track, d, [
+      for (final other in motion.others)
+        if (!other.faded) (distance: other.distance, lane: other.lane),
+    ]);
+    final foot = Offset(
+      size.width / 2 + (line - eye) * focal / _back,
+      horizon + _eye * focal / _back,
+    );
     final k = 1.95 * focal / _back / riderHeight;
-    final lean = (track.heading(d + 30) - here).clamp(-1.0, 1.0) * 0.2;
+    final lean = ridingLean(track, d);
     canvas.drawOval(
       Rect.fromCenter(center: foot, width: 80 * k, height: 16 * k),
       Paint()..color = const Color(0x66000000),

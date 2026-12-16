@@ -119,7 +119,11 @@ void main() {
       final image = await recorder.endRecording().toImage(400, 800);
       final pixels = (await image.toByteData())!;
       image.dispose();
-      bool white(int row) => pixels.getUint8((row * 400 + 200) * 4) > 200;
+      // The eye is over the right lane, so the middle line runs off to the
+      // left as it comes nearer.
+      int column(int row) => (200 - 0.9375 * (row - 288) / 2.4).round();
+      bool white(int row) =>
+          pixels.getUint8((row * 400 + column(row)) * 4) > 200;
       return [
         for (var row = 561; row < 800; row++)
           if (white(row) != white(row - 1)) row,

@@ -83,6 +83,27 @@ NamedRoute _road(String name, double percent) => NamedRoute(
   ),
 );
 
+/// A flat road that keeps turning, one way and then the other, sharper as it
+/// goes on.
+NamedRoute _curves() {
+  final headings = [0.0];
+  for (var i = 1; i <= 800; i++) {
+    final at = i * 5.0;
+    final sharp = 0.9 + min(at / 1500, 1) * 0.9;
+    headings.add(sharp * (1.6 * sin(at * pi / 130)).clamp(-1.0, 1.0));
+  }
+  return NamedRoute(
+    'test-curves',
+    'Curves',
+    RouteTrack(
+      place: (lat: 0, lon: 0),
+      spacing: 5,
+      elevations: List.filled(headings.length, 300.0),
+      headings: headings,
+    ),
+  );
+}
+
 class TestScreen extends StatefulWidget {
   const TestScreen({
     super.key,
@@ -204,6 +225,16 @@ class _TestScreenState extends State<TestScreen> {
                 about,
                 () => _ride(route: _road(name, percent), effort: effort),
               ),
+          ]),
+          _card('The line on the road', [
+            _entry(
+              'Curves',
+              'Left and right bends, with riders to pass',
+              () => _ride(
+                route: _curves(),
+                effort: (watts: 210, rpm: 90, kmh: 30),
+              ),
+            ),
           ]),
           _card('Weather', [
             for (final (name, about, weather) in _weathers)

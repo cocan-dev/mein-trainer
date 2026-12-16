@@ -205,7 +205,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
         OtherRider(
           _choice.look,
           const Color(0xffc9d4ff),
-          -1.25,
+          -0.35,
           'your best',
           faded: true,
           distance: ghost,

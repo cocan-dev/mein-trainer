@@ -60,7 +60,7 @@ class Rival {
   /// The id of the drawn rider.
   final String look;
 
-  /// Metres to the right of the middle of the road.
+  /// Metres to the right of the line a rider alone would take.
   final double lane;
   final double watts;
   double distance;
@@ -78,9 +78,9 @@ class RouteRide {
        distance = startAt {
     final power = (ftp ?? 180).toDouble();
     rivals = [
-      Rival('Lea', 'w-sprinter', 0.9, power * 0.62, startAt + 30),
-      Rival('Tom', 'm-rouleur', -0.7, power * 0.72, startAt + 90),
-      Rival('Ana', 'w-rouleur', 0.5, power * 0.82, startAt + 200),
+      Rival('Lea', 'w-sprinter', 0.15, power * 0.62, startAt + 30),
+      Rival('Tom', 'm-rouleur', -0.1, power * 0.72, startAt + 90),
+      Rival('Ana', 'w-rouleur', 0.2, power * 0.82, startAt + 200),
     ];
   }
 
