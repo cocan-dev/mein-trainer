@@ -50,6 +50,14 @@ void main() {
           await (await _tvFile()).writeAsString(address, flush: true);
         },
         identity: _identity,
+        isPaired: (tv) async => (await _pairedTvs()).contains(tv),
+        paired: (tv) async {
+          final all = {...await _pairedTvs(), tv};
+          await (await _pairedFile()).writeAsString(
+            all.join('\n'),
+            flush: true,
+          );
+        },
       ),
       // Route drawing leans on a volunteer-run server, so the version for
       // everybody (`--dart-define=PUBLIC=true`) goes without it.
@@ -68,6 +76,14 @@ void main() {
 
 Future<File> _tvFile() async =>
     File('${(await getApplicationSupportDirectory()).path}/tv');
+
+Future<File> _pairedFile() async =>
+    File('${(await getApplicationSupportDirectory()).path}/tv-paired');
+
+Future<Set<String>> _pairedTvs() async {
+  final file = await _pairedFile();
+  return await file.exists() ? (await file.readAsLines()).toSet() : {};
+}
 
 /// A key made once and kept, so a TV that has allowed this phone knows it
 /// again, and the phone's model for the TV to ask with.

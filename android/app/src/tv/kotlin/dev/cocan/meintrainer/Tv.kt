@@ -12,10 +12,17 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
+import java.io.File
 import java.net.ServerSocket
 import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
 
 class TvActivity : FlutterActivity() {
@@ -59,12 +66,17 @@ class BootReceiver : BroadcastReceiver() {
 }
 
 /**
- * Answers the phone also while the TV is off: `/hello` says who is here, and
- * `/wake` switches the screen on and opens the app, and `/close`, from the TV
- * itself only, puts the app away again.
+ * Answers the phone also while the TV is off. `/hello` says who is here.
+ * `/wake` switches the screen on and opens the app: for anyone until a first
+ * phone has been allowed, and from then on only for a phone that signs a
+ * number it got from `/nonce`. `/close`, from the TV itself only, puts the app
+ * away again.
  */
 class WakeService : Service() {
     private var server: ServerSocket? = null
+
+    /** The numbers handed out to be signed, and until when each one counts. */
+    private val nonces = ConcurrentHashMap<String, Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -105,10 +117,20 @@ class WakeService : Service() {
             client.use {
                 it.soTimeout = 3000
                 val request = it.getInputStream().bufferedReader()
-                val path = request.readLine()?.split(' ')?.getOrNull(1)
-                if (path != "/hello" && path != "/wake" && path != "/close") return
+                val target = request.readLine()?.split(' ')?.getOrNull(1) ?: return
+                val path = target.substringBefore('?')
+                if (path !in setOf("/hello", "/nonce", "/wake", "/close")) return
                 while (!request.readLine().isNullOrEmpty()) { /* headers */ }
+                var body = "mein-trainer-tv"
+                if (path == "/nonce") body = "${read("tv-id").trim()} ${newNonce()}"
                 if (path == "/wake") {
+                    if (!mayWake(target.substringAfter('?', ""))) {
+                        it.getOutputStream().write(
+                            "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                .toByteArray(),
+                        )
+                        return
+                    }
                     @Suppress("DEPRECATION")
                     getSystemService(PowerManager::class.java).newWakeLock(
                         PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
@@ -122,7 +144,6 @@ class WakeService : Service() {
                     if (!it.inetAddress.isLoopbackAddress) return
                     close()
                 }
-                val body = "mein-trainer-tv"
                 it.getOutputStream().write(
                     "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body"
                         .toByteArray(),
@@ -132,6 +153,36 @@ class WakeService : Service() {
             Log.w("WakeService", "request failed", e)
         }
     }
+
+    private fun read(name: String): String =
+        File(filesDir, name).let { if (it.exists()) it.readText() else "" }
+
+    private fun newNonce(): String {
+        val now = SystemClock.elapsedRealtime()
+        nonces.entries.removeAll { it.value < now }
+        if (nonces.size > 256) nonces.clear()
+        val bytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        return hex(bytes).also { nonces[it] = now + 30_000 }
+    }
+
+    /** The proof is made by `wakeProof` in `tv_secret.dart`. Each number counts once. */
+    private fun mayWake(query: String): Boolean {
+        val keys = read("phones2").lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (keys.isEmpty()) return true
+        val said = query.split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        val nonce = said["n"] ?: return false
+        val proof = said["p"] ?: return false
+        val until = nonces.remove(nonce) ?: return false
+        if (until < SystemClock.elapsedRealtime()) return false
+        return keys.any { key ->
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(key.toByteArray(), "HmacSHA256"))
+            val right = hex(mac.doFinal("wake:$nonce".toByteArray()))
+            MessageDigest.isEqual(right.toByteArray(), proof.toByteArray())
+        }
+    }
+
+    private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02x".format(it) }
 
     private val main = Handler(Looper.getMainLooper())
 

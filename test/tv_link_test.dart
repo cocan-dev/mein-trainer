@@ -6,6 +6,7 @@ import 'package:mein_trainer/routes/route_track.dart';
 import 'package:mein_trainer/tv/tv_app.dart';
 import 'package:mein_trainer/tv/tv_link.dart';
 import 'package:mein_trainer/tv/tv_message.dart';
+import 'package:mein_trainer/tv/tv_secret.dart';
 
 /// A TV on this computer: the service that wakes and the app that listens.
 class _FakeTv {
@@ -16,13 +17,29 @@ class _FakeTv {
 
   /// What it answers a phone that says hello with; null says nothing.
   List<String>? answers = ['welcome'];
-  Object? hello;
   int goodbyes = 0;
+
+  /// Everything a phone said while introducing itself, and the wakes it asked.
+  final introductions = <Map<Object?, Object?>>[];
+  final wakes = <Uri>[];
+
+  /// Whether this TV signs its welcome with the right key.
+  bool genuine = true;
+  bool knowsThePhone = true;
+
+  String get key => keyForTv('a' * 32, 'tv1');
 
   Future<void> start() async {
     wake = await HttpServer.bind('127.0.0.1', 0);
     wake.listen((request) {
+      if (request.uri.path == '/nonce') {
+        request.response
+          ..write('tv1 n0nce')
+          ..close();
+        return;
+      }
       asked.add(request.uri.path);
+      if (request.uri.path == '/wake') wakes.add(request.uri);
       request.response
         ..write('mein-trainer-tv')
         ..close();
@@ -30,14 +47,36 @@ class _FakeTv {
     ride = await HttpServer.bind('127.0.0.1', 0);
     ride.transform(WebSocketTransformer()).listen((socket) {
       sockets.add(socket);
+      String? theirs;
+      void answer() {
+        for (final word in answers ?? const <String>[]) {
+          socket.add(
+            jsonEncode({
+              'is': word,
+              if (word == 'welcome')
+                'proof': genuine ? welcomeProof(key, theirs!) : 'made up',
+            }),
+          );
+        }
+      }
+
+      if (answers != null) {
+        socket.add(jsonEncode({'is': 'who', 'tv': 'tv1', 'nonce': 'abc'}));
+      }
       socket.listen((text) {
         final json = jsonDecode(text as String) as Map;
         switch (json['is']) {
           case 'hi':
-            hello = json;
-            for (final word in answers ?? const <String>[]) {
-              socket.add(jsonEncode({'is': word}));
+            introductions.add(json);
+            theirs = json['nonce'] as String;
+            if (knowsThePhone) {
+              answer();
+            } else {
+              socket.add(jsonEncode({'is': 'new'}));
             }
+          case 'key':
+            introductions.add(json);
+            answer();
           case 'bye':
             goodbyes++;
           default:
@@ -46,6 +85,13 @@ class _FakeTv {
       });
     });
   }
+
+  void welcome() => sockets.single.add(
+    jsonEncode({
+      'is': 'welcome',
+      'proof': welcomeProof(key, introductions.first['nonce'] as String),
+    }),
+  );
 
   Future<void> close() async {
     for (final socket in sockets) {
@@ -123,9 +169,11 @@ void main() {
     late _FakeTv tv;
     late TvLink link;
     String? kept;
+    final pairedTvs = <String>{};
 
     setUp(() async {
       kept = null;
+      pairedTvs.clear();
       tv = _FakeTv();
       await tv.start();
       link = TvLink(
@@ -135,6 +183,8 @@ void main() {
         ridePort: tv.ride.port,
         neighbours: () async => ['127.0.0.1'],
         identity: () async => (key: 'a' * 32, name: 'Pixel 10'),
+        isPaired: (id) async => pairedTvs.contains(id),
+        paired: (id) async => pairedTvs.add(id),
         answerWithin: const Duration(milliseconds: 400),
         retryAfter: const Duration(milliseconds: 50),
       );
@@ -174,9 +224,49 @@ void main() {
       expect(link.status.value, TvStatus.off);
     });
 
-    test('the phone says who it is', () async {
+    test('a TV that knows the phone never hears its key', () async {
       await link.show();
-      expect(tv.hello, {'is': 'hi', 'key': 'a' * 32, 'name': 'Pixel 10'});
+      final said = tv.introductions.single;
+      expect(said['is'], 'hi');
+      expect(said['name'], 'Pixel 10');
+      expect(said['proof'], helloProof(tv.key, 'abc'));
+      expect(jsonEncode(said), isNot(contains(tv.key)));
+      expect(jsonEncode(said), isNot(contains('a' * 32)));
+      expect(pairedTvs, {'tv1'});
+    });
+
+    test('a new TV is given a key made for it alone', () async {
+      tv.knowsThePhone = false;
+      await link.show();
+      expect(link.status.value, TvStatus.connected);
+      expect(tv.introductions.last, {'is': 'key', 'key': tv.key});
+      expect(tv.key, isNot(keyForTv('a' * 32, 'tv2')));
+      expect(pairedTvs, {'tv1'});
+    });
+
+    test('a TV that was paired is not given the key again', () async {
+      pairedTvs.add('tv1');
+      tv.knowsThePhone = false;
+      await link.show();
+      expect(link.status.value, TvStatus.refused);
+      expect(tv.introductions.map((w) => w['is']), ['hi']);
+    });
+
+    test('a TV that cannot prove itself is told nothing of the ride', () async {
+      tv.genuine = false;
+      link.startRide(start);
+      final shown = link.show();
+      await shown;
+      expect(link.status.value, TvStatus.outdated);
+      expect(tv.heard, isEmpty);
+    });
+
+    test('the TV is switched on with a signature', () async {
+      await link.show();
+      expect(tv.wakes.single.queryParameters, {
+        'n': 'n0nce',
+        'p': wakeProof(tv.key, 'n0nce'),
+      });
     });
 
     test('while the TV asks, nothing of the ride is told', () async {
@@ -185,7 +275,7 @@ void main() {
       final shown = link.show();
       await _until(() => link.status.value == TvStatus.asking);
       expect(tv.heard, isEmpty);
-      tv.sockets.single.add(jsonEncode({'is': 'welcome'}));
+      tv.welcome();
       await shown;
       expect(link.status.value, TvStatus.connected);
       await _until(() => tv.heard.whereType<TvRideStart>().isNotEmpty);
@@ -227,6 +317,8 @@ void main() {
         remembered: () async => null,
         remember: (address) async => kept = address,
         identity: () async => (key: 'a' * 32, name: 'Pixel 10'),
+        isPaired: (_) async => false,
+        paired: (_) async {},
         wakePort: tv.wake.port,
         ridePort: tv.ride.port,
         neighbours: () async => [],
@@ -242,6 +334,8 @@ void main() {
         remembered: () async => null,
         remember: (_) async {},
         identity: () async => (key: 'a' * 32, name: 'Pixel 10'),
+        isPaired: (_) async => false,
+        paired: (_) async {},
         neighbours: () async => [],
       );
       await alone.show();
@@ -260,6 +354,7 @@ void main() {
       putAway = 0;
       receiver = TvReceiver(
         port: 0,
+        id: 'tv1',
         known: () async => allowed,
         keep: (key) async => allowed.add(key),
         closeApp: () async => putAway++,
@@ -281,11 +376,28 @@ void main() {
       );
       sockets.add(socket);
       final words = <String>[];
-      socket.listen(
-        (text) =>
-            words.add((jsonDecode(text as String) as Map)['is'] as String),
-      );
-      socket.add(jsonEncode({'is': 'hi', 'key': key, 'name': 'Pixel 10'}));
+      socket.listen((text) {
+        final said = jsonDecode(text as String) as Map;
+        switch (said['is']) {
+          case 'who':
+            expect(said['tv'], 'tv1');
+            socket.add(
+              jsonEncode({
+                'is': 'hi',
+                'proof': helloProof(key, said['nonce'] as String),
+                'nonce': 'mine',
+                'name': 'Pixel 10',
+              }),
+            );
+          case 'new':
+            socket.add(jsonEncode({'is': 'key', 'key': key}));
+          case 'welcome':
+            expect(said['proof'], welcomeProof(key, 'mine'));
+            words.add('welcome');
+          case final word:
+            words.add(word as String);
+        }
+      });
       return (socket, words);
     }
 
@@ -306,6 +418,29 @@ void main() {
       final (_, words) = await knock('b' * 32);
       await _until(() => words.contains('welcome'));
       expect(words, ['welcome']);
+    });
+
+    test('a signature copied from another time lets nobody in', () async {
+      allowed.add('b' * 32);
+      final socket = await WebSocket.connect(
+        'ws://127.0.0.1:${receiver.boundPort}',
+      );
+      sockets.add(socket);
+      final words = <Object?>[];
+      socket.listen((text) {
+        words.add((jsonDecode(text as String) as Map)['is']);
+      });
+      socket.add(
+        jsonEncode({
+          'is': 'hi',
+          'proof': helloProof('b' * 32, 'an older number'),
+          'nonce': 'mine',
+          'name': 'Pixel 10',
+        }),
+      );
+      await _until(() => words.contains('new'));
+      expect(words, isNot(contains('welcome')));
+      expect(receiver.connected.value, isFalse);
     });
 
     test('a no lets nobody in', () async {

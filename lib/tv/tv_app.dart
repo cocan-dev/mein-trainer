@@ -21,6 +21,7 @@ import 'tv_home.dart';
 import 'tv_message.dart';
 import 'tv_question.dart';
 import 'tv_ride_view.dart';
+import 'tv_secret.dart';
 
 /// A phone the TV does not know, waiting to hear whether it may come in.
 class TvAsk {
@@ -34,12 +35,16 @@ class TvAsk {
 /// has been allowed, with the remote, on this TV.
 class TvReceiver {
   TvReceiver({
+    required this.id,
     required this.known,
     required this.keep,
     this.closeApp,
     this.port = tvRidePort,
     this.askFor = const Duration(seconds: 60),
   });
+
+  /// What this TV calls itself, so a phone knows which key to use with it.
+  final String id;
 
   /// The phones allowed before, by their keys, and how to add one.
   final Future<Set<String>> Function() known;
@@ -60,7 +65,7 @@ class TvReceiver {
   WebSocket? _phone;
 
   /// Who [asking] is about.
-  ({WebSocket socket, String key, Timer timer})? _stranger;
+  ({WebSocket socket, String key, String nonce, Timer timer})? _stranger;
 
   Stream<TvMessage> get messages => _messages.stream;
 
@@ -82,6 +87,10 @@ class TvReceiver {
   void _meet(WebSocket socket) {
     socket.pingInterval = const Duration(seconds: 3);
     var saidHello = false;
+    final nonce = randomHex();
+    // What the phone signed and asks to be answered with, once it has spoken.
+    ({String proof, String nonce, String name})? hi;
+    socket.add(jsonEncode({'is': 'who', 'tv': id, 'nonce': nonce}));
     final patience = Timer(const Duration(seconds: 10), socket.close);
     socket.listen(
       (text) {
@@ -93,16 +102,29 @@ class TvReceiver {
           return;
         }
         if (!saidHello) {
-          if (json
-              case {
-                'is': 'hi',
-                'key': final String key,
-                'name': final String name,
-              }
-              when key.length >= 16 && key.length <= 128) {
-            saidHello = true;
-            patience.cancel();
-            unawaited(_greet(socket, key, name));
+          switch (json) {
+            case {
+                  'is': 'hi',
+                  'proof': final String proof,
+                  'nonce': final String theirs,
+                  'name': final String name,
+                }
+                when hi == null:
+              hi = (proof: proof, nonce: theirs, name: name);
+              unawaited(
+                _recognise(socket, nonce, hi!, () {
+                  saidHello = true;
+                  patience.cancel();
+                }),
+              );
+            case {'is': 'key', 'key': final String key}
+                when hi != null &&
+                    key.length >= 16 &&
+                    key.length <= 128 &&
+                    sameProof(helloProof(key, nonce), hi!.proof):
+              saidHello = true;
+              patience.cancel();
+              _ask(socket, key, hi!);
           }
           return;
         }
@@ -124,16 +146,36 @@ class TvReceiver {
     );
   }
 
-  Future<void> _greet(WebSocket socket, String key, String name) async {
-    var allowed = false;
+  /// Lets in a phone that signed with a key kept here, and asks any other for
+  /// its key.
+  Future<void> _recognise(
+    WebSocket socket,
+    String nonce,
+    ({String proof, String nonce, String name}) hi,
+    void Function() recognised,
+  ) async {
+    var keys = const <String>{};
     try {
-      allowed = (await known()).contains(key);
+      keys = await known();
     } catch (error) {
       debugPrint('Reading the allowed phones failed: $error');
     }
     if (socket.readyState != WebSocket.open) return;
-    if (allowed) return _letIn(socket);
+    for (final key in keys) {
+      if (sameProof(helloProof(key, nonce), hi.proof)) {
+        recognised();
+        return _letIn(socket, welcomeProof(key, hi.nonce));
+      }
+    }
+    _say(socket, 'new');
+  }
 
+  void _ask(
+    WebSocket socket,
+    String key,
+    ({String proof, String nonce, String name}) hi,
+  ) {
+    final name = hi.name;
     final other = _stranger;
     if (other != null) {
       // One question at a time. The same phone, back again, takes its own
@@ -149,6 +191,7 @@ class TvReceiver {
     _stranger = (
       socket: socket,
       key: key,
+      nonce: hi.nonce,
       timer: Timer(askFor, () => _answer(socket, false)),
     );
     asking.value = TvAsk(
@@ -172,15 +215,15 @@ class TvReceiver {
         debugPrint('Keeping the phone failed: $error');
       }),
     );
-    _letIn(socket);
+    _letIn(socket, welcomeProof(stranger.key, stranger.nonce));
   }
 
-  void _letIn(WebSocket socket) {
+  void _letIn(WebSocket socket, String proof) {
     // The newest phone has the screen.
     unawaited(_phone?.close());
     _phone = socket;
     connected.value = true;
-    _say(socket, 'welcome');
+    socket.add(jsonEncode({'is': 'welcome', 'proof': proof}));
   }
 
   void _endAsking() {

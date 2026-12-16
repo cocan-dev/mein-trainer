@@ -14,6 +14,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'tv/tv_app.dart';
 import 'tv/tv_message.dart';
+import 'tv/tv_secret.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +30,7 @@ Future<void> main() async {
     });
   }
   final receiver = TvReceiver(
+    id: await _id(),
     known: _phones,
     keep: (key) async {
       final keys = {...await _phones(), key};
@@ -47,8 +49,20 @@ Future<void> main() async {
   );
 }
 
+/// Made once. The service that switches the TV on reads this and the phones'
+/// file too, by these names.
+Future<String> _id() async {
+  final file = File('${(await getApplicationSupportDirectory()).path}/tv-id');
+  var id = await file.exists() ? (await file.readAsString()).trim() : '';
+  if (id.isEmpty) {
+    id = randomHex(8);
+    await file.writeAsString(id, flush: true);
+  }
+  return id;
+}
+
 Future<File> _phonesFile() async =>
-    File('${(await getApplicationSupportDirectory()).path}/phones');
+    File('${(await getApplicationSupportDirectory()).path}/phones2');
 
 Future<Set<String>> _phones() async {
   final file = await _phonesFile();
