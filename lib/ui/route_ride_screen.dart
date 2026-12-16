@@ -652,6 +652,11 @@ class _RouteRideScreenState extends State<RouteRideScreen>
         ),
       ),
       Positioned(left: 8, top: 8, right: 124, child: _chase()),
+      ValueListenableBuilder(
+        valueListenable: trainer.paused,
+        builder: (context, paused, _) =>
+            paused ? PausedSign(trainer: trainer) : const SizedBox.shrink(),
+      ),
       Positioned(
         left: 8,
         right: 8,

@@ -342,7 +342,13 @@ class _RideScreenState extends State<RideScreen> {
                   child: Column(
                     children: [
                       LinkStatus(trainer: trainer, recorder: _recorder),
-                      Expanded(child: wide ? _sideways() : _upright()),
+                      Expanded(
+                        child: ValueListenableBuilder(
+                          valueListenable: trainer.paused,
+                          builder: (context, paused, _) =>
+                              wide ? _sideways(paused) : _upright(paused),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -375,77 +381,87 @@ class _RideScreenState extends State<RideScreen> {
           ),
   );
 
-  /// The sign stands beside the road, above the controls.
-  Widget get _sign => Align(
-    alignment: Alignment.bottomRight,
-    child: Padding(
-      padding: const EdgeInsets.only(right: 20, bottom: 4),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: SlopeSign(trainer: trainer),
-      ),
-    ),
-  );
-
-  /// The workout panel, shrunk if need be, or else the slope sign.
+  /// The workout panel, shrunk if need be, or else only the road.
   Widget get _middle {
     final runner = _runner;
-    if (runner == null) return _sign;
-    return Column(
-      children: [
-        Expanded(
-          flex: 3,
-          child: LayoutBuilder(
-            builder: (context, box) => FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.topCenter,
-              child: SizedBox(
-                width: box.maxWidth,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: WorkoutPanel(runner),
-                ),
-              ),
-            ),
+    if (runner == null) return const SizedBox.expand();
+    return LayoutBuilder(
+      builder: (context, box) => FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.topCenter,
+        child: SizedBox(
+          width: box.maxWidth,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: WorkoutPanel(runner),
           ),
         ),
-        if (runner.done) Expanded(flex: 2, child: _sign),
-      ],
+      ),
     );
   }
+
+  /// Fades what is behind the word Paused, while it is shown.
+  Widget _withPause(bool paused, Widget child) => Stack(
+    fit: StackFit.expand,
+    children: [
+      IgnorePointer(
+        ignoring: paused,
+        child: Opacity(opacity: paused ? 0.15 : 1, child: child),
+      ),
+      if (paused) PausedSign(trainer: trainer),
+    ],
+  );
 
   Widget get _controls =>
       RideControls(trainer: trainer, onEnd: _confirmEnd, runner: _runner);
 
-  Widget _upright() => LayoutBuilder(
+  Widget _upright(bool paused) => LayoutBuilder(
     builder: (context, box) => Column(
       children: [
-        SizedBox(
-          width: box.maxWidth - 24,
-          height: min(
-            (box.maxWidth - 24) / PowerGauge.size.aspectRatio,
-            box.maxHeight * (_led ? 0.42 : 0.48),
+        Expanded(
+          child: _withPause(
+            paused,
+            Column(
+              children: [
+                SizedBox(
+                  width: box.maxWidth - 24,
+                  height: min(
+                    (box.maxWidth - 24) / PowerGauge.size.aspectRatio,
+                    box.maxHeight *
+                        (_led
+                            ? 0.42
+                            // A short screen needs the room for the buttons.
+                            : box.maxHeight < 700
+                            ? 0.35
+                            : 0.46),
+                  ),
+                  child: _gauge,
+                ),
+                _offerFtp,
+                _Numbers(trainer: trainer),
+                Expanded(child: _middle),
+              ],
+            ),
           ),
-          child: _gauge,
         ),
-        _offerFtp,
-        _Numbers(trainer: trainer),
-        Expanded(child: _middle),
         _controls,
       ],
     ),
   );
 
-  Widget _sideways() => Row(
+  Widget _sideways(bool paused) => Row(
     children: [
       Expanded(
-        child: Column(
-          children: [
-            Expanded(child: SizedBox.expand(child: _gauge)),
-            _offerFtp,
-            _Numbers(trainer: trainer),
-            const SizedBox(height: 8),
-          ],
+        child: _withPause(
+          paused,
+          Column(
+            children: [
+              Expanded(child: SizedBox.expand(child: _gauge)),
+              _offerFtp,
+              _Numbers(trainer: trainer),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
       Expanded(
@@ -532,7 +548,8 @@ class _Title extends StatelessWidget {
       builder: (context, _) {
         if (!recorder.hasRide) return Text(name);
         final time = formatDuration(trainer.movingTime.value);
-        if (trainer.paused.value) return Text('Paused $time');
+        // The middle of the screen says it, in large letters.
+        if (trainer.paused.value) return const SizedBox.shrink();
         return Row(
           mainAxisSize: MainAxisSize.min,
           spacing: 8,
@@ -635,7 +652,7 @@ class _Metric<T> extends StatelessWidget {
           ),
           Text(
             unit,
-            style: const TextStyle(color: Color(0xffc9c6e8), fontSize: 13),
+            style: const TextStyle(color: Color(0xffc9c6e8), fontSize: 17),
           ),
         ],
       ),

@@ -5,12 +5,13 @@ import 'package:material_ui/material_ui.dart';
 import '../trainer/trainer_controller.dart';
 import '../workouts/workout_runner.dart';
 import 'effort.dart';
+import 'format.dart';
 
 const _red = Color(0xffff5a5f);
 const _key = Color(0xff24274d);
 
-/// One wide bar to pause, with less steep and steeper beside it: along the
-/// bottom, within reach of a thumb.
+/// The buttons of a ride, along the bottom within reach of a thumb: the slope
+/// with flatter and steeper beside it, and one wide bar to pause.
 class RideControls extends StatelessWidget {
   const RideControls({
     super.key,
@@ -42,70 +43,108 @@ class RideControls extends StatelessWidget {
       ]),
       builder: (context, _) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 22),
-        child: Row(
-          spacing: 12,
-          children: trainer.paused.value ? _paused() : _riding(),
-        ),
+        child: trainer.paused.value
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 12,
+                children: _paused(),
+              )
+            : _riding(),
       ),
     );
   }
 
   /// Resume or End. The ride records by itself, so there is nothing to start.
   List<Widget> _paused() => [
-    Expanded(
-      flex: 3,
-      child: _Bar(
-        label: 'Resume',
-        icon: Icons.play_arrow,
-        colors: const [Color(0xff3fc998), Color(0xff178a65)],
-        onPressed: () => trainer.paused.value = false,
-      ),
+    _Bar(
+      label: 'Resume',
+      icon: Icons.play_arrow,
+      colors: const [Color(0xff3fc998), Color(0xff178a65)],
+      onPressed: () => trainer.paused.value = false,
     ),
-    Expanded(
-      flex: 2,
-      child: _Bar(label: 'End ride', icon: Icons.stop, onPressed: onEnd),
-    ),
+    _Bar(label: 'End ride', icon: Icons.stop, onPressed: onEnd),
   ];
 
-  List<Widget> _riding() {
-    final ready = trainer.link.value == LinkState.connected;
+  Widget _riding() {
     final workout = runner == null || runner!.done ? null : runner;
+    final pause = _Bar(
+      label: 'Pause',
+      icon: Icons.pause,
+      colors: const [Color(0xff3a3e75), _key],
+      onPressed: () => trainer.paused.value = true,
+    );
+    if (!slopeButtons) return pause;
+    if (workout != null) {
+      return Row(
+        spacing: 12,
+        children: [
+          _adjust('Easier', -1, workout),
+          Expanded(child: pause),
+          _adjust('Harder', 1, workout),
+        ],
+      );
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 10,
+      children: [_slope(), pause],
+    );
+  }
+
+  /// How steep the road is, between the two buttons that change it.
+  Widget _slope() {
+    final ready = trainer.link.value == LinkState.connected;
     final slope = trainer.slope.value;
-    final pause = Expanded(
-      child: _Bar(
-        label: 'Pause',
-        icon: Icons.pause,
-        colors: const [Color(0xff3a3e75), _key],
-        onPressed: () => trainer.paused.value = true,
+    Widget key(String label, IconData icon, double? by) => _Key(
+      label: label,
+      width: 96,
+      height: 64,
+      repeats: true,
+      onPressed: ready && by != null ? () => trainer.changeSlope(by) : null,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 28),
+            Text(
+              label,
+              textScaler: TextScaler.noScaling,
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
       ),
     );
-    if (!slopeButtons) return [pause];
-    if (workout != null) {
-      return [
-        _adjust('Easier', -1, workout),
-        pause,
-        _adjust('Harder', 1, workout),
-      ];
-    }
-    return [
-      _Key(
-        label: 'Less steep',
-        repeats: true,
-        onPressed: ready && slope > TrainerController.minSlope
-            ? () => trainer.changeSlope(-TrainerController.slopeStep)
-            : null,
-        child: const Icon(Icons.remove, size: 32),
+    return Container(
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: const Color(0xd9171a3a),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: const Color(0x1fffffff)),
       ),
-      pause,
-      _Key(
-        label: 'Steeper',
-        repeats: true,
-        onPressed: ready && slope < TrainerController.maxSlope
-            ? () => trainer.changeSlope(TrainerController.slopeStep)
-            : null,
-        child: const Icon(Icons.add, size: 32),
+      child: Row(
+        children: [
+          key(
+            'Flatter',
+            Icons.remove,
+            slope > TrainerController.minSlope
+                ? -TrainerController.slopeStep
+                : null,
+          ),
+          Expanded(child: SlopeReadout(trainer: trainer)),
+          key(
+            'Steeper',
+            Icons.add,
+            slope < TrainerController.maxSlope
+                ? TrainerController.slopeStep
+                : null,
+          ),
+        ],
       ),
-    ];
+    );
   }
 
   /// Five percent at a time. The fitness test cannot be bent.
@@ -213,11 +252,15 @@ class _Key extends StatefulWidget {
     required this.onPressed,
     required this.child,
     this.repeats = false,
+    this.width = 60,
+    this.height = _Bar.height,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final Widget child;
+  final double width;
+  final double height;
 
   /// Whether holding it down presses it again and again.
   final bool repeats;
@@ -264,8 +307,8 @@ class _KeyState extends State<_Key> {
             onLongPressEnd: repeats ? (_) => _release() : null,
             onLongPressCancel: repeats ? _release : null,
             child: SizedBox(
-              width: 60,
-              height: _Bar.height,
+              width: widget.width,
+              height: widget.height,
               child: Material(
                 color: _key,
                 shape: const RoundedRectangleBorder(
@@ -294,62 +337,117 @@ class _KeyState extends State<_Key> {
   }
 }
 
-/// The slope, on a road sign in the color of the climb. Tapping it flattens
-/// the road.
-class SlopeSign extends StatelessWidget {
-  const SlopeSign({super.key, required this.trainer});
+/// The slope in figures, in the color of the climb. Tapping it flattens the
+/// road.
+class SlopeReadout extends StatelessWidget {
+  const SlopeReadout({super.key, required this.trainer});
 
   final TrainerController trainer;
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([trainer.slope, trainer.link]),
-      builder: (context, _) {
-        final slope = trainer.slope.value;
-        return Tooltip(
-          message: 'Flat road',
-          child: Semantics(
-            button: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: trainer.link.value == LinkState.connected
-                  ? () => trainer.setSlope(0)
-                  : null,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 6,
+    final slope = trainer.slope.value;
+    return Tooltip(
+      message: 'Flat road',
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: trainer.link.value == LinkState.connected
+              ? () => trainer.setSlope(0)
+              : null,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${slope.toStringAsFixed(1)} %',
+                  style: TextStyle(
+                    color: slopeColor(slope),
+                    fontSize: 32,
+                    height: 1.1,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const Text(
+                  'slope',
+                  style: TextStyle(color: Color(0xffc9c6e8), fontSize: 15),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Says across the middle of the screen that the ride is paused.
+class PausedSign extends StatelessWidget {
+  const PausedSign({super.key, required this.trainer});
+
+  final TrainerController trainer;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: ColoredBox(
+        color: const Color(0x8c07051a),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: ListenableBuilder(
+                listenable: Listenable.merge([
+                  trainer.movingTime,
+                  trainer.distanceMeters,
+                ]),
+                builder: (context, _) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 104,
+                      height: 104,
+                      decoration: const BoxDecoration(
+                        color: Color(0xe62b2650),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.pause_rounded,
+                        size: 64,
+                        color: Colors.white,
+                      ),
                     ),
-                    decoration: BoxDecoration(
-                      color: slopeColor(slope),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${slope.toStringAsFixed(1)} %',
-                      style: const TextStyle(
-                        color: Color(0xff101418),
-                        fontSize: 30,
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Paused',
+                      style: TextStyle(
+                        fontSize: 72,
+                        height: 1.05,
                         fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${formatDuration(trainer.movingTime.value)} · '
+                      '${formatKm(trainer.distanceMeters.value)} km',
+                      style: const TextStyle(
+                        fontSize: 28,
+                        color: Color(0xffc9c6e8),
                         fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
-                  ),
-                  const SizedBox(
-                    width: 5,
-                    height: 30,
-                    child: ColoredBox(color: Color(0xff8b8f99)),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
