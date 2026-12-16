@@ -51,12 +51,16 @@ void main() {
         },
         identity: _identity,
       ),
-      drawing: Drawing(
-        roads: osrmRoads(),
-        heights: openMeteoHeights(),
-        search: openMeteoPlaces,
-        map: mapLibreMap,
-      ),
+      // Route drawing leans on a volunteer-run server, so the version for
+      // everybody (`--dart-define=PUBLIC=true`) goes without it.
+      drawing: const bool.fromEnvironment('PUBLIC')
+          ? null
+          : Drawing(
+              roads: osrmRoads(),
+              heights: openMeteoHeights(),
+              search: openMeteoPlaces,
+              map: mapLibreMap,
+            ),
       keepAwake: (on) => WakelockPlus.toggle(enable: on),
     ),
   );
