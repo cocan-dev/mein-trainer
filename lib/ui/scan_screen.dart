@@ -8,6 +8,7 @@ import '../heart_rate/heart_rate_monitor.dart';
 import '../rides/ride.dart';
 import '../rides/ride_exporter.dart';
 import '../rides/ride_store.dart';
+import '../routes/race.dart';
 import '../routes/route_ride.dart';
 import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
@@ -43,6 +44,7 @@ class ScanScreen extends StatefulWidget {
     required this.visible,
     required this.workout,
     required this.route,
+    this.race,
     required this.onPlanOver,
   });
 
@@ -65,6 +67,9 @@ class ScanScreen extends StatefulWidget {
 
   /// To be ridden next, or null.
   final NamedRoute? route;
+
+  /// The rules [route] is to be raced by; null rides it without racing.
+  final RaceRules? race;
 
   /// The workout or route was ridden, or the rider changed their mind.
   final VoidCallback onPlanOver;
@@ -161,7 +166,9 @@ class _ScanScreenState extends State<ScanScreen> {
   void didUpdateWidget(ScanScreen old) {
     super.didUpdateWidget(old);
     if (!_planned ||
-        (widget.workout == old.workout && widget.route == old.route)) {
+        (widget.workout == old.workout &&
+            widget.route == old.route &&
+            widget.race == old.race)) {
       return;
     }
     if (_connectingTo != null) return;
@@ -309,6 +316,7 @@ class _ScanScreenState extends State<ScanScreen> {
         builder: (_) => switch (widget.route) {
           final route? => RouteRideScreen(
             route: route,
+            race: widget.race,
             trainer: widget.trainer,
             heartRate: widget.heartRate,
             store: widget.store,
@@ -376,7 +384,11 @@ class _ScanScreenState extends State<ScanScreen> {
     final cards = [
       if (widget.workout case final workout?)
         _plan(Icons.fitness_center, workout.name),
-      if (widget.route case final route?) _plan(Icons.terrain, route.name),
+      if (widget.route case final route?)
+        _plan(
+          widget.race == null ? Icons.terrain : Icons.flag,
+          widget.race == null ? route.name : 'race on ${route.name}',
+        ),
       // Only until it is filled in: after that it lives behind the button.
       ListenableBuilder(
         listenable: widget.library,

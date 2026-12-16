@@ -4,6 +4,7 @@ import '../drawing/drawn_route.dart';
 import '../routes/famous_routes.dart';
 import '../routes/own_routes.dart';
 import '../routes/pick_gpx.dart';
+import '../routes/race.dart';
 import '../routes/route_ride.dart';
 import '../routes/route_store.dart';
 import '../settings/settings_store.dart';
@@ -11,6 +12,7 @@ import 'draw_route_screen.dart';
 import 'effort.dart';
 import 'route_map.dart';
 import 'route_profile.dart';
+import 'race_sheet.dart';
 import 'route_sheet.dart';
 
 /// The Routes tab: the rider's own routes and the famous ones.
@@ -33,7 +35,9 @@ class RoutesScreen extends StatefulWidget {
 
   /// Whether the tab is the one on screen.
   final bool visible;
-  final void Function(NamedRoute) onStart;
+
+  /// The route is to be ridden, as a race when there are rules.
+  final void Function(NamedRoute, RaceRules?) onStart;
 
   /// Without it, routes cannot be drawn.
   final Drawing? drawing;
@@ -369,7 +373,10 @@ class _RoutesScreenState extends State<RoutesScreen> {
     if (!mounted) return;
     switch (choice) {
       case RouteChoice.ride:
-        widget.onStart(route);
+        widget.onStart(route, null);
+      case RouteChoice.race:
+        final rules = await showRaceRules(context, route);
+        if (rules != null && mounted) widget.onStart(route, rules);
       case RouteChoice.change:
         await _draw(route);
       case RouteChoice.delete:

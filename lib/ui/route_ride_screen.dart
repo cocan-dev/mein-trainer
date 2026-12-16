@@ -9,6 +9,7 @@ import '../rides/ride.dart';
 import '../rides/ride_exporter.dart';
 import '../rides/ride_recorder.dart';
 import '../rides/ride_store.dart';
+import '../routes/race.dart';
 import '../routes/route_ride.dart';
 import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
@@ -21,6 +22,7 @@ import 'effort.dart';
 import 'end_ride.dart';
 import 'format.dart';
 import 'link_status.dart';
+import 'race_overlays.dart';
 import 'ride_art.dart';
 import 'ride_controls.dart';
 import 'rider_art.dart';
@@ -47,7 +49,15 @@ class RouteRideScreen extends StatefulWidget {
     required this.settings,
     required this.keepAwake,
     this.weather,
+    this.race,
+    this.buildRace,
   });
+
+  /// The rules to race by; null is an ordinary ride.
+  final RaceRules? race;
+
+  /// Lines up a race of its own, for tests and the preview.
+  final Race Function(RaceRules rules)? buildRace;
 
   /// Where on the route a ride begins; more than zero only to look at a part of
   /// it in the preview.
@@ -76,7 +86,12 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     trainer,
     widget.store,
     heartRate: widget.heartRate.bpm,
-    label: (kind: RideKind.route, name: widget.route.name),
+    label: (
+      kind: RideKind.route,
+      name: widget.race == null
+          ? widget.route.name
+          : 'Race · ${widget.route.name}',
+    ),
   );
   late final _track = widget.route.track;
   late final _map = RouteMapImage(_track);
@@ -90,6 +105,16 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   Timer? _newsTimer;
 
   RouteRide? _ride;
+
+  /// The same ride, when it is a race.
+  Race? get _race => switch (_ride) {
+    final Race race => race,
+    _ => null,
+  };
+
+  /// A race runs on by the clock, whether the rider pedals or not.
+  Timer? _raceTimer;
+  DateTime? _racedAt;
   RiderChoice _choice = const RiderChoice();
   int? _ftp;
   int? _maxHeartRate;
@@ -152,6 +177,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     trainer.distanceMeters.removeListener(_onDistance);
     trainer.paused.removeListener(_onPause);
     _newsTimer?.cancel();
+    _raceTimer?.cancel();
     _weatherTimer?.cancel();
     _tvTimer?.cancel();
     _tv?.endRide();
@@ -185,14 +211,32 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     // The ride records itself. Starting it sets the distance back to nothing.
     _recorder.start();
     _counted = 0;
-    final ride = RouteRide(
-      _track,
-      startAt: RouteRideScreen.startAt,
-      // The rider, and about nine kilos of bike.
-      massKg: (profile?.weightKg ?? 75) + 9,
-      ftp: ftp,
-      best: best ?? const [],
-    );
+    // The rider, and about nine kilos of bike.
+    final massKg = (profile?.weightKg ?? 75) + 9;
+    final ride = switch (widget.race) {
+      null => RouteRide(
+        _track,
+        startAt: RouteRideScreen.startAt,
+        massKg: massKg,
+        ftp: ftp,
+        best: best ?? const [],
+      ),
+      final rules =>
+        widget.buildRace?.call(rules) ??
+            Race(
+              _track,
+              rules,
+              startAt: RouteRideScreen.startAt,
+              massKg: massKg,
+              rivals: raceField(ftp: ftp, startAt: RouteRideScreen.startAt),
+            ),
+    };
+    if (ride is Race) {
+      _raceTimer = Timer.periodic(
+        const Duration(milliseconds: 250),
+        (_) => _raceStep(),
+      );
+    }
     setState(() {
       _ride = ride;
       _ftp = ftp;
@@ -272,6 +316,12 @@ class _RouteRideScreenState extends State<RouteRideScreen>
 
   List<String> _chaseWords() {
     final ride = _ride!;
+    if (ride is Race) {
+      return [
+        '${ordinal(ride.place)} of ${ride.riders}',
+        if (ride.draft case final draft?) 'Drafting · ${draft.left.ceil()} s',
+      ];
+    }
     final behind = ride.behind?.round();
     final next = ride.next;
     return [
@@ -317,17 +367,21 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     final ride = _ride;
     if (ride == null || _ending) return;
     final weather = ride.finished ? null : _felt;
-    trainer.setHeadwind(
-      weather == null
-          ? 0
-          : weather.against(_track.heading(ride.distance)) * Weather.atRider,
-    );
+    var wind = weather == null
+        ? 0.0
+        : weather.against(_track.heading(ride.distance)) * Weather.atRider;
+    // Sitting behind somebody takes some of the air away, more when closer.
+    if (_race?.draft case final draft?) {
+      wind -= 4 + 8 * (1 - draft.gap / Race.zone);
+    }
+    trainer.setHeadwind(wind);
   }
 
   void _onPause() => _movedAt = null;
 
   /// The trainer says how far the wheel has gone; the route goes that far on.
   void _onDistance() {
+    if (_race != null) return;
     final total = trainer.distanceMeters.value;
     final meters = total - _counted;
     _counted = total;
@@ -347,10 +401,44 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     _figuresChanged.value++;
   }
 
+  /// Moves a race on by the time that has passed and the road covered in it.
+  void _raceStep() {
+    final race = _race!;
+    final total = trainer.distanceMeters.value;
+    if (trainer.paused.value || _ending) {
+      _racedAt = null;
+      _counted = total;
+      return;
+    }
+    final now = trainer.now();
+    final since = _racedAt;
+    _racedAt = now;
+    final meters = total - _counted;
+    _counted = total;
+    final seconds = since == null
+        ? 0.0
+        : min(2.0, now.difference(since).inMicroseconds / 1e6);
+    final before = race.time;
+    final news = race.advance(meters, seconds);
+    if (race.time == before) return;
+    _movedAt = now;
+    if (news != null) _announce(news);
+    _followSlope();
+    if (_still) _show(0);
+    _figuresChanged.value++;
+    if (race.finished) {
+      _raceTimer?.cancel();
+      setState(() {});
+    }
+  }
+
   /// Sets the trainer to the slope under the wheels.
   void _followSlope() {
     final ride = _ride!;
-    final grade = ride.finished ? 0.0 : _track.grade(ride.distance);
+    // In the penalty box the pedals should be as light as they get.
+    final grade = ride.finished || _race?.serving != null
+        ? 0.0
+        : _track.grade(ride.distance);
     const step = TrainerController.slopeStep;
     final wanted = ((grade / step).round() * step).clamp(
       TrainerController.minSlope,
@@ -382,20 +470,29 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   void _show(double dt) {
     final ride = _ride!;
     final kmh = trainer.speed.value ?? 0;
-    final moving = !trainer.paused.value && kmh > 0 && !ride.finished;
+    final race = _race;
+    final moving =
+        !trainer.paused.value &&
+        kmh > 0 &&
+        !ride.finished &&
+        race?.serving == null;
+    // In a race the others ride on while this rider stands.
+    final othersMove = race == null
+        ? moving
+        : !trainer.paused.value && race.time > 0 && !ride.finished;
     final ease = dt == 0 ? 1.0 : min(1.0, dt * 2);
     final since = _movedAt;
-    final ahead = !moving || since == null || dt == 0
+    final ahead = !othersMove || since == null || dt == 0
         ? 0.0
         : min(1.0, trainer.now().difference(since).inMicroseconds / 1e6);
 
-    double follow(double shown, double at, double metresPerSecond) {
-      final target = at + metresPerSecond * ahead;
-      final next = shown + (moving ? metresPerSecond * dt : 0);
+    double follow(double shown, double at, double metresPerSecond, bool going) {
+      final target = at + (going ? metresPerSecond * ahead : 0);
+      final next = shown + (going ? metresPerSecond * dt : 0);
       return min(_track.length, next + (target - next) * ease);
     }
 
-    _shown = follow(_shown, ride.distance, kmh / 3.6);
+    _shown = follow(_shown, ride.distance, kmh / 3.6, moving);
     var i = 0;
     for (final other in _motion.others) {
       if (other.faded) {
@@ -406,9 +503,11 @@ class _RouteRideScreenState extends State<RouteRideScreen>
           other.distance,
           rival.distance,
           ride.speedOf(rival),
+          othersMove,
         );
       }
     }
+    if (race != null) _showRace(race);
     final rpm = moving ? (trainer.cadence.value ?? 0) : 0;
     final wanted = poseFor(
       watts: trainer.power.value ?? 0,
@@ -427,8 +526,29 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     );
   }
 
+  /// Tells the road view whose zone to paint and where the box stands.
+  void _showRace(Race race) {
+    _motion.box = race.serving != null ? race.distance + 4 : race.nextBox;
+    _motion.zone = null;
+    if (race.out || race.finished || race.serving != null) return;
+    final draft = race.draft;
+    var of = draft?.rival;
+    if (of == null) {
+      final next = race.next;
+      if (next != null && next.distance - race.distance < 60) of = next;
+    }
+    if (of == null) return;
+    _motion.zone = (
+      of: _motion.others[race.rivals.indexOf(of)],
+      length: Race.zone,
+      color: draftColor(draft),
+      inside: draft != null,
+    );
+  }
+
   /// Keeps this ride's times if it beat the best one.
   Future<void> _keepBest() async {
+    if (_race != null) return;
     final best = _ride?.newBest;
     if (best == null) return;
     try {
@@ -467,51 +587,60 @@ class _RouteRideScreenState extends State<RouteRideScreen>
       },
       child: Scaffold(
         backgroundColor: _panel,
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final wide = box.maxWidth > box.maxHeight;
-              final controls = RideControls(
-                trainer: trainer,
-                onEnd: _confirmEnd,
-                slopeButtons: false,
-              );
-              if (wide) {
-                return Row(
-                  children: [
-                    Expanded(child: _view()),
-                    SizedBox(
-                      width: min(360, box.maxWidth * 0.45),
-                      child: Column(
-                        children: [
-                          _top(),
-                          Expanded(child: _profile()),
-                          _numbers(),
-                          controls,
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              }
-              return Column(
-                children: [
-                  _top(),
-                  Expanded(child: _view()),
-                  SizedBox(
-                    height: (box.maxHeight * 0.15).clamp(96, 132),
-                    child: _profile(),
-                  ),
-                  _numbers(),
-                  controls,
-                ],
-              );
-            },
-          ),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            _riding(),
+            if (_race case final race? when race.finished)
+              RaceResults(race: race, onDone: _confirmEnd),
+          ],
         ),
       ),
     );
   }
+
+  Widget _riding() => SafeArea(
+    child: LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth > box.maxHeight;
+        final controls = RideControls(
+          trainer: trainer,
+          onEnd: _confirmEnd,
+          slopeButtons: false,
+        );
+        if (wide) {
+          return Row(
+            children: [
+              Expanded(child: _view()),
+              SizedBox(
+                width: min(360, box.maxWidth * 0.45),
+                child: Column(
+                  children: [
+                    _top(),
+                    Expanded(child: _profile()),
+                    _numbers(),
+                    controls,
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+        return Column(
+          children: [
+            _top(),
+            Expanded(child: _view()),
+            SizedBox(
+              height: (box.maxHeight * 0.15).clamp(96, 132),
+              child: _profile(),
+            ),
+            _numbers(),
+            controls,
+          ],
+        );
+      },
+    ),
+  );
 
   /// The slope, the time and what is left.
   Widget _top() => SizedBox(
@@ -555,18 +684,22 @@ class _RouteRideScreenState extends State<RouteRideScreen>
                       formatDuration(
                         Duration(seconds: (ride?.time ?? 0).floor()),
                       ),
-                      !_recorder.recording.value
-                          ? 'ride time'
-                          : trainer.paused.value
+                      trainer.paused.value
                           ? 'paused'
+                          : ride is Race
+                          ? 'race'
+                          : !_recorder.recording.value
+                          ? 'ride time'
                           : '● recording',
                     ),
                   ),
                   Expanded(
-                    child: _fact(
-                      '${((_track.length - distance) / 1000).toStringAsFixed(1)} km',
-                      '${_track.ascentLeft(distance).round()} m to climb',
-                    ),
+                    child: ride is Race
+                        ? _fact(ordinal(ride.place), 'of ${ride.riders}')
+                        : _fact(
+                            '${((_track.length - distance) / 1000).toStringAsFixed(1)} km',
+                            '${_track.ascentLeft(distance).round()} m to climb',
+                          ),
                   ),
                 ],
               );
@@ -649,7 +782,10 @@ class _RouteRideScreenState extends State<RouteRideScreen>
           ),
         ),
       ),
-      Positioned(left: 8, top: 8, right: 124, child: _chase()),
+      if (_race case final race?)
+        RaceOverlay(race: race, changed: _figuresChanged)
+      else
+        Positioned(left: 8, top: 8, right: 124, child: _chase()),
       ValueListenableBuilder(
         valueListenable: trainer.paused,
         builder: (context, paused, _) =>
@@ -691,7 +827,8 @@ class _RouteRideScreenState extends State<RouteRideScreen>
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: _weatherCard(),
+                // A race needs the room for its own words.
+                child: _race == null ? _weatherCard() : const SizedBox.shrink(),
               ),
             ),
             LinkStatus(trainer: trainer, recorder: _recorder),

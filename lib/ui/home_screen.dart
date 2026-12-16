@@ -9,6 +9,7 @@ import '../rides/ride_exporter.dart';
 import '../rides/ride_store.dart';
 import '../routes/pick_gpx.dart';
 import '../routes/route_store.dart';
+import '../routes/race.dart';
 import '../routes/route_ride.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
@@ -61,6 +62,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Picked on the Workouts or the Routes tab, waiting for the trainer.
   Workout? _workout;
   NamedRoute? _route;
+  RaceRules? _race;
 
   @override
   void initState() {
@@ -82,8 +84,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _tab = 0;
   });
 
-  void _ride(NamedRoute route) => setState(() {
+  void _ride(NamedRoute route, RaceRules? race) => setState(() {
     _route = route;
+    _race = race;
     _workout = null;
     _tab = 0;
   });
@@ -135,6 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onOpenRide: _openRide,
                 workout: _workout,
                 route: _route,
+                race: _race,
                 onPlanOver: _forgetPlan,
               ),
             ),

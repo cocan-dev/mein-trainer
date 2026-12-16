@@ -10,7 +10,7 @@ import 'format.dart';
 import 'route_profile.dart';
 
 /// What the rider chose to do with the route they looked at.
-enum RouteChoice { ride, change, delete }
+enum RouteChoice { ride, race, change, delete }
 
 /// Shows [route] with its hills and figures. Null when the rider only looked.
 Future<RouteChoice?> showRoute(
@@ -174,6 +174,20 @@ class _RouteSheetState extends State<_RouteSheet> {
               onPressed: () => choose(RouteChoice.ride),
               icon: const Icon(Icons.play_arrow, size: 28),
               label: const Text('Start ride'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(56),
+                textStyle: const TextStyle(
+                  fontFamily: 'Outfit',
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onPressed: () => choose(RouteChoice.race),
+              icon: const Icon(Icons.flag_outlined),
+              label: const Text('Race'),
             ),
             if (widget.own) ...[
               const SizedBox(height: 12),
