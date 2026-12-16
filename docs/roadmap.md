@@ -129,6 +129,8 @@ Left until the whole app is built.
 - TV: with the TV off, tap "Show on TV" on the phone and ride a route. The TV comes on by itself and follows
   the ride, a pause shows on it, and ending the ride brings back its waiting screen.
 - TV: switch the TV off in the middle of a ride. The ride goes on as if nothing happened.
+- The new look, from the saddle: the numbers, Flatter and Steeper, and the word Paused can be read and pressed
+  while riding.
 
 ## Riding with a TV
 
@@ -139,6 +141,8 @@ Left until the whole app is built.
 
 ## Polish, at the end
 
+- A design pass through the whole phone app: home screen in the look of the ride, labelled slope buttons, a clear
+  pause, a route shown before it starts, named rides with a picture of the effort. *(done, 2026-12-16)*
 - Connection errors in plain words: short, say what to do, with the technical text tucked away. *(done)*
 - Try again by itself before showing an error. Android sometimes gives up on the first attempt
   (error 147, "connection timed out"); a second attempt works. *(done)*
