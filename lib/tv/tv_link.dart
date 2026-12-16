@@ -169,12 +169,17 @@ class TvLink {
     }
   }
 
+  /// Lets go of the TV and closes the app on it. A connection that merely
+  /// drops leaves the app open, to wait for the phone.
   void stop() {
     _turn++;
     _tell(const TvRideEnd());
     unawaited(_socket?.close());
     _socket = null;
     status.value = TvStatus.off;
+    if (_address case final address?) {
+      unawaited(_ask(address, '/close', const Duration(seconds: 5)));
+    }
   }
 
   /// Tells the TV how close the rider is to riding. Safe to call often.

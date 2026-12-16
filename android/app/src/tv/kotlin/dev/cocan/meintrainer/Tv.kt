@@ -21,7 +21,13 @@ import kotlin.concurrent.thread
 class TvActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = this
         startForegroundService(Intent(this, WakeService::class.java))
+    }
+
+    override fun onDestroy() {
+        if (current === this) current = null
+        super.onDestroy()
     }
 
     override fun onResume() {
@@ -37,6 +43,9 @@ class TvActivity : FlutterActivity() {
     companion object {
         @Volatile
         var onScreen = false
+
+        /** Only touched on the main thread. */
+        var current: TvActivity? = null
     }
 }
 
@@ -51,7 +60,8 @@ class BootReceiver : BroadcastReceiver() {
 
 /**
  * Answers the phone also while the TV is off: `/hello` says who is here, and
- * `/wake` switches the screen on and opens the app.
+ * `/wake` switches the screen on and opens the app, and `/close` puts the app
+ * away again.
  */
 class WakeService : Service() {
     private var server: ServerSocket? = null
@@ -96,7 +106,7 @@ class WakeService : Service() {
                 it.soTimeout = 3000
                 val request = it.getInputStream().bufferedReader()
                 val path = request.readLine()?.split(' ')?.getOrNull(1)
-                if (path != "/hello" && path != "/wake") return
+                if (path != "/hello" && path != "/wake" && path != "/close") return
                 while (!request.readLine().isNullOrEmpty()) { /* headers */ }
                 if (path == "/wake") {
                     @Suppress("DEPRECATION")
@@ -106,6 +116,7 @@ class WakeService : Service() {
                     ).acquire(15_000)
                     open()
                 }
+                if (path == "/close") close()
                 val body = "mein-trainer-tv"
                 it.getOutputStream().write(
                     "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body"
@@ -131,6 +142,17 @@ class WakeService : Service() {
             for (after in 1500L..12_000L step 750L) {
                 main.postDelayed({ if (!TvActivity.onScreen) start() }, after)
             }
+        }
+    }
+
+    /**
+     * Leaves the TV to whatever was on before. The app stays in memory, so the
+     * next ride opens at once.
+     */
+    private fun close() {
+        main.post {
+            main.removeCallbacksAndMessages(null)
+            if (TvActivity.onScreen) TvActivity.current?.moveTaskToBack(true)
         }
     }
 

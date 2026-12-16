@@ -147,6 +147,21 @@ void main() {
       await _until(() => link.status.value == TvStatus.connected);
     });
 
+    test('stopping closes the app on the TV', () async {
+      await link.show();
+      link.stop();
+      await _until(() => tv.asked.contains('/close'));
+      expect(link.status.value, TvStatus.off);
+    });
+
+    test('a TV that drops out is not told to close', () async {
+      await link.show();
+      await _until(() => tv.sockets.length == 1);
+      await tv.sockets.single.close();
+      await _until(() => tv.sockets.length == 2);
+      expect(tv.asked, isNot(contains('/close')));
+    });
+
     test('a TV on another network is reached by its address', () async {
       final far = TvLink(
         remembered: () async => null,
