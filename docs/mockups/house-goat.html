@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Col du Sofa: four house goats</title>
+<style>
+  @font-face { font-family: Outfit; src: url('../../assets/fonts/Outfit.ttf'); }
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0b0c1a; color: #fff; font-family: Outfit, system-ui, sans-serif; padding: 18px 12px 60px; }
+  main { max-width: 1040px; margin: 0 auto; }
+  h1 { font-size: 24px; margin-bottom: 4px; }
+  h2 { font-size: 20px; margin-bottom: 2px; }
+  p { color: #c9c6e8; font-size: 15px; line-height: 1.45; }
+  section { background: #171936; border-radius: 20px; padding: 16px; margin-top: 16px; }
+  .parts { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; margin-top: 14px; }
+  figure { text-align: center; font-size: 12px; color: #9e9ac2; }
+  figure svg { display: block; margin: 0 auto 6px; max-width: 100%; height: auto; }
+  .home { margin-top: 16px; border-radius: 22px; padding: 20px 10px; background: linear-gradient(160deg, #35506b, #1c2a3d);
+          display: grid; grid-template-columns: repeat(4, 1fr); justify-items: center; gap: 8px; max-width: 460px; }
+  .app { font-size: 12px; text-align: center; color: #fff; }
+  .app svg { display: block; margin: 0 auto 6px; }
+  text { font-family: Outfit, system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Four house goats</h1>
+  <p>For each one: the app icon big and small, the picture on the TV, and one joke inside the app.
+     Tell me a letter. You can also mix: “the goat from A with the joke from D”.</p>
+  <div id="designs"></div>
+  <section>
+    <h2>On your home screen</h2>
+    <p>Which one do you find first? Which one makes you smile?</p>
+    <div class="home" id="home"></div>
+  </section>
+</main>
+
+<script>
+const ink = '#241a3d', cream = '#f6ecd9', horn = '#c99b62', pink = '#e8a19a', mint = '#86e3cf';
+
+// A goat's face, drawn around (0,0), about 100 wide.
+function face(o = {}) {
+  const cap = o.cap ? `
+    <path d="M-31 -27 C-30 -58 30 -58 31 -27 Z" fill="${o.cap}" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M-33 -30 Q0 -40 33 -30 L33 -21 Q0 -31 -33 -21 Z" fill="#fff" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M-4 -49 C-5 -42 -5 -38 -5 -34 M5 -49 C6 -42 6 -38 5 -34" stroke="${ink}" stroke-width="2.4" fill="none"/>` : '';
+  const band = o.band ? `
+    <path d="M-30 -24 Q0 -35 30 -24 L29 -13 Q0 -24 -29 -13 Z" fill="${o.band}" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M37 -2 C43 7 43 13 37 13 C31 13 31 7 37 -2 Z" fill="#8fd3ff" stroke="${ink}" stroke-width="2"/>` : '';
+  const lids = o.bored ? `
+    <path d="M-28 -6 h19 v7 h-19 Z M9 -6 h19 v7 h-19 Z" fill="${cream}"/>
+    <path d="M-28 1 h19 M9 1 h19" stroke="${ink}" stroke-width="2.6" stroke-linecap="round"/>` : '';
+  const paper = o.paper ? `
+    <g transform="translate(8 52) rotate(14)">
+      <path d="M-6 -8 L40 -8 L40 46 L32 40 L24 47 L16 40 L8 47 L0 40 L-6 46 Z" fill="#fff" stroke="${ink}" stroke-width="2.4" stroke-linejoin="round"/>
+      <path d="M2 6 h29 M2 15 h22 M2 24 h27" stroke="#f2774b" stroke-width="3.4" stroke-linecap="round"/>
+    </g>` : '';
+  return `
+    <g stroke="${ink}" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-17 -32 C-24 -62 -48 -66 -58 -46 C-45 -50 -35 -43 -31 -22 Z" fill="${horn}"/>
+      <path d="M17 -32 C24 -62 48 -66 58 -46 C45 -50 35 -43 31 -22 Z" fill="${horn}"/>
+      <path d="M-29 -14 C-56 -24 -68 -6 -61 6 C-47 9 -35 3 -26 -2 Z" fill="${cream}"/>
+      <path d="M29 -14 C56 -24 68 -6 61 6 C47 9 35 3 26 -2 Z" fill="${cream}"/>
+      <path d="M-35 -8 C-49 -12 -54 -4 -52 1 C-44 2 -38 -1 -33 -3 Z" fill="${pink}" stroke="none"/>
+      <path d="M35 -8 C49 -12 54 -4 52 1 C44 2 38 -1 33 -3 Z" fill="${pink}" stroke="none"/>
+      <path d="M-10 50 C-12 66 -4 78 0 82 C4 78 12 66 10 50 Z" fill="#dccbaa"/>
+      <path d="M0 -38 C30 -38 36 -16 32 6 C29 26 25 40 20 50 C12 62 -12 62 -20 50 C-25 40 -29 26 -32 6 C-36 -16 -30 -38 0 -38 Z" fill="${cream}"/>
+      <path d="M-21 32 C-14 24 14 24 21 32 C22 52 12 58 0 58 C-12 58 -22 52 -21 32 Z" fill="#e9d5b7" stroke="none"/>
+      <circle cx="-18.5" cy="-1" r="10" fill="#f4c542"/>
+      <circle cx="18.5" cy="-1" r="10" fill="#f4c542"/>
+      <rect x="-26" y="-4" width="15" height="6.5" rx="3" fill="${ink}" stroke="none"/>
+      <rect x="11" y="-4" width="15" height="6.5" rx="3" fill="${ink}" stroke="none"/>
+      ${lids}
+      <path d="M-9 36 q3 -4 5 1 M9 36 q-3 -4 -5 1" fill="none" stroke-width="2.4"/>
+      <path d="${o.smile ? 'M-12 46 Q0 57 12 46' : 'M-11 48 Q0 50 11 48'}" fill="none" stroke-width="2.6"/>
+    </g>${cap}${band}${paper}`;
+}
+
+// A whole goat from the side, facing right, hooves on y = 0, about 100 wide.
+function goat(o = {}) {
+  const c = o.fill || cream;
+  return `
+    <g stroke="${ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M-28 -30 L-31 0 M-14 -28 L-13 0 M14 -28 L13 0 M28 -32 L31 0" fill="none" stroke-width="7"/>
+      <path d="M-28 -30 L-31 -3 M-14 -28 L-13 -3 M14 -28 L13 -3 M28 -32 L31 -3" fill="none" stroke="${c}" stroke-width="3"/>
+      <path d="M-34 -52 C-44 -60 -46 -70 -40 -72 C-36 -64 -32 -58 -26 -55 Z" fill="${c}"/>
+      <path d="M-34 -55 C-16 -62 12 -58 26 -62 C40 -54 42 -34 32 -25 C10 -17 -18 -17 -33 -25 C-43 -34 -43 -47 -34 -55 Z" fill="${c}"/>
+      <path d="M24 -58 C28 -70 32 -80 40 -86 L56 -76 C50 -64 44 -52 37 -46 Z" fill="${c}"/>
+      <path d="M45 -90 C36 -116 14 -116 8 -98 C20 -106 30 -100 34 -84 Z" fill="${horn}"/>
+      <path d="M38 -86 C40 -98 56 -98 62 -88 L75 -72 C79 -64 72 -57 64 -60 L42 -72 C36 -76 36 -80 38 -86 Z" fill="${c}"/>
+      <path d="M40 -84 C28 -86 22 -78 25 -71 C34 -70 40 -75 44 -79 Z" fill="${pink}"/>
+      <path d="M62 -60 C60 -48 66 -40 69 -37 C74 -44 76 -54 72 -61 Z" fill="#dccbaa"/>
+      <circle cx="51" cy="-82" r="5.2" fill="#f4c542" stroke-width="2.2"/>
+      <rect x="47" y="-83.6" width="8" height="3.4" rx="1.6" fill="${ink}" stroke="none"/>
+    </g>`;
+}
+
+// A sofa standing on y = 0, 200 wide, 105 high.
+function sofa(x, y, s, main = '#3f9d8d', dark = '#2c7468') {
+  return `<g transform="translate(${x} ${y}) scale(${s})" stroke="${ink}" stroke-width="3.2" stroke-linejoin="round">
+    <path d="M-72 -12 v12 M72 -12 v12" stroke-width="8" stroke-linecap="round"/>
+    <rect x="-78" y="-105" width="156" height="72" rx="24" fill="${dark}"/>
+    <rect x="-80" y="-54" width="160" height="44" rx="14" fill="${main}"/>
+    <path d="M0 -54 V-30" fill="none"/>
+    <rect x="-102" y="-76" width="38" height="66" rx="18" fill="${main}"/>
+    <rect x="64" y="-76" width="38" height="66" rx="18" fill="${main}"/>
+  </g>`;
+}
+
+function cat(x, y, s) {
+  return `<g transform="translate(${x} ${y}) scale(${s})" stroke="${ink}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-32 0 C-38 -30 24 -38 32 -10 C36 0 30 0 22 0 Z" fill="#f2a04b"/>
+    <path d="M6 -6 C2 -22 8 -26 8 -37 L17 -28 C22 -30 27 -30 31 -28 L40 -37 C42 -24 46 -18 42 -6 C36 4 12 4 6 -6 Z" fill="#f2a04b"/>
+    <path d="M15 -15 q4 4 8 0 M28 -15 q4 4 8 0" fill="none" stroke-width="2.2"/>
+    <path d="M-30 -2 C-50 6 -14 14 6 3" fill="none" stroke-width="7"/>
+    <path d="M-30 -2 C-50 6 -14 14 6 3" fill="none" stroke="#f2a04b" stroke-width="3"/>
+    <text x="42" y="-44" font-size="17" font-weight="600" fill="#c9c6e8" stroke="none">z</text>
+    <text x="53" y="-58" font-size="23" font-weight="600" fill="#c9c6e8" stroke="none">z</text>
+  </g>`;
+}
+
+const steep = ['#f2d34b', '#f29d4b', '#ec6a3c', '#d8363f'];
+
+// The secret climb: a height profile shaped like a sofa.
+function profile(x, y, s, withGoat) {
+  const bars = [44,62,70,70,62,40,34,32,31,31,31,31,32,34,40,62,70,70,62,44];
+  let out = '';
+  bars.forEach((h, i) => {
+    const col = h < 33 ? steep[0] : h < 45 ? steep[1] : h < 65 ? steep[2] : steep[3];
+    out += `<rect x="${i * 5 - 50}" y="${-h}" width="5.3" height="${h}" fill="${col}"/>`;
+  });
+  return `<g transform="translate(${x} ${y}) scale(${s})">${out}
+    ${withGoat ? `<g transform="translate(31 -70) scale(.3)">${goat()}</g>` : ''}</g>`;
+}
+
+const designs = [
+  {
+    letter: 'A', name: 'The Pro',
+    about: 'A goat in a cycling cap who has ridden three Grand Tours and is not impressed by you. Bold, reads well even tiny.',
+    back: ['#f79a5e', '#e8634f'],
+    icon: () => `<g transform="translate(54 58) scale(.52)">${face({ cap: mint, bored: true })}</g>`,
+    joke: 'You reach the top.',
+    scene: () => `
+      <rect width="300" height="210" fill="#2b2650"/>
+      <path d="M0 160 L70 84 L120 130 L190 56 L300 150 V210 H0 Z" fill="#3a2f6b"/>
+      <path d="M0 176 H300 V210 H0 Z" fill="#1d1838"/>
+      <path d="M92 178 V72" stroke="#c9c6e8" stroke-width="6"/>
+      <rect x="22" y="34" width="150" height="70" rx="10" fill="#f6ecd9" stroke="${ink}" stroke-width="3"/>
+      <text x="97" y="65" text-anchor="middle" font-size="22" font-weight="600" fill="${ink}">Col du Sofa</text>
+      <text x="97" y="90" text-anchor="middle" font-size="17" fill="${ink}">0.45 m</text>
+      ${cat(92, 34, .72)}
+      <g transform="translate(236 142) scale(.78)">${face({ cap: mint, bored: true })}</g>
+      <text x="150" y="200" text-anchor="middle" font-size="14" fill="#c9c6e8">“I have seen higher.”</text>`,
+  },
+  {
+    letter: 'B', name: 'King of the Sofa',
+    about: 'A goat standing on a sofa like it is the top of the Alps. The whole name in one picture.',
+    back: ['#4a3a8f', '#1d1540'],
+    icon: () => `${sofa(54, 82, .31, '#f2774b', '#c94f3d')}<g transform="translate(51 49.5) scale(.34)">${goat()}</g>`,
+    joke: 'You ride through a village. Look at the roof.',
+    scene: () => `
+      <rect width="300" height="210" fill="#86c9e8"/>
+      <circle cx="255" cy="42" r="22" fill="#f2d34b"/>
+      <path d="M0 140 L70 60 L130 130 L210 44 L300 140 V210 H0 Z" fill="#7fa58f"/>
+      <path d="M0 165 H300 V210 H0 Z" fill="#5d6072"/>
+      <path d="M0 188 H300" stroke="#fff" stroke-width="3" stroke-dasharray="22 18"/>
+      <g stroke="${ink}" stroke-width="3" stroke-linejoin="round">
+        <rect x="62" y="120" width="150" height="52" fill="#f6ecd9"/>
+        <path d="M46 124 L137 72 L228 124 Z" fill="#c94f3d"/>
+        <rect x="88" y="133" width="32" height="24" fill="#86c9e8"/>
+        <rect x="156" y="131" width="32" height="41" fill="#8a5a3b"/>
+      </g>
+      <g transform="translate(132 76) scale(.5)">${goat()}</g>
+      <rect x="71" y="175" width="158" height="28" rx="14" fill="#100d24" opacity=".9"/>
+      <text x="150" y="194" text-anchor="middle" font-size="14" fill="#fff">You are being watched</text>`,
+  },
+  {
+    letter: 'C', name: 'The Secret Climb',
+    about: 'The most grown-up one. It looks like a normal climb profile, until you notice the armrests. And the goat.',
+    back: ['#262058', '#0c091d'],
+    icon: () => profile(54, 78, .56, true),
+    joke: 'You unlock the hardest climb in the app.',
+    scene: () => `
+      <rect width="300" height="210" fill="#100d24"/>
+      <text x="20" y="38" font-size="13" fill="#b9b2d0">New climb unlocked</text>
+      <text x="20" y="66" font-size="25" font-weight="600" fill="#fff">Col du Sofa</text>
+      <rect x="210" y="22" width="72" height="52" rx="14" fill="#d8363f"/>
+      <text x="246" y="49" text-anchor="middle" font-size="24" font-weight="600" fill="#fff">HC</text>
+      <text x="246" y="65" text-anchor="middle" font-size="8.5" fill="#fff">Hors Canapé</text>
+      ${profile(132, 182, 1.2, true)}
+      <text x="150" y="200" text-anchor="middle" font-size="13" fill="#b9b2d0">Category: beyond couch</text>`,
+  },
+  {
+    letter: 'D', name: 'The Menace',
+    about: 'A happy goat in a sweatband who eats your rides. The funniest one to build easter eggs around.',
+    back: ['#9ff0de', '#3fb6a0'],
+    icon: () => `<g transform="translate(54 56) scale(.5)">${face({ band: '#e8634f', smile: true })}</g>`,
+    joke: 'You quit after 4 minutes.',
+    scene: () => `
+      <rect width="300" height="210" fill="#241e45"/>
+      <rect x="16" y="16" width="160" height="170" rx="18" fill="#100d24"/>
+      <text x="34" y="62" font-size="17" font-weight="600" fill="#fff">Your ride</text>
+      <text x="34" y="98" font-size="14" fill="#b9b2d0">Time</text>
+      <text x="34" y="122" font-size="24" font-weight="600" fill="${mint}">4 min</text>
+      <text x="34" y="150" font-size="14" fill="#b9b2d0">Distance</text>
+      <text x="34" y="174" font-size="18" font-weight="600" fill="${mint}">deli</text>
+      <g transform="translate(212 96)">${face({ band: '#e8634f', smile: true, paper: true })}</g>
+      <text x="96" y="204" text-anchor="middle" font-size="13" fill="#c9c6e8">“delicious.”</text>`,
+  },
+];
+
+let made = 0;
+function icon(d, size, shape) {
+  const id = 'g' + made++;
+  const clip = shape === 'round' ? '<circle cx="54" cy="54" r="36"/>' : '<rect x="18" y="18" width="72" height="72" rx="20"/>';
+  return `<svg width="${size}" height="${size}" viewBox="18 18 72 72" role="img" aria-label="${d.name}">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${d.back[0]}"/><stop offset="1" stop-color="${d.back[1]}"/></linearGradient>
+    <clipPath id="c${id}">${clip}</clipPath></defs>
+    <g clip-path="url(#c${id})"><rect width="108" height="108" fill="url(#${id})"/>${d.icon()}</g></svg>`;
+}
+
+function tv(d) {
+  const id = 't' + made++;
+  const dark = d.letter === 'D' ? ink : '#fff';
+  return `<svg width="300" height="169" viewBox="0 0 320 180" role="img" aria-label="TV picture for ${d.name}">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${d.back[0]}"/><stop offset="1" stop-color="${d.back[1]}"/></linearGradient>
+    <clipPath id="c${id}"><rect width="320" height="180" rx="16"/></clipPath></defs>
+    <g clip-path="url(#c${id})"><rect width="320" height="180" fill="url(#${id})"/>
+    <g transform="translate(-6 -2) scale(1.7)">${d.icon()}</g>
+    <text x="166" y="84" font-size="34" font-weight="600" fill="${dark}">Col du</text>
+    <text x="166" y="122" font-size="34" font-weight="600" fill="${dark}">Sofa</text></g></svg>`;
+}
+
+const scene = d => `<svg width="300" height="210" viewBox="0 0 300 210" role="img" aria-label="${d.joke}" style="border-radius:16px">${d.scene()}</svg>`;
+
+document.getElementById('designs').innerHTML = designs.map(d => `
+  <section id="${d.letter}"><h2>${d.letter} · ${d.name}</h2><p>${d.about}</p>
+  <div class="parts">
+    <figure>${icon(d, 160, 'round')}app icon</figure>
+    <figure>${icon(d, 48, 'round')}small</figure>
+    <figure>${tv(d)}on the TV</figure>
+    <figure>${scene(d)}${d.joke}</figure>
+  </div></section>`).join('');
+
+document.getElementById('home').innerHTML = designs.map(d =>
+  `<div class="app">${icon(d, 60, 'round')}Col du Sofa</div>`).join('');
+</script>
+</body>
+</html>
