@@ -36,57 +36,60 @@ class WeatherCard extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(10, 7, 12, 7),
+          padding: const EdgeInsets.fromLTRB(10, 6, 12, 5),
           decoration: BoxDecoration(
             color: const Color(0xee11132a),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
           ),
           child: off
               ? const Text(
-                  'Weather off\ntap to switch on',
-                  style: TextStyle(fontSize: 12, color: _quiet),
+                  'Weather off · tap to switch on',
+                  style: TextStyle(fontSize: 13, color: _quiet),
                 )
-              : Row(
+              : Column(
                   mainAxisSize: MainAxisSize.min,
-                  spacing: 8,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (side == WindSide.calm)
-                      const Icon(Icons.air, size: 30, color: _quiet)
-                    else
-                      // Up is the way you ride.
-                      Transform.rotate(
-                        angle: weather.blows(heading),
-                        child: Icon(Icons.arrow_upward, size: 34, color: color),
-                      ),
-                    Flexible(
-                      child: Column(
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 6,
                         children: [
+                          if (side == WindSide.calm)
+                            const Icon(Icons.air, size: 20, color: _quiet)
+                          else
+                            // Up is the way you ride.
+                            Transform.rotate(
+                              angle: weather.blows(heading),
+                              child: Icon(
+                                Icons.arrow_upward,
+                                size: 22,
+                                color: color,
+                              ),
+                            ),
                           Text(
                             side.words,
-                            style: const TextStyle(
-                              fontSize: 17,
+                            style: TextStyle(
+                              fontSize: 15,
                               fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                              color: side == WindSide.calm
+                                  ? Colors.white
+                                  : color,
                             ),
                           ),
                           Text(
-                            side == WindSide.calm
-                                ? wind
-                                : '$wind · ${side.effect}',
-                            style: TextStyle(fontSize: 14, color: color),
-                          ),
-                          Text(
-                            '${weather.temperature.round()}° · ${weather.words}',
-                            style: const TextStyle(fontSize: 13, color: _quiet),
-                          ),
-                          const Text(
-                            'Open-Meteo.com',
-                            style: TextStyle(fontSize: 10, color: _quiet),
+                            '$wind · ${weather.temperature.round()}° · '
+                            '${weather.words}',
+                            style: const TextStyle(fontSize: 14, color: _quiet),
                           ),
                         ],
                       ),
+                    ),
+                    const Text(
+                      'Open-Meteo.com',
+                      style: TextStyle(fontSize: 9, color: _quiet),
                     ),
                   ],
                 ),

@@ -416,10 +416,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
       grade: _track.grade(_shown),
       ftp: _ftp,
     );
-    final before = _pose.pose;
     final pose = _pose.follow(wanted, dt);
-    // The name of the movement under the road changes with it.
-    if (pose != before) _figuresChanged.value++;
     _motion.move(
       distance: _shown,
       pedals: _motion.pedals + rpm / 60 * dt,
@@ -691,15 +688,9 @@ class _RouteRideScreenState extends State<RouteRideScreen>
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                spacing: 8,
-                // The card gives way on a narrow screen.
-                children: [
-                  Flexible(child: _weatherCard()),
-                  _movement(),
-                ],
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _weatherCard(),
               ),
             ),
             LinkStatus(trainer: trainer, recorder: _recorder),
@@ -725,28 +716,6 @@ class _RouteRideScreenState extends State<RouteRideScreen>
         },
       );
     },
-  );
-
-  /// What the drawn rider is doing, in words.
-  Widget _movement() => ValueListenableBuilder(
-    valueListenable: _figuresChanged,
-    builder: (context, _, _) => _ride == null
-        ? const SizedBox.shrink()
-        : Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: const Color(0xee11132a),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              _pose.pose.label,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-              ),
-            ),
-          ),
   );
 
   /// How the ride compares with the best one, and who is next to be caught.
@@ -781,14 +750,12 @@ class _RouteRideScreenState extends State<RouteRideScreen>
                     fontFeatures: _figures,
                   ),
                 ),
-              Text(
-                behind != null
-                    ? 'of your best ride'
-                    : ride.best.isEmpty
-                    ? 'no best ride yet'
-                    : 'past your best ride',
-                style: const TextStyle(fontSize: 12, color: _quiet),
-              ),
+              // Without a best ride there is nothing to compare with.
+              if (behind != null || ride.best.isNotEmpty)
+                Text(
+                  behind != null ? 'of your best ride' : 'past your best ride',
+                  style: const TextStyle(fontSize: 12, color: _quiet),
+                ),
               Text(
                 next == null
                     ? 'You lead the others'
@@ -832,7 +799,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
       ValueNotifier<T> value,
       String Function(T) format, {
       Color Function(T)? color,
-      double size = 30,
+      double size = 42,
       int flex = 1,
     }) => Expanded(
       flex: flex,
@@ -845,7 +812,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
             FittedBox(
               fit: BoxFit.scaleDown,
               child: SizedBox(
-                height: 46,
+                height: 54,
                 child: Center(
                   widthFactor: 1,
                   child: ValueListenableBuilder(
@@ -864,7 +831,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
                 ),
               ),
             ),
-            Text(name, style: const TextStyle(fontSize: 12, color: _quiet)),
+            Text(name, style: const TextStyle(fontSize: 14, color: _quiet)),
           ],
         ),
       ),
@@ -874,40 +841,45 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     final maxHeartRate = _maxHeartRate;
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
-      child: Row(
-        children: [
-          number<int?>(
-            'watts',
-            trainer.power,
-            (v) => v?.toString() ?? '–',
-            color: (v) => v == null || ftp == null
-                ? Colors.white
-                : powerZone(v, ftp).color,
-            size: 42,
-            flex: 3,
-          ),
-          number<int?>(
-            'heart bpm',
-            widget.heartRate.bpm,
-            (v) => v?.toString() ?? '–',
-            color: (v) => v == null || maxHeartRate == null
-                ? Colors.white
-                : heartZone(v, maxHeartRate).color,
-            flex: 2,
-          ),
-          number<int?>(
-            'cadence',
-            trainer.cadence,
-            (v) => v?.toString() ?? '–',
-            flex: 2,
-          ),
-          number<double?>(
-            'km/h',
-            trainer.speed,
-            (v) => v == null ? '–' : v.toStringAsFixed(1),
-            flex: 2,
-          ),
-        ],
+      child: ValueListenableBuilder(
+        valueListenable: widget.heartRate.strap,
+        builder: (context, strap, _) => Row(
+          children: [
+            number<int?>(
+              'watts',
+              trainer.power,
+              (v) => v?.toString() ?? '–',
+              color: (v) => v == null || ftp == null
+                  ? Colors.white
+                  : powerZone(v, ftp).color,
+              size: 50,
+              flex: 3,
+            ),
+            // Without a strap there is no heart rate to show.
+            if (strap != null)
+              number<int?>(
+                'heart bpm',
+                widget.heartRate.bpm,
+                (v) => v?.toString() ?? '–',
+                color: (v) => v == null || maxHeartRate == null
+                    ? Colors.white
+                    : heartZone(v, maxHeartRate).color,
+                flex: 2,
+              ),
+            number<int?>(
+              'rpm',
+              trainer.cadence,
+              (v) => v?.toString() ?? '–',
+              flex: 2,
+            ),
+            number<double?>(
+              'km/h',
+              trainer.speed,
+              (v) => v == null ? '–' : v.toStringAsFixed(1),
+              flex: 2,
+            ),
+          ],
+        ),
       ),
     );
   }

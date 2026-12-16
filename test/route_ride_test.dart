@@ -150,22 +150,6 @@ void main() {
     expect(fake.sentGrades.last, 11);
     expect(find.byTooltip('Steeper'), findsNothing);
 
-    // Pushing hard uphill, then all out, then not at all.
-    expect(find.text('Out of the saddle'), findsOneWidget);
-    for (final (watts, rpm, movement) in [
-      (400, 100, 'Sprinting'),
-      (0, 0, 'Descending'),
-      (180, 85, 'Climbing, seated'),
-    ]) {
-      // The distance moves on before the new power has been read.
-      for (var i = 0; i < 2; i++) {
-        time = time.add(const Duration(seconds: 1));
-        fake.ride(kmh: 36, rpm: rpm, watts: watts);
-        await tester.pump();
-      }
-      expect(find.text(movement), findsOneWidget);
-    }
-
     await tester.tap(find.byTooltip('End ride'));
     await tester.pumpAndSettle();
     // Saved, so these times become the ride to chase.
@@ -221,8 +205,7 @@ void main() {
 
     expect(asked, [(45.0, 6.0)]);
     expect(find.text('Headwind'), findsOneWidget);
-    expect(find.text('30 km/h · harder'), findsOneWidget);
-    expect(find.text('9° · rain'), findsOneWidget);
+    expect(find.text('30 km/h · 9° · rain'), findsOneWidget);
     // Six tenths of the forecast wind reaches the rider.
     expect(wind(), 5);
 
