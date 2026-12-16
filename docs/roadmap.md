@@ -133,6 +133,8 @@ Left until the whole app is built.
   soft pedaling in the penalty box keeps the Neo awake.
 - The new look, from the saddle: the numbers, Flatter and Steeper, and the word Paused can be read and pressed
   while riding.
+- Hills: on a route with a real climb and a real descent, the picture changes as the legs say it should, and the
+  valley on the way down stays smooth on the phone and on the TV.
 - The ride screen in the look of the TV: whether the numbers can be read from the saddle over snow and a bright
   sky, and whether the round pause button is easy to hit mid-effort.
 
