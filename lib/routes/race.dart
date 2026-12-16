@@ -302,7 +302,10 @@ class Race extends RouteRide {
 
   bool _inZone(Rival rival) {
     final gap = rival.distance - distance;
-    return !_finishedAt.containsKey(rival) && gap > 0 && gap <= zone;
+    return !_finishedAt.containsKey(rival) &&
+        (_ahead[rival] ?? true) &&
+        gap > 0 &&
+        gap <= zone;
   }
 
   bool get _sharpBend =>
