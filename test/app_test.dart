@@ -429,6 +429,9 @@ void main() {
 
     await tap(tester, find.text('Routes'));
     await tap(tester, find.text('North'));
+    // Looking at a route does not start it.
+    expect(find.text('Pause'), findsNothing);
+    await tap(tester, find.text('Start ride'));
 
     expect(find.text('Pause'), findsOneWidget);
     expect(find.text('3.0 km'), findsOneWidget);
@@ -454,6 +457,7 @@ void main() {
     await tap(tester, find.text('Connect'));
     await tap(tester, find.text('Routes'));
     await tap(tester, find.text('North'));
+    await tap(tester, find.text('Start ride'));
     expect(tv.told.whereType<TvRideStart>().single.name, 'North');
 
     fake.ride(kmh: 30, rpm: 90, watts: 210);

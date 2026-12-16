@@ -134,6 +134,8 @@ void main() {
 
     await tester.tap(find.text('Test hill'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Start ride'));
+    await tester.pumpAndSettle();
 
     expect(find.text('14.0 km'), findsOneWidget);
     expect(fake.sentGrades.last, 2);
@@ -195,6 +197,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('North'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Start ride'));
+    await tester.pumpAndSettle();
 
     /// The wind of the last slope sent, in m/s.
     double wind() =>
@@ -219,7 +223,7 @@ void main() {
     expect(wind(), 5);
   });
 
-  testWidgets('a famous route is one tap away', (tester) async {
+  testWidgets('a famous route is shown first and then ridden', (tester) async {
     final device = tester.platformDispatcher;
     device.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
       disableAnimations: true,
@@ -242,6 +246,10 @@ void main() {
     await tester.ensureVisible(find.text('Mont Ventoux from Bédoin'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mont Ventoux from Bédoin'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('for you'), findsOneWidget);
+    expect(find.text('Pause'), findsNothing);
+    await tester.tap(find.text('Start ride'));
     await tester.pumpAndSettle();
 
     expect(find.textContaining(' km'), findsWidgets);
@@ -290,6 +298,11 @@ void main() {
       await tester.ensureVisible(find.text('Mont Ventoux from Bédoin'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Mont Ventoux from Bédoin'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.ensureVisible(find.text('Start ride'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Start ride'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);

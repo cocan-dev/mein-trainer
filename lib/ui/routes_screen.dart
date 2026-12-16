@@ -13,6 +13,7 @@ import 'effort.dart';
 import 'rider_picker.dart';
 import 'route_map.dart';
 import 'route_profile.dart';
+import 'route_sheet.dart';
 
 /// The Routes tab: who rides, the rider's own routes and the famous ones.
 class RoutesScreen extends StatefulWidget {
@@ -356,34 +357,48 @@ class _RoutesScreenState extends State<RoutesScreen> {
       route: route,
       name: route.name,
       about: '${famous.place} · ${_size(route)}',
-      end: const Icon(Icons.play_arrow),
+      sheet: '${famous.place} · ${_level(famous.level)}',
     );
   }
 
+  String _level(RouteLevel? level) => switch (level) {
+    RouteLevel.easy => 'Easy',
+    RouteLevel.medium => 'Medium',
+    _ => 'Hard',
+  };
+
   Widget _ownRow(ThemeData theme, NamedRoute route) {
-    final level = switch (route.level) {
-      RouteLevel.easy => 'Easy',
-      RouteLevel.medium => 'Medium',
-      _ => 'Hard',
-    };
+    final level = _level(route.level);
     return _row(
       theme,
       route: route,
+      own: true,
       name: route.name,
       about: '$level · ${_size(route)}',
-      end: IconButton(
-        tooltip: 'Delete ${route.name}',
-        icon: const Icon(Icons.delete_outline),
-        onPressed: () => _delete(route),
-      ),
-      change: widget.drawing != null && _drawn.contains(route.id)
-          ? IconButton(
-              tooltip: 'Change ${route.name}',
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: () => _draw(route),
-            )
-          : null,
+      sheet: level,
     );
+  }
+
+  /// Shows the route first: a stray touch must not start a ride.
+  Future<void> _open(NamedRoute route, String about, bool own) async {
+    final choice = await showRoute(
+      context,
+      route: route,
+      about: about,
+      settings: widget.settings,
+      own: own,
+      drawn: widget.drawing != null && _drawn.contains(route.id),
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case RouteChoice.ride:
+        widget.onStart(route);
+      case RouteChoice.change:
+        await _draw(route);
+      case RouteChoice.delete:
+        await _delete(route);
+      case null:
+    }
   }
 
   String _size(NamedRoute route) =>
@@ -394,16 +409,16 @@ class _RoutesScreenState extends State<RoutesScreen> {
   Widget _row(
     ThemeData theme, {
     NamedRoute? route,
+    bool own = false,
     required String name,
     required String about,
-    Widget? end,
-    Widget? change,
+    String sheet = '',
   }) {
     final faded = route == null ? theme.disabledColor : null;
     return Semantics(
       button: route != null,
       child: InkWell(
-        onTap: route == null ? null : () => widget.onStart(route),
+        onTap: route == null ? null : () => _open(route, sheet, own),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           child: Row(
@@ -433,9 +448,10 @@ class _RoutesScreenState extends State<RoutesScreen> {
                   ],
                 ),
               ),
-              if (change != null)
-                SizedBox.square(dimension: 40, child: Center(child: change)),
-              SizedBox.square(dimension: 40, child: Center(child: end)),
+              SizedBox.square(
+                dimension: 40,
+                child: route == null ? null : const Icon(Icons.chevron_right),
+              ),
             ],
           ),
         ),

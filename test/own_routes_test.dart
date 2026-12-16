@@ -126,7 +126,9 @@ void main() {
     expect(find.text('hill'), findsOneWidget);
     expect(find.text('Hard · 3.0 km · 150 m up'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Delete hill'));
+    await tester.tap(find.text('hill'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete route'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
