@@ -176,6 +176,12 @@ class TvLink {
   void startRide(TvRideStart ride) {
     _ride = ride;
     _tell(ride);
+    // Someone may have gone back to live television since the TV was
+    // connected.
+    final address = _address;
+    if (address != null && status.value == TvStatus.connected) {
+      unawaited(_ask(address, '/wake', const Duration(seconds: 5)));
+    }
   }
 
   void update(TvRideNow now) => _tell(now);

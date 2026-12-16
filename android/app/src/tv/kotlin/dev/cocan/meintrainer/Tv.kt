@@ -8,7 +8,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
@@ -20,6 +22,21 @@ class TvActivity : FlutterActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         startForegroundService(Intent(this, WakeService::class.java))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        onScreen = true
+    }
+
+    override fun onPause() {
+        onScreen = false
+        super.onPause()
+    }
+
+    companion object {
+        @Volatile
+        var onScreen = false
     }
 }
 
@@ -87,9 +104,7 @@ class WakeService : Service() {
                         PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
                         "meintrainer:wake",
                     ).acquire(15_000)
-                    startActivity(
-                        Intent(this, TvActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
+                    open()
                 }
                 val body = "mein-trainer-tv"
                 it.getOutputStream().write(
@@ -100,6 +115,27 @@ class WakeService : Service() {
         } catch (e: Exception) {
             Log.w("WakeService", "request failed", e)
         }
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+
+    /**
+     * Opens the app, and for a while opens it again whenever it is not on
+     * screen: a TV that has just woken up likes to put its own home screen
+     * over whatever was opened.
+     */
+    private fun open() {
+        main.post {
+            main.removeCallbacksAndMessages(null)
+            if (!TvActivity.onScreen) start()
+            for (after in 1500L..12_000L step 750L) {
+                main.postDelayed({ if (!TvActivity.onScreen) start() }, after)
+            }
+        }
+    }
+
+    private fun start() {
+        startActivity(Intent(this, TvActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     override fun onDestroy() {
