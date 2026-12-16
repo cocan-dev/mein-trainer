@@ -136,8 +136,39 @@ class RouteViewPainter extends CustomPainter {
   static double _eyeAside(double line) =>
       laneMiddle * 0.75 + (line - laneMiddle) * 0.6;
 
-  /// Slopes are drawn steeper than they are, to be felt.
-  static const _exaggeration = 2.0;
+  /// Slopes are drawn steeper than they are, to be felt. A climb takes more
+  /// than a descent, which soon drops out of the picture.
+  static const _steeper = 3.1;
+  static const _deeper = 2.6;
+
+  static double _ease(double t) {
+    final x = t.clamp(0.0, 1.0);
+    return x * x * (3 - 2 * x);
+  }
+
+  /// The slope from [from] to [to] metres into the route, in percent. Taken
+  /// over a stretch, so that the camera turns gently.
+  double _slopeOver(double from, double to) {
+    final a = from.clamp(0.0, track.length), b = to.clamp(0.0, track.length);
+    return b - a < 1
+        ? 0
+        : (track.elevation(b) - track.elevation(a)) / (b - a) * 100;
+  }
+
+  /// How much of a valley lies open below the road, from 0 to 1.
+  double _open = 0;
+
+  /// Where the road goes out of sight, across the screen.
+  double _farX = 0;
+
+  /// How far to each side of the road the ground reaches, [z] metres ahead
+  /// and at [unit] pixels to the metre. Where a valley opens, the land ends a
+  /// little beyond the verge.
+  double _reach(double w, double z, double unit) {
+    if (_open == 0) return w * 2;
+    final cut = _open * _ease((z - 12) / 40);
+    return w * 2 + (5.5 * unit + 30 - w * 2) * cut;
+  }
 
   /// The road is cut into stretches, each longer than the one before.
   static const _first = 2.5;
@@ -161,7 +192,11 @@ class RouteViewPainter extends CustomPainter {
     final w = size.width;
     final h = size.height;
     final d = motion.distance;
-    final horizon = h * horizonAt;
+    // The camera looks up a climb and down a descent.
+    final slope = _slopeOver(d - 15, d + 35);
+    final horizon =
+        h * (horizonAt + 0.08 * _ease(slope / 12) - 0.11 * _ease(-slope / 10));
+    _open = _ease((-_slopeOver(d, d + 160) - 1.5) / 4.5);
     // Sideways, the road keeps the proportions of an upright screen.
     final focal = min(h * focalAt, w * 1.6);
     final here = track.heading(d);
@@ -181,7 +216,8 @@ class RouteViewPainter extends CustomPainter {
         aside += sin(turn) * (z - last);
         last = z;
       }
-      final rise = (track.elevation(s) - base) * _exaggeration;
+      final climb = track.elevation(s) - base;
+      final rise = climb * (climb > 0 ? _steeper : _deeper);
       _distance[count] = s;
       _scale[count] = focal / z;
       _x[count] = w / 2 + (aside - eye) * focal / z;
@@ -191,10 +227,11 @@ class RouteViewPainter extends CustomPainter {
     }
 
     final top = _layLand(w, h, count, climbed, focal);
-    _paintSky(canvas, w, top, horizon, here, climbed);
+    _paintSky(canvas, w, top, horizon, here, climbed, max(0, slope));
+    if (_open > 0) _paintValley(canvas, size, top, horizon, here);
     _land.paint(canvas);
     _paintZone(canvas, count, focal);
-    _paintRoadside(canvas, count, focal);
+    _paintRoadside(canvas, w, count, focal);
     paintHaze(canvas, weather, size, top, horizon);
     _paintSpeed(canvas, size, horizon);
     _paintRider(canvas, size, horizon, focal, eye);
@@ -222,6 +259,7 @@ class RouteViewPainter extends CustomPainter {
         ? (0xff77765f, 0xff6e6d58)
         : (0xff568039, 0xff4c7234);
     var top = h;
+    _farX = w / 2;
     // Where the road falls away, the nearest stretch ends short of the bottom
     // of the picture; ground and road carry on down to it.
     if (count > 1 && _y[0] < h && _y[0] > _y[1]) {
@@ -246,7 +284,18 @@ class RouteViewPainter extends CustomPainter {
         final end = min(to, (band + 1) * 10.0);
         final stripe = band.isOdd;
         _span(i, s, end, top, focal, (xa, ya, a, xb, yb, b) {
-          _land.quad(0, yb, w, yb, w, ya, 0, ya, stripe ? odd : even);
+          final near = _reach(w, focal / a, a), far = _reach(w, focal / b, b);
+          _land.quad(
+            max(0, xb - far),
+            yb,
+            min(w, xb + far),
+            yb,
+            min(w, xa + near),
+            ya,
+            max(0, xa - near),
+            ya,
+            stripe ? odd : even,
+          );
           _strip(xa, ya, a, xb, yb, b, 2.75, edge);
           _strip(xa, ya, a, xb, yb, b, 2.45, stripe ? 0xff3b3e4e : 0xff373a49);
         });
@@ -263,6 +312,7 @@ class RouteViewPainter extends CustomPainter {
         });
       }
       top = _y[i + 1];
+      _farX = _x[i + 1];
     }
     return top;
   }
@@ -338,8 +388,12 @@ class RouteViewPainter extends CustomPainter {
     double horizon,
     double here,
     double climbed,
+    double uphill,
   ) {
     Color between(int a, int b, double t) => Color.lerp(Color(a), Color(b), t)!;
+    final grown = 1 + 1.1 * _ease(uphill / 12);
+    // With a valley open, the sky reaches down to the horizon.
+    final bottom = _open > 0 ? max(top, horizon) : top;
     final late = climbed > 0.55;
     final t = (late ? (climbed - 0.55) / 0.45 : climbed / 0.55).clamp(0.0, 1.0);
     final (high, low) = skyColors(weather, (
@@ -351,7 +405,7 @@ class RouteViewPainter extends CustomPainter {
           : between(0xffcfe6f5, 0xffffd9a0, t),
     ));
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, w, top + 1),
+      Rect.fromLTWH(0, 0, w, bottom + 1),
       Paint()
         ..shader = ui.Gradient.linear(Offset.zero, Offset(0, horizon * 1.1), [
           high,
@@ -403,12 +457,12 @@ class RouteViewPainter extends CustomPainter {
             horizon * foot - _random(i + seed) * horizon * tall,
           ),
       ];
-      final path = Path()..moveTo(-gap * 2, top + 1);
+      final path = Path()..moveTo(-gap * 2, bottom + 1);
       for (final p in peaks) {
         path.lineTo(p.dx, p.dy);
       }
       path
-        ..lineTo(w + gap * 2, top + 1)
+        ..lineTo(w + gap * 2, bottom + 1)
         ..close();
       canvas.drawPath(path, Paint()..color = color);
       if (!snow) return;
@@ -434,17 +488,106 @@ class RouteViewPainter extends CustomPainter {
     ridge(
       farColor(weather, between(0xff8d97b5, 0xff6a5f86, climbed), low),
       0.9,
-      mountains ? 0.7 : 0.22,
+      (mountains ? 0.7 : 0.22) * grown,
       90,
       3,
       snow: mountains,
     );
     ridge(
       farColor(weather, between(0xff55795a, 0xff4d4a62, climbed), low),
-      1.04,
-      mountains ? 0.34 : 0.14,
+      1.04 - 0.04 * _open,
+      (mountains ? 0.34 : 0.14) * grown * (1 - _open),
       180,
       11,
+    );
+  }
+
+  /// What is seen past the edge of the road on a descent: fields far below, a
+  /// river, a village, and the road again on its way down.
+  void _paintValley(
+    Canvas canvas,
+    Size size,
+    double top,
+    double horizon,
+    double here,
+  ) {
+    final w = size.width, h = size.height;
+    final low = skyColors(weather, (
+      const Color(0xff6fa8dc),
+      const Color(0xffcfe6f5),
+    )).$2;
+    Color far(int color) => farColor(weather, Color(color), low);
+    final deep = h - horizon;
+    double row(double t) => horizon + deep * t;
+    // The land below slides past more slowly than the road turns.
+    final turn = sin(here) * w * 0.12;
+    final paint = Paint()..color = far(0xff8fae9a);
+    canvas.drawRect(Rect.fromLTRB(0, horizon, w, h), paint);
+    void field(int color, List<double> rows) => canvas.drawPath(
+      Path()..addPolygon([
+        Offset(0, row(rows[0])),
+        Offset(w * 0.34 - turn, row(rows[1])),
+        Offset(w * 0.7 - turn, row(rows[2])),
+        Offset(w, row(rows[3])),
+        Offset(w, h),
+        Offset(0, h),
+      ], true),
+      paint..color = far(color),
+    );
+    field(0xff789c70, const [0.13, 0.06, 0.16, 0.08]);
+    field(0xff628a4c, const [0.28, 0.2, 0.33, 0.23]);
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * 0.62 - turn, row(0.07))
+        ..cubicTo(
+          w * 0.2 - turn,
+          row(0.17),
+          w * 0.9 - turn,
+          row(0.27),
+          w * 0.3 - turn,
+          row(0.4),
+        ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = max(2, deep * 0.011)
+        ..color = far(0xffb9dcea),
+    );
+    final house = deep * 0.022;
+    for (var i = 0; i < 7; i++) {
+      final x = w * 0.76 - turn + (i % 3) * house * 1.7;
+      final y = row(0.14) + (i ~/ 3) * house * 1.5;
+      canvas
+        ..drawRect(
+          Rect.fromLTWH(x, y, house, house * 0.62),
+          paint..color = far(0xfff3ecdf),
+        )
+        ..drawPath(
+          Path()..addPolygon([
+            Offset(x - house * 0.18, y),
+            Offset(x + house * 1.18, y),
+            Offset(x + house * 0.5, y - house * 0.65),
+          ], true),
+          paint..color = far(0xffc9634f),
+        );
+    }
+    // The same road again, smaller and smaller towards the horizon.
+    final end = horizon + deep * 0.03;
+    if (top - end < 8) return;
+    final left = <Offset>[], right = <Offset>[];
+    for (var i = 0; i <= 40; i++) {
+      final v = i / 40;
+      final x =
+          _farX +
+          (w * 0.46 - turn - _farX) * v +
+          sin(v * pi * 3) * w * 0.23 * (1 - v * 0.75) * min(1, v * 4);
+      final y = top + (end - top) * pow(v, 0.8);
+      final half = w * (0.022 - 0.018 * sqrt(v));
+      left.add(Offset(x - half, y));
+      right.add(Offset(x + half, y));
+    }
+    canvas.drawPath(
+      Path()..addPolygon([...left, ...right.reversed], true),
+      paint..color = far(0xff565a6b),
     );
   }
 
@@ -489,7 +632,7 @@ class RouteViewPainter extends CustomPainter {
   }
 
   /// Everything that stands by the road or rides on it, the farthest first.
-  void _paintRoadside(Canvas canvas, int count, double focal) {
+  void _paintRoadside(Canvas canvas, double size, int count, double focal) {
     final things = <(double, void Function())>[];
     final atlas = art.scenery;
 
@@ -507,7 +650,10 @@ class RouteViewPainter extends CustomPainter {
       if (p == null) continue;
       final side = _random(n + 5) < 0.5 ? -1 : 1;
       final u = p.unit;
-      final x = p.x + side * (5 + _random(n + 9) * 13) * u;
+      final off = (5 + _random(n + 9) * 13) * u;
+      final x = p.x + side * off;
+      final ground = ((_reach(size, p.z, u) - off) / (2 * u)).clamp(0.0, 1.0);
+      if (ground == 0) continue;
       // Bare rock near the top of a mountain, trees and houses elsewhere.
       final high = track.isClimb && s > track.length * 0.7;
       things.add((
@@ -518,18 +664,24 @@ class RouteViewPainter extends CustomPainter {
               rockSprite,
               x,
               p.y,
-              u * (2 + _random(n + 3) * 2.5),
-              u * (1.2 + _random(n + 4) * 1.6),
+              u * ground * (2 + _random(n + 3) * 2.5),
+              u * ground * (1.2 + _random(n + 4) * 1.6),
             );
           } else if (_random(n + 2) < 0.04) {
-            stamp(houseSprite, x + side * 3 * u, p.y, u * 6, u * 5.2);
+            stamp(
+              houseSprite,
+              x + side * 3 * u,
+              p.y,
+              u * ground * 6,
+              u * ground * 5.2,
+            );
           } else {
             stamp(
               pineSprites[n % 3],
               x,
               p.y,
-              u * (2.6 + _random(n + 1)),
-              u * (4.6 + _random(n + 1) * 2),
+              u * ground * (2.6 + _random(n + 1)),
+              u * ground * (4.6 + _random(n + 1) * 2),
             );
           }
         },

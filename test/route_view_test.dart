@@ -150,6 +150,47 @@ void main() {
     });
   });
 
+  for (final (name, percent, open) in [
+    ('a valley opens below a descent', -8.0, true),
+    ('a flat road has no valley', 0.0, false),
+    ('a climb has no valley', 8.0, false),
+  ]) {
+    testWidgets(name, (tester) async {
+      final track = RouteTrack(
+        spacing: 100,
+        elevations: [for (var i = 0; i <= 30; i++) 1000 + i * percent],
+        headings: List.filled(31, 0),
+      );
+      final motion = RideMotion()..move(distance: 1000, pedals: 0);
+      addTearDown(motion.dispose);
+      final art = RideArt();
+      addTearDown(art.dispose);
+      final painter = RouteViewPainter(
+        track: track,
+        motion: motion,
+        art: art,
+        rider: 'm-climber',
+        jersey: const Color(0xff2f6fd8),
+      );
+
+      final fields = await tester.runAsync(() async {
+        final recorder = PictureRecorder();
+        painter.paint(Canvas(recorder), const Size(400, 800));
+        final image = await recorder.endRecording().toImage(400, 800);
+        final pixels = (await image.toByteData())!;
+        image.dispose();
+        var count = 0;
+        for (var i = 0; i < 400 * 800; i++) {
+          // The fields far below, which are drawn nowhere else.
+          if (pixels.getUint32(i * 4) == 0x789c70ff) count++;
+        }
+        return count;
+      });
+
+      expect(fields, open ? greaterThan(1000) : 0);
+    });
+  }
+
   for (final (name, size) in [
     ('upright', const Size(360, 700)),
     ('on its side', const Size(915, 412)),
