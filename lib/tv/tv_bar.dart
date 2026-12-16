@@ -19,6 +19,29 @@ class TvScope extends InheritedWidget {
   bool updateShouldNotify(TvScope old) => link != old.link;
 }
 
+/// The small button that begins showing rides on the TV. Once it has been
+/// pressed, [TvBar] takes over.
+class TvButton extends StatelessWidget {
+  const TvButton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final link = TvScope.of(context);
+    if (link == null) return const SizedBox.shrink();
+    return ValueListenableBuilder(
+      valueListenable: link.status,
+      builder: (context, status, _) => status != TvStatus.off
+          ? const SizedBox.shrink()
+          : IconButton.filledTonal(
+              tooltip: 'Show on TV',
+              icon: const Icon(Icons.tv),
+              onPressed: link.show,
+            ),
+    );
+  }
+}
+
+/// How it is going with the TV, once it was asked for.
 class TvBar extends StatelessWidget {
   const TvBar({super.key});
 
@@ -44,9 +67,7 @@ class TvBar extends StatelessWidget {
         TextButton button(String words, VoidCallback onPressed) =>
             TextButton(onPressed: onPressed, child: Text(words));
         return switch (status) {
-          TvStatus.off => line(Icons.tv, 'Ride with your TV', [
-            button('Show on TV', link.show),
-          ]),
+          TvStatus.off => const SizedBox.shrink(),
           TvStatus.looking => line(Icons.tv, 'Looking for your TV…', [
             button('Cancel', link.stop),
           ]),

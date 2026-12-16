@@ -6,16 +6,14 @@ import '../routes/own_routes.dart';
 import '../routes/pick_gpx.dart';
 import '../routes/route_ride.dart';
 import '../routes/route_store.dart';
-import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
 import 'draw_route_screen.dart';
 import 'effort.dart';
-import 'rider_picker.dart';
 import 'route_map.dart';
 import 'route_profile.dart';
 import 'route_sheet.dart';
 
-/// The Routes tab: who rides, the rider's own routes and the famous ones.
+/// The Routes tab: the rider's own routes and the famous ones.
 class RoutesScreen extends StatefulWidget {
   const RoutesScreen({
     super.key,
@@ -45,7 +43,6 @@ class RoutesScreen extends StatefulWidget {
 }
 
 class _RoutesScreenState extends State<RoutesScreen> {
-  RiderChoice _choice = const RiderChoice();
   List<NamedRoute> _own = const [];
 
   /// The ids of the routes that were drawn here, and so can be changed.
@@ -56,7 +53,6 @@ class _RoutesScreenState extends State<RoutesScreen> {
   @override
   void initState() {
     super.initState();
-    _loadRider();
     _loadOwn();
     _loadFamousWhenSeen();
   }
@@ -72,15 +68,6 @@ class _RoutesScreenState extends State<RoutesScreen> {
     if (!widget.visible || _askedFamous) return;
     _askedFamous = true;
     _loadFamous();
-  }
-
-  Future<void> _loadRider() async {
-    try {
-      final choice = await widget.settings.readRider();
-      if (mounted && choice != null) setState(() => _choice = choice);
-    } catch (error) {
-      debugPrint('Reading the rider failed: $error');
-    }
   }
 
   Future<void> _loadOwn() async {
@@ -112,15 +99,6 @@ class _RoutesScreenState extends State<RoutesScreen> {
       if (mounted) setState(() => _famous = routes);
     } catch (error) {
       debugPrint('Reading the famous routes failed: $error');
-    }
-  }
-
-  Future<void> _choose(RiderChoice choice) async {
-    setState(() => _choice = choice);
-    try {
-      await widget.settings.writeRider(choice);
-    } catch (error) {
-      debugPrint('Saving the rider failed: $error');
     }
   }
 
@@ -222,7 +200,6 @@ class _RoutesScreenState extends State<RoutesScreen> {
       body: ListView(
         padding: const EdgeInsets.all(12),
         children: [
-          RiderRow(choice: _choice, onChoose: _choose),
           _card(theme, 'Your routes', [
             if (_own.isEmpty)
               Padding(

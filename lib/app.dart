@@ -17,10 +17,26 @@ import 'ui/route_map.dart';
 /// How the app looks.
 final appTheme = ThemeData(
   fontFamily: 'Outfit',
-  colorScheme: ColorScheme.fromSeed(
-    seedColor: Colors.teal,
-    brightness: Brightness.dark,
-  ),
+  // The dusk of the ride screens, for everything around them.
+  colorScheme:
+      ColorScheme.fromSeed(
+        seedColor: const Color(0xff4a2a62),
+        brightness: Brightness.dark,
+      ).copyWith(
+        primary: const Color(0xff86e3cf),
+        onPrimary: const Color(0xff06231d),
+        primaryContainer: const Color(0xff3a2f6b),
+        onPrimaryContainer: Colors.white,
+        secondaryContainer: const Color(0xff3a2f6b),
+        onSecondaryContainer: Colors.white,
+        surface: const Color(0xff100d24),
+        surfaceContainerLowest: const Color(0xff0c091d),
+        surfaceContainerLow: const Color(0xff1d1838),
+        surfaceContainer: const Color(0xff191433),
+        surfaceContainerHigh: const Color(0xff241e45),
+        surfaceContainerHighest: const Color(0xff2b2650),
+        onSurfaceVariant: const Color(0xffb9b2d0),
+      ),
 );
 
 class TrainerApp extends StatefulWidget {

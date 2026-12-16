@@ -121,7 +121,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Routes'));
+    await tester.tap(find.byTooltip('Profile'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Your rider'));
     await tester.pumpAndSettle();
@@ -130,6 +130,10 @@ void main() {
     expect(settings.rider, isA<RiderChoice>());
     expect(settings.rider!.look, 'w-sprinter');
     await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Routes'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Test hill'));
@@ -280,7 +284,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Routes'));
+      await tester.tap(find.byTooltip('Profile'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       await tester.tap(find.text('Your rider'));
@@ -290,6 +294,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(10, 2));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Routes'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
       await tester.scrollUntilVisible(
         find.text('Mont Ventoux from Bédoin'),
         100,

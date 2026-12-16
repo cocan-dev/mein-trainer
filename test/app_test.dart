@@ -456,7 +456,7 @@ void main() {
     await tester.pumpWidget(app(fake, routes: routes, tv: tv));
     await tester.pumpAndSettle();
 
-    await tap(tester, find.text('Show on TV'));
+    await tap(tester, find.byTooltip('Show on TV'));
     expect(find.text('Showing on your TV'), findsOneWidget);
 
     await tap(tester, find.text('Connect'));
@@ -550,6 +550,7 @@ void main() {
     await tester.pumpWidget(app(fake, settings: settings));
     await tester.pumpAndSettle();
 
+    await tap(tester, find.byTooltip('Profile'));
     await tap(tester, find.text('FTP 250'));
     Finder field(String label) => find.widgetWithText(TextField, label);
     await tester.enterText(field('Weight'), '7');
@@ -565,6 +566,8 @@ void main() {
     expect(settings.profile.zoneMaxHeartRate, 180);
     expect(settings.ftp, isNull);
     expect(find.text('72.5 kg · 40 yr'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
 
     await tap(tester, find.text('Connect'));
     expect(fake.written, contains(equals(userConfiguration(riderKg: 72.5))));
@@ -749,6 +752,7 @@ void main() {
     await tester.pumpWidget(app(fake, settings: settings));
     await tester.pumpAndSettle();
 
+    await tap(tester, find.byTooltip('Profile'));
     await tap(tester, find.text('Add heart rate strap'));
     await tap(tester, find.text('HRM 123'));
     expect(settings.devices[DeviceRole.strap]?.id, 'strap');
