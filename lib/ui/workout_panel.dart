@@ -49,7 +49,7 @@ class WorkoutPanel extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        _stepName(workout, runner.index),
+                        stepName(workout, runner.index),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 17,
@@ -81,7 +81,7 @@ class WorkoutPanel extends StatelessWidget {
               ),
               Row(
                 children: [
-                  Expanded(child: Text(_below(), style: small)),
+                  Expanded(child: Text(belowStep(runner), style: small)),
                   if (workout.isTest)
                     TextButton(
                       onPressed: runner.finish,
@@ -110,25 +110,26 @@ class WorkoutPanel extends StatelessWidget {
       ),
     );
   }
+}
 
-  String _below() {
-    final next = runner.next;
-    final effort = runner.effortPercent == 100
-        ? ''
-        : ' · at ${runner.effortPercent} %';
-    if (next == null) return 'Last step$effort';
-    final watts = (next.targetFor(runner.ftp) * runner.effortPercent / 100)
-        .round();
-    // The test goes on until the rider stops; its end is not worth counting.
-    final left = runner.workout.isTest
-        ? ''
-        : ' · ${(runner.left.inSeconds / 60).ceil()} min left';
-    return 'Next: ${next.name.toLowerCase()} at $watts W$left$effort';
-  }
+/// What comes after this step.
+String belowStep(WorkoutRunner runner) {
+  final next = runner.next;
+  final effort = runner.effortPercent == 100
+      ? ''
+      : ' · at ${runner.effortPercent} %';
+  if (next == null) return 'Last step$effort';
+  final watts = (next.targetFor(runner.ftp) * runner.effortPercent / 100)
+      .round();
+  // The test goes on until the rider stops; its end is not worth counting.
+  final left = runner.workout.isTest
+      ? ''
+      : ' · ${(runner.left.inSeconds / 60).ceil()} min left';
+  return 'Next: ${next.name.toLowerCase()} at $watts W$left$effort';
 }
 
 /// "Work 2 of 3", counting the steps of the same name.
-String _stepName(Workout workout, int index) {
+String stepName(Workout workout, int index) {
   final name = workout.steps[index].name;
   var number = 0;
   var total = 0;

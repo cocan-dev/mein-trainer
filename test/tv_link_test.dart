@@ -59,7 +59,7 @@ void main() {
       jsonDecode(jsonEncode(start.toJson())),
     ) as TvRideStart;
     expect(back.name, 'Test climb');
-    expect(back.track.length, closeTo(RouteTrack.demoClimb().length, 1));
+    expect(back.track!.length, closeTo(RouteTrack.demoClimb().length, 1));
     const now = TvRideNow(
       distance: 1234.5,
       seconds: 300,

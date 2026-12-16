@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mein_trainer/routes/route_track.dart';
 import 'package:mein_trainer/tv/tv_app.dart';
 import 'package:mein_trainer/tv/tv_message.dart';
+import 'package:mein_trainer/weather/weather.dart';
+import 'package:mein_trainer/workouts/workout.dart';
 
 void main() {
   late StreamController<TvMessage> phone;
@@ -15,8 +17,6 @@ void main() {
     RouteTrack.demoClimb(),
     rider: 'w-climber',
     jersey: 0xff27936d,
-    ftp: 250,
-    maxHeartRate: 185,
   );
 
   TvRideNow now({bool paused = false}) => TvRideNow(
@@ -27,6 +27,16 @@ void main() {
     watts: 263,
     heart: 158,
     cadence: 89,
+    ftp: 250,
+    maxHeartRate: 185,
+    weather: const Weather(
+      temperature: 9,
+      windKmh: 18,
+      windFrom: 0,
+      sky: Sky.rain,
+    ),
+    news: 'You passed Tom!',
+    chase: const ['Lea 25 m ahead'],
   );
 
   Future<void> open(WidgetTester tester) async {
@@ -51,7 +61,7 @@ void main() {
 
   testWidgets('waits for a phone', (tester) async {
     await open(tester);
-    expect(find.text('Start a route on your phone'), findsOneWidget);
+    expect(find.text('Start a ride on your phone'), findsOneWidget);
     await close(tester);
   });
 
@@ -94,7 +104,96 @@ void main() {
     await tester.pump();
     phone.add(const TvRideEnd());
     await tester.pump();
-    expect(find.text('Start a route on your phone'), findsOneWidget);
+    expect(find.text('Start a ride on your phone'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('shows the weather, the chase and the news of a route', (
+    tester,
+  ) async {
+    await open(tester);
+    phone
+      ..add(start)
+      ..add(now());
+    await tester.pump();
+    expect(find.textContaining('18 km/h'), findsOneWidget);
+    expect(find.textContaining('rain'), findsOneWidget);
+    expect(find.text('Lea 25 m ahead'), findsOneWidget);
+    expect(find.text('You passed Tom!'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('shows a free ride', (tester) async {
+    await open(tester);
+    phone
+      ..add(const TvRideStart(name: 'Free ride'))
+      ..add(
+        const TvRideNow(
+          distance: 12400,
+          seconds: 61,
+          speed: 28,
+          paused: false,
+          slope: 3.5,
+          watts: 190,
+        ),
+      );
+    await tester.pump();
+    expect(find.text('12.40'), findsOneWidget);
+    expect(find.text('3.5'), findsOneWidget);
+    expect(find.text('190'), findsOneWidget);
+    expect(find.text('28'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('shows a workout', (tester) async {
+    await open(tester);
+    phone
+      ..add(
+        const TvRideStart(
+          name: 'Intervals',
+          steps: [
+            WorkoutStep('Work', Duration(minutes: 5), 1),
+            WorkoutStep('Rest', Duration(minutes: 3), 0.5),
+          ],
+        ),
+      )
+      ..add(
+        const TvRideNow(
+          distance: 3000,
+          seconds: 400,
+          speed: 30,
+          paused: false,
+          watts: 248,
+          workout: (
+            title: 'Work',
+            left: '04:32',
+            below: 'Next: rest at 125 W · 8 min left',
+            done: 0.1,
+            target: 250,
+            warning: 'Heart rate too high: the target is lowered.',
+          ),
+        ),
+      );
+    await tester.pump();
+    expect(find.text('04:32'), findsOneWidget);
+    expect(find.text('left in: Work'), findsOneWidget);
+    expect(find.text('250'), findsOneWidget);
+    expect(find.textContaining('Next: rest'), findsOneWidget);
+    expect(find.textContaining('Heart rate too high'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('shows what a saved ride came to', (tester) async {
+    await open(tester);
+    phone
+      ..add(start)
+      ..add(now())
+      ..add(const TvRideEnd([('Average power', '212 W')]));
+    await tester.pump();
+    expect(find.text('Well ridden'), findsOneWidget);
+    expect(find.text('212 W'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 91));
+    expect(find.text('Start a ride on your phone'), findsOneWidget);
     await close(tester);
   });
 }

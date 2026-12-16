@@ -186,9 +186,12 @@ class TvLink {
 
   void update(TvRideNow now) => _tell(now);
 
-  void endRide() {
+  /// Ends the ride on the TV. The first word counts: a screen that closes
+  /// afterwards does not take the summary away again.
+  void endRide([TvRideEnd end = const TvRideEnd()]) {
+    if (_ride == null) return;
     _ride = null;
-    _tell(const TvRideEnd());
+    _tell(end);
   }
 
   void _tell(TvMessage message) {

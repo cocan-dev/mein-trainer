@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -10,6 +11,9 @@ import '../rides/ride_recorder.dart';
 import '../rides/ride_store.dart';
 import '../settings/settings_store.dart';
 import '../trainer/trainer_controller.dart';
+import '../tv/tv_bar.dart';
+import '../tv/tv_link.dart';
+import '../tv/tv_message.dart';
 import '../workouts/workout.dart';
 import '../workouts/workout_runner.dart';
 import 'average_power.dart';
@@ -67,6 +71,10 @@ class _RideScreenState extends State<RideScreen> {
   WorkoutRunner? _runner;
   bool _resultShown = false;
 
+  /// Where the ride is also shown, if anywhere, and what tells it.
+  TvLink? _tv;
+  Timer? _tvTimer;
+
   /// Whether a workout, not the rider, is deciding the resistance.
   bool get _led => widget.workout != null && !(_runner?.done ?? false);
 
@@ -78,7 +86,75 @@ class _RideScreenState extends State<RideScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tv = TvScope.of(context);
+  }
+
+  /// Keeps the TV told about the ride. Without a TV this goes nowhere.
+  void _tellTv() {
+    final tv = _tv;
+    if (tv == null) return;
+    tv.startRide(
+      TvRideStart(
+        name: widget.workout?.name ?? 'Free ride',
+        steps: _runner?.workout.steps ?? const [],
+      ),
+    );
+    void tell() => tv.update(
+      TvRideNow(
+        distance: trainer.distanceMeters.value,
+        seconds: trainer.movingTime.value.inSeconds.toDouble(),
+        speed: trainer.speed.value ?? 0,
+        paused: trainer.paused.value,
+        slope: trainer.slope.value,
+        watts: trainer.power.value,
+        heart: widget.heartRate.bpm.value,
+        cadence: trainer.cadence.value,
+        ftp: _ftp.value,
+        maxHeartRate: _maxHeartRate.value,
+        trouble: trainer.reconnecting.value
+            ? 'Trainer lost. Start pedaling.'
+            : trainer.problem.value ?? _recorder.problem.value,
+        workout: _workoutForTv(),
+      ),
+    );
+    tell();
+    _tvTimer = Timer.periodic(const Duration(milliseconds: 250), (_) => tell());
+  }
+
+  TvWorkout? _workoutForTv() {
+    final runner = _runner;
+    if (runner == null) return null;
+    if (runner.done) {
+      final ftp = runner.workout.isTest ? runner.measuredFtp : null;
+      return (
+        title: runner.workout.isTest ? 'Test finished' : 'Workout complete',
+        left: null,
+        below: ftp == null
+            ? 'Ride on, or end the ride on your phone.'
+            : 'Your FTP is about $ftp W.',
+        done: 1,
+        target: null,
+        warning: null,
+      );
+    }
+    return (
+      title: stepName(runner.workout, runner.index),
+      left: formatDuration(runner.stepLeft),
+      below: belowStep(runner),
+      done: 1 - runner.left.inSeconds / runner.workout.duration.inSeconds,
+      target: runner.targetWatts,
+      warning: runner.easedForHeart
+          ? 'Heart rate too high: the target is lowered.'
+          : null,
+    );
+  }
+
+  @override
   void dispose() {
+    _tvTimer?.cancel();
+    _tv?.endRide();
     _runner?.dispose();
     _recorder.dispose();
     _averagePower.dispose();
@@ -103,6 +179,7 @@ class _RideScreenState extends State<RideScreen> {
     // The ride records itself; it begins when the rider first pedals.
     _recorder.start();
     _startWorkout();
+    _tellTv();
   }
 
   void _startWorkout() {
@@ -192,6 +269,8 @@ class _RideScreenState extends State<RideScreen> {
     _asking = false;
     if (end == null) return;
     _ending = true;
+    _tvTimer?.cancel();
+    _tv?.endRide(TvRideEnd.of(end.kept));
     await trainer.disconnect();
     if (mounted) Navigator.of(context).pop<Ride>(end.kept);
   }

@@ -234,8 +234,6 @@ class _RouteRideScreenState extends State<RouteRideScreen>
         _track,
         rider: _choice.look,
         jersey: _choice.jersey ?? riderLook(_choice.look).jersey,
-        ftp: _ftp,
-        maxHeartRate: _maxHeartRate,
       ),
     );
     void tell() => tv.update(
@@ -247,6 +245,13 @@ class _RouteRideScreenState extends State<RouteRideScreen>
         watts: trainer.power.value,
         heart: widget.heartRate.bpm.value,
         cadence: trainer.cadence.value,
+        ftp: _ftp,
+        maxHeartRate: _maxHeartRate,
+        pose: _pose.pose.name,
+        weather: _felt,
+        news: _news.value,
+        chase: _chaseWords(),
+        trouble: _trouble(),
         others: [
           for (final other in _motion.others)
             (
@@ -263,6 +268,25 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     tell();
     _tvTimer = Timer.periodic(const Duration(milliseconds: 250), (_) => tell());
   }
+
+  List<String> _chaseWords() {
+    final ride = _ride!;
+    final behind = ride.behind?.round();
+    final next = ride.next;
+    return [
+      if (behind != null)
+        behind > 0
+            ? '▼ $behind s behind your best'
+            : '▲ ${-behind} s ahead of your best',
+      next == null
+          ? 'You lead the others'
+          : '${next.name} ${(next.distance - ride.distance).round()} m ahead',
+    ];
+  }
+
+  String? _trouble() => trainer.reconnecting.value
+      ? 'Trainer lost. Start pedaling.'
+      : trainer.problem.value ?? _recorder.problem.value;
 
   /// Asks for the weather where the route starts, and again every while.
   Future<void> _askWeather() async {
@@ -430,6 +454,8 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     }
     // Only a ride that was saved can become the one to chase.
     if (end.kept != null) await _keepBest();
+    _tvTimer?.cancel();
+    _tv?.endRide(TvRideEnd.of(end.kept));
     await trainer.disconnect();
     if (mounted) Navigator.of(context).pop<Ride>(end.kept);
   }

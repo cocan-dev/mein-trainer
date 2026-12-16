@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../routes/route_track.dart';
 import '../ui/ride_art.dart';
+import '../ui/rider_art.dart';
 import '../ui/route_view.dart';
 import 'tv_message.dart';
 import 'tv_ride_view.dart';
@@ -124,6 +125,12 @@ class _TvScreenState extends State<TvScreen>
   RouteTrack? _track;
   RideArt? _art;
   final _motion = RideMotion();
+  final _slope = ValueNotifier<double>(0);
+  final _speed = ValueNotifier<double?>(0);
+
+  /// The figures of a ride just saved, shown for a while.
+  List<(String, String)> _summary = const [];
+  Timer? _summaryTimer;
 
   /// The last word from the phone, and the figures on screen, which follow it
   /// only once a second so they can be read.
@@ -148,18 +155,25 @@ class _TvScreenState extends State<TvScreen>
     widget.connected.removeListener(_onConnection);
     _listening.cancel();
     _nextPicture?.cancel();
+    _summaryTimer?.cancel();
     _ticker.dispose();
     _motion.dispose();
+    _slope.dispose();
+    _speed.dispose();
     _art?.dispose();
     super.dispose();
   }
 
-  void _onConnection() => setState(() {});
+  void _onConnection() => setState(() {
+    if (!widget.connected.value) _speed.value = 0;
+  });
 
   void _hear(TvMessage message) {
     switch (message) {
       case TvRideStart():
+        _summaryTimer?.cancel();
         setState(() {
+          _summary = const [];
           _ride = message;
           _track = message.track;
           _art ??= RideArt();
@@ -174,6 +188,10 @@ class _TvScreenState extends State<TvScreen>
         _latest = message;
         _sinceHeard = 0;
         _followOthers(message);
+        _slope.value = message.slope;
+        _speed.value = widget.connected.value && !message.paused
+            ? message.speed
+            : 0;
         if (first) {
           _motion.distance = message.distance;
           if (!_ticker.isActive) {
@@ -184,11 +202,19 @@ class _TvScreenState extends State<TvScreen>
         }
         if (first || pauseChanged) setState(() => _figures = message);
       case TvRideEnd():
+        _summaryTimer?.cancel();
+        if (message.summary.isNotEmpty) {
+          _summaryTimer = Timer(
+            const Duration(seconds: 90),
+            () => setState(() => _summary = const []),
+          );
+        }
         _nextPicture?.cancel();
         _ticker
           ..stop()
           ..muted = false;
         setState(() {
+          _summary = message.summary;
           _ride = null;
           _track = null;
           _latest = null;
@@ -226,7 +252,14 @@ class _TvScreenState extends State<TvScreen>
 
   void _tick(Duration elapsed) {
     final latest = _latest, track = _track;
-    if (latest == null || track == null) return;
+    if (latest == null) return;
+    final due = elapsed - _figuresAt >= const Duration(seconds: 1);
+    if (due) {
+      _figuresAt = elapsed;
+      setState(() => _figures = latest);
+    }
+    // Without a route the road moves by itself.
+    if (track == null) return;
     // An even thirty pictures a second looks calmer on a TV than as many as it
     // can manage: no picture is asked for until just before every second
     // refresh of the screen.
@@ -263,11 +296,8 @@ class _TvScreenState extends State<TvScreen>
       pedals: _pedals,
       clock: _clock,
       speed: moving ? latest.speed : 0,
+      pose: Pose.values.asNameMap()[latest.pose] ?? Pose.rolling,
     );
-    if (elapsed - _figuresAt >= const Duration(seconds: 1)) {
-      _figuresAt = elapsed;
-      setState(() => _figures = latest);
-    }
   }
 
   @override
@@ -275,7 +305,9 @@ class _TvScreenState extends State<TvScreen>
     final ride = _ride, track = _track, figures = _figures;
     return Scaffold(
       backgroundColor: const Color(0xff11132a),
-      body: ride == null || track == null || figures == null
+      body: _summary.isNotEmpty
+          ? _Summary(_summary)
+          : ride == null || figures == null
           ? const Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -286,7 +318,7 @@ class _TvScreenState extends State<TvScreen>
                   ),
                   SizedBox(height: 12),
                   Text(
-                    'Start a route on your phone',
+                    'Start a ride on your phone',
                     style: TextStyle(fontSize: 34, color: Color(0xffdcd9f2)),
                   ),
                 ],
@@ -298,8 +330,68 @@ class _TvScreenState extends State<TvScreen>
               now: figures,
               motion: _motion,
               art: _art!,
+              slope: _slope,
+              speed: _speed,
               connected: widget.connected.value,
             ),
     );
   }
+}
+
+/// What a ride came to, big enough to read while getting your breath back.
+class _Summary extends StatelessWidget {
+  const _Summary(this.rows);
+
+  final List<(String, String)> rows;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: FittedBox(
+      child: Padding(
+        padding: const EdgeInsets.all(48),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Well ridden',
+              style: TextStyle(fontSize: 72, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 40),
+            SizedBox(
+              width: 1100,
+              child: Wrap(
+                alignment: WrapAlignment.center,
+                runSpacing: 36,
+                children: [
+                  for (final (label, value) in rows)
+                    SizedBox(
+                      width: 366,
+                      child: Column(
+                        children: [
+                          Text(
+                            value,
+                            style: const TextStyle(
+                              fontSize: 58,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xff4fe08f),
+                            ),
+                          ),
+                          Text(
+                            label,
+                            style: const TextStyle(
+                              fontSize: 26,
+                              color: Color(0xffdcd9f2),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

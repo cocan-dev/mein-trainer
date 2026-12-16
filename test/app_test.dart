@@ -36,7 +36,7 @@ class _TvNotes extends TvLink {
   void update(TvRideNow now) => told.add(now);
 
   @override
-  void endRide() => told.add(const TvRideEnd());
+  void endRide([TvRideEnd end = const TvRideEnd()]) => told.add(end);
 }
 
 TrainerApp app(
@@ -459,6 +459,25 @@ void main() {
     await tap(tester, find.byTooltip('End ride'));
     await tap(tester, find.text("Don't save"));
     expect(tv.told.last, isA<TvRideEnd>());
+  });
+
+  testWidgets('a free ride is told to the TV, with its summary once saved', (
+    tester,
+  ) async {
+    final fake = FakeTrainer();
+    final tv = _TvNotes();
+    await connect(tester, app(fake, tv: tv));
+    expect(tv.told.whereType<TvRideStart>().single.name, 'Free ride');
+
+    fake.ride(kmh: 30, rpm: 90, watts: 210);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tv.told.whereType<TvRideNow>().last.watts, 210);
+
+    await pedal(tester, fake);
+    await tap(tester, find.byTooltip('End ride'));
+    await tap(tester, find.text('Save'));
+    final ended = tv.told.whereType<TvRideEnd>().first;
+    expect(ended.summary.map((row) => row.$1), contains('Moving time'));
   });
 
   testWidgets('a trainer lost before the ride is waited for', (tester) async {

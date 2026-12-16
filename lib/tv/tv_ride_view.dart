@@ -5,13 +5,18 @@ library;
 import 'dart:math';
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../routes/route_track.dart';
 import '../ui/effort.dart';
 import '../ui/format.dart';
 import '../ui/ride_art.dart';
+import '../ui/road_scene.dart';
 import '../ui/route_view.dart';
+import '../ui/workout_chart.dart';
+import '../weather/weather.dart';
+import '../workouts/workout.dart';
 import 'tv_message.dart';
 
 const _green = Color(0xff4fe08f);
@@ -27,18 +32,26 @@ class TvRideView extends StatefulWidget {
     required this.now,
     required this.motion,
     required this.art,
+    required this.slope,
+    required this.speed,
     required this.connected,
   });
 
   final TvRideStart ride;
-  final RouteTrack track;
+
+  /// Null for a free ride and a workout.
+  final RouteTrack? track;
 
   /// The figures to show, changed about once a second.
   final TvRideNow now;
 
-  /// Where everyone is, changed with every picture.
+  /// Where everyone is on a route, changed with every picture.
   final RideMotion motion;
   final RideArt art;
+
+  /// What moves the road where there is no route.
+  final ValueListenable<double> slope;
+  final ValueListenable<double?> speed;
   final bool connected;
 
   @override
@@ -69,18 +82,11 @@ class _TvRideViewState extends State<TvRideView> {
 
   @override
   Widget build(BuildContext context) {
-    final TvRideView(:ride, :track, :now, :motion, :art, :connected) = widget;
-    final d = now.distance.clamp(0.0, track.length);
-    final watts = now.watts;
-    final heart = now.heart;
-    final ftp = ride.ftp;
-    final maxHeart = ride.maxHeartRate;
-    final effort = watts == null || ftp == null ? null : powerZone(watts, ftp);
-    final pulse = heart == null || maxHeart == null
-        ? null
-        : heartZone(heart, maxHeart);
-    final grade = track.grade(d);
-    final time = formatDuration(Duration(seconds: now.seconds.floor()));
+    final now = widget.now;
+    final track = widget.track;
+    final trouble = !widget.connected
+        ? 'Waiting for your phone…'
+        : now.trouble ?? (now.paused ? 'Paused' : null);
     return FittedBox(
       fit: BoxFit.cover,
       child: SizedBox(
@@ -89,17 +95,20 @@ class _TvRideViewState extends State<TvRideView> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: RouteViewPainter(
-                    track: track,
-                    motion: motion,
-                    art: art,
-                    rider: ride.rider,
-                    jersey: Color(ride.jersey),
-                  ),
-                ),
-              ),
+              child: track == null
+                  ? RoadScene(slope: widget.slope, speed: widget.speed)
+                  : RepaintBoundary(
+                      child: CustomPaint(
+                        painter: RouteViewPainter(
+                          track: track,
+                          motion: widget.motion,
+                          art: widget.art,
+                          rider: widget.ride.rider,
+                          jersey: Color(widget.ride.jersey),
+                          weather: now.weather,
+                        ),
+                      ),
+                    ),
             ),
             Positioned.fill(
               child: SnapshotWidget(
@@ -113,185 +122,381 @@ class _TvRideViewState extends State<TvRideView> {
                       Alignment.bottomRight,
                     ])
                       Positioned.fill(child: _Shade(corner)),
-                    Positioned(
-                      left: _side,
-                      top: _edge,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _Stat(
-                            ((track.length - d) / 1000).toStringAsFixed(1),
-                            track.isClimb ? 'to the summit' : 'to the finish',
-                            112,
-                            unit: 'km',
-                          ),
-                          const SizedBox(height: 14),
-                          SizedBox(
-                            width: 290,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(5),
-                              child: LinearProgressIndicator(
-                                value: d / track.length,
-                                minHeight: 10,
-                                color: _green,
-                                backgroundColor: const Color(0x40ffffff),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          _words(
-                            '${(d / track.length * 100).round()}% done  ·  $time riding',
-                            26,
-                            color: _quiet,
-                            weight: FontWeight.w600,
-                          ),
-                        ],
-                      ),
-                    ),
-                    Positioned(
-                      left: _side,
-                      bottom: _edge,
-                      width: 370,
-                      child: Column(
-                        children: [
-                          // Long figures get smaller before they meet.
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            spacing: 16,
-                            children: [
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: _Stat(
-                                    grade.toStringAsFixed(1),
-                                    'slope now',
-                                    64,
-                                    unit: '%',
-                                    color: gradeColor(grade),
-                                  ),
-                                ),
-                              ),
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: _Stat(
-                                    _thousands(track.ascentLeft(d).round()),
-                                    'still to climb',
-                                    64,
-                                    unit: 'm',
-                                    right: true,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 14),
-                          SizedBox(
-                            width: 370,
-                            height: 120,
-                            child: RepaintBoundary(
-                              child: CustomPaint(painter: _Profile(track, d)),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Positioned(
-                      right: _side,
-                      top: _edge,
-                      width: 270,
-                      height: 200,
-                      child: RepaintBoundary(
-                        child: CustomPaint(painter: _Shape(track, d)),
-                      ),
-                    ),
-                    Positioned(
-                      right: _side,
-                      bottom: _edge,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          _Stat(
-                            watts?.toString() ?? '–',
-                            effort == null
-                                ? 'watts'
-                                : 'watts  ·  ${effort.name}',
-                            164,
-                            color: effort?.color ?? Colors.white,
-                            right: true,
-                          ),
-                          if (effort != null) ...[
-                            const SizedBox(height: 8),
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 7,
-                              children: [
-                                for (final zone in powerZones)
-                                  Container(
-                                    width: 52,
-                                    height: zone == effort ? 14 : 8,
-                                    decoration: BoxDecoration(
-                                      color: zone.color.withValues(
-                                        alpha: zone == effort ? 1 : 0.35,
-                                      ),
-                                      borderRadius: BorderRadius.circular(7),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                          const SizedBox(height: 26),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            spacing: 44,
-                            children: [
-                              if (heart != null)
-                                _Stat(
-                                  '$heart',
-                                  pulse == null
-                                      ? 'heart'
-                                      : 'heart  ·  ${pulse.name}',
-                                  78,
-                                  color: _pink,
-                                  right: true,
-                                ),
-                              _Stat(
-                                now.cadence?.toString() ?? '–',
-                                'cadence',
-                                78,
-                                right: true,
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
+                    if (track != null)
+                      ..._route(track)
+                    else if (now.workout case final workout?)
+                      ..._workout(workout)
+                    else
+                      ..._free(),
+                    Positioned(right: _side, bottom: _edge, child: _you()),
                   ],
                 ),
               ),
             ),
-            if (!connected || now.paused)
+            if (trouble != null)
               Align(
-                alignment: const Alignment(0, -0.82),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 28,
-                    vertical: 12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xe611132a),
-                    borderRadius: BorderRadius.circular(40),
-                  ),
-                  child: _words(
-                    connected ? 'Paused' : 'Waiting for your phone…',
-                    36,
-                  ),
+                alignment: const Alignment(0, -0.3),
+                child: _pill(trouble, 36),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _pill(String words, double size) => Container(
+    constraints: const BoxConstraints(maxWidth: 760),
+    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+    decoration: BoxDecoration(
+      color: const Color(0xe611132a),
+      borderRadius: BorderRadius.circular(40),
+    ),
+    child: _words(words, size),
+  );
+
+  String get _time =>
+      formatDuration(Duration(seconds: widget.now.seconds.floor()));
+
+  List<Widget> _route(RouteTrack track) {
+    final now = widget.now;
+    final d = now.distance.clamp(0.0, track.length);
+    final grade = track.grade(d);
+    final bend = track.bends.where((b) => b > d).firstOrNull;
+    return [
+      Positioned(
+        left: _side,
+        top: _edge,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Stat(
+              ((track.length - d) / 1000).toStringAsFixed(1),
+              track.isClimb ? 'to the summit' : 'to the finish',
+              112,
+              unit: 'km',
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: 290,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(5),
+                child: LinearProgressIndicator(
+                  value: d / track.length,
+                  minHeight: 10,
+                  color: _green,
+                  backgroundColor: const Color(0x40ffffff),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            _words(
+              '${(d / track.length * 100).round()}% done  ·  $_time riding',
+              26,
+              color: _quiet,
+              weight: FontWeight.w600,
+            ),
+            const SizedBox(height: 18),
+            for (final line in now.chase)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: _words(
+                  line,
+                  28,
+                  color: line.startsWith('▼')
+                      ? _pink
+                      : line.startsWith('▲')
+                      ? _green
+                      : Colors.white,
+                  weight: FontWeight.w700,
                 ),
               ),
           ],
         ),
+      ),
+      Positioned(
+        left: _side,
+        bottom: _edge,
+        width: 370,
+        child: Column(
+          children: [
+            // Long figures get smaller before they meet.
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              spacing: 16,
+              children: [
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _Stat(
+                      grade.toStringAsFixed(1),
+                      bend != null && bend - d < 300
+                          ? 'bend in ${((bend - d) / 10).round() * 10} m'
+                          : 'slope now',
+                      64,
+                      unit: '%',
+                      color: gradeColor(grade),
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _Stat(
+                      _thousands(track.ascentLeft(d).round()),
+                      'still to climb',
+                      64,
+                      unit: 'm',
+                      right: true,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              width: 370,
+              height: 120,
+              child: CustomPaint(painter: _Profile(track, d)),
+            ),
+          ],
+        ),
+      ),
+      Positioned(
+        right: _side,
+        top: _edge,
+        width: 270,
+        height: 200,
+        child: CustomPaint(painter: _Shape(track, d)),
+      ),
+      if (now.weather case final weather?)
+        Positioned(
+          left: 440,
+          right: 350,
+          top: _edge,
+          child: Center(child: _WeatherLine(weather, track.heading(d))),
+        ),
+      if (now.news case final news?)
+        Align(alignment: const Alignment(0, -0.55), child: _pill(news, 40)),
+    ];
+  }
+
+  List<Widget> _free() {
+    final now = widget.now;
+    return [
+      Positioned(
+        left: _side,
+        top: _edge,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Stat(
+              (now.distance / 1000).toStringAsFixed(2),
+              'ridden',
+              112,
+              unit: 'km',
+            ),
+            const SizedBox(height: 14),
+            _words('$_time riding', 34, color: _quiet, weight: FontWeight.w600),
+          ],
+        ),
+      ),
+      Positioned(
+        left: _side,
+        bottom: _edge,
+        child: _Stat(
+          now.slope.toStringAsFixed(1),
+          'slope',
+          112,
+          unit: '%',
+          color: slopeColor(now.slope),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _workout(TvWorkout workout) {
+    final now = widget.now;
+    final steps = widget.ride.steps;
+    return [
+      Positioned(
+        left: _side,
+        top: _edge,
+        width: 500,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (workout.left case final left?)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topLeft,
+                child: _Stat(left, 'left in: ${workout.title}', 112),
+              )
+            else
+              _words(workout.title, 56),
+            const SizedBox(height: 14),
+            if (workout.below case final below?)
+              _words(below, 26, color: _quiet, weight: FontWeight.w600),
+            if (workout.warning case final warning?)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: _words(warning, 26, color: _pink),
+              ),
+          ],
+        ),
+      ),
+      Positioned(
+        right: _side,
+        top: _edge,
+        child: _Stat(
+          (now.distance / 1000).toStringAsFixed(2),
+          '$_time riding',
+          64,
+          unit: 'km',
+          right: true,
+        ),
+      ),
+      Positioned(
+        left: _side,
+        bottom: _edge,
+        width: 370,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.bottomLeft,
+              child: workout.target != null
+                  ? _Stat('${workout.target}', 'target', 84, unit: 'watts')
+                  : _Stat(now.slope.toStringAsFixed(1), 'slope', 84, unit: '%'),
+            ),
+            const SizedBox(height: 18),
+            if (steps.isNotEmpty)
+              WorkoutChart(
+                Workout(widget.ride.name, '', steps),
+                height: 120,
+                done: workout.done,
+              ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// The rider's own numbers, the same on every kind of ride.
+  Widget _you() {
+    final now = widget.now;
+    final watts = now.watts;
+    final heart = now.heart;
+    final ftp = now.ftp;
+    final maxHeart = now.maxHeartRate;
+    final effort = watts == null || ftp == null ? null : powerZone(watts, ftp);
+    final pulse = heart == null || maxHeart == null
+        ? null
+        : heartZone(heart, maxHeart);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        _Stat(
+          watts?.toString() ?? '–',
+          effort == null ? 'watts' : 'watts  ·  ${effort.name}',
+          164,
+          color: effort?.color ?? Colors.white,
+          right: true,
+        ),
+        if (effort != null) ...[
+          const SizedBox(height: 8),
+          // The zone in words and in place, not by color alone.
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 7,
+            children: [
+              for (final zone in powerZones)
+                Container(
+                  width: 52,
+                  height: zone == effort ? 14 : 8,
+                  decoration: BoxDecoration(
+                    color: zone.color.withValues(
+                      alpha: zone == effort ? 1 : 0.35,
+                    ),
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: 26),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 34,
+          children: [
+            if (heart != null)
+              _Stat(
+                '$heart',
+                pulse == null ? 'heart' : pulse.name,
+                66,
+                color: _pink,
+                right: true,
+              ),
+            _Stat(now.cadence?.toString() ?? '–', 'cadence', 66, right: true),
+            _Stat(now.speed.round().toString(), 'km/h', 66, right: true),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The wind as the rider meets it, the temperature and the sky.
+class _WeatherLine extends StatelessWidget {
+  const _WeatherLine(this.weather, this.heading);
+
+  final Weather weather;
+  final double heading;
+
+  @override
+  Widget build(BuildContext context) {
+    final side = weather.side(heading);
+    final color = switch (side) {
+      WindSide.head => const Color(0xffffb066),
+      WindSide.tail => const Color(0xff6ee7b0),
+      WindSide.side || WindSide.calm => _quiet,
+    };
+    final wind = '${weather.windKmh.round()} km/h';
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 12,
+        children: [
+          if (side == WindSide.calm)
+            const Icon(Icons.air, size: 54, color: _quiet)
+          else
+            // Up is the way you ride.
+            Transform.rotate(
+              angle: weather.blows(heading),
+              child: Icon(Icons.arrow_upward, size: 60, color: color),
+            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _words('${side.words}  $wind', 30, weight: FontWeight.w700),
+              _words(
+                [
+                  if (side != WindSide.calm) side.effect,
+                  '${weather.temperature.round()}°',
+                  weather.words,
+                ].join('  ·  '),
+                23,
+                color: color,
+                weight: FontWeight.w600,
+              ),
+              _words('Open-Meteo.com', 14, color: _quiet),
+            ],
+          ),
+        ],
       ),
     );
   }
