@@ -71,24 +71,29 @@ class RouteRide {
   RouteRide(
     this.track, {
     double startAt = 0,
-    this._massKg = 84,
+    this.massKg = 84,
     int? ftp,
     this.best = const [],
+    List<Rival>? rivals,
   }) : _fromStart = startAt == 0,
        distance = startAt {
     final power = (ftp ?? 180).toDouble();
-    rivals = [
-      Rival('Lea', 'w-sprinter', 0.15, power * 0.62, startAt + 30),
-      Rival('Tom', 'm-rouleur', -0.1, power * 0.72, startAt + 90),
-      Rival('Ana', 'w-rouleur', 0.2, power * 0.82, startAt + 200),
-    ];
+    this.rivals =
+        rivals ??
+        [
+          Rival('Lea', 'w-sprinter', 0.15, power * 0.62, startAt + 30),
+          Rival('Tom', 'm-rouleur', -0.1, power * 0.72, startAt + 90),
+          Rival('Ana', 'w-rouleur', 0.2, power * 0.82, startAt + 200),
+        ];
   }
 
   /// Metres between two times kept of a ride.
   static const split = 100.0;
 
   final RouteTrack track;
-  final double _massKg;
+
+  /// Rider and bike.
+  final double massKg;
   final bool _fromStart;
 
   /// Seconds to each [split] of the best ride so far, empty before there is
@@ -141,7 +146,7 @@ class RouteRide {
   }
 
   double speedOf(Rival rival) =>
-      speedFor(rival.watts, track.grade(rival.distance), _massKg);
+      speedFor(rival.watts, track.grade(rival.distance), massKg);
 
   /// The nearest rival still in front.
   Rival? get next {
