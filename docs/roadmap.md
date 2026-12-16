@@ -147,7 +147,9 @@ Left until the whole app is built.
   pass, blue cards served in a penalty box. *(new, 2026-12-16)*
 - Before the app goes to other people: check the penalty times against the official rulebooks. The World Triathlon
   ones match its own announcement; the half and full distance ones have only been read in a guide.
-- Not yet: the draft zone and the cards on the TV.
+- The TV shows a race as the phone does: the zone, the clock, cards, the
+  penalty box and the result. To check on the TV itself: that a race with all
+  24 riders still draws at an even pace.
 
 ## Polish, at the end
 
