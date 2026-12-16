@@ -166,13 +166,26 @@ void main() {
     expect(r.gonePast, 1);
   });
 
+  test('staying on after a card is not a second card', () {
+    final lea = still('Lea', 500);
+    final r = race([lea], rules: RaceRules.olympic);
+
+    sit(r, lea, 8, 120);
+
+    expect(r.cards, hasLength(1));
+    expect(r.draft!.carded, isTrue);
+  });
+
   test('the last card allowed puts the rider out', () {
     final lea = still('Lea', 500);
     final r = race([lea], rules: RaceRules.olympic);
 
     sit(r, lea, 8, 26);
     expect(r.out, isFalse);
-    sit(r, lea, 8, 26);
+    // Lea gets clear, and is caught again.
+    lea.distance += 100;
+    r.advance(0, 1);
+    sit(r, lea, 8, 27);
 
     expect(r.out, isTrue);
     expect(r.draft, isNull);

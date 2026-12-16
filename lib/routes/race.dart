@@ -47,6 +47,7 @@ class Draft {
     required this.left,
     required this.passedYou,
     required this.clockStopped,
+    this.carded = false,
   });
 
   final Rival rival;
@@ -62,6 +63,10 @@ class Draft {
 
   /// Through a sharp bend drafting is allowed.
   final bool clockStopped;
+
+  /// A card was already given for this, and there is only one until the rider
+  /// is out of the zone.
+  final bool carded;
 }
 
 /// The riders lined up with somebody of this [ftp]: slower ones up the road to
@@ -158,6 +163,9 @@ class Race extends RouteRide {
 
   /// Those who came past and are not yet a zone's length up the road.
   final _cameBy = <Rival>{};
+
+  /// Those a card was given for, until the rider is out of their zone.
+  final _cardedFor = <Rival>{};
 
   /// Race seconds at which each rider crossed the line.
   final _finishedAt = <Rival, double>{};
@@ -300,14 +308,17 @@ class Race extends RouteRide {
     _used.updateAll((r, used) => r == nearest ? used : used - seconds / 2);
     _used.removeWhere((r, used) => r != nearest && used <= 0);
     _cameBy.removeWhere((r) => r.distance - distance > zone);
+    _cardedFor.removeWhere((r) => !_inZone(r));
     if (nearest == null) {
       draft = null;
       return;
     }
     final stopped = _sharpBend;
-    var used = (_used[nearest] ?? 0) + (stopped ? 0 : seconds);
+    final carded = _cardedFor.contains(nearest);
+    var used = (_used[nearest] ?? 0) + (stopped || carded ? 0 : seconds);
     if (used >= passTime) {
       cards.add(RaceCard(nearest.name, distance));
+      _cardedFor.add(nearest);
       used = 0;
       if (out) {
         draft = null;
@@ -321,6 +332,7 @@ class Race extends RouteRide {
       left: passTime - used,
       passedYou: _cameBy.contains(nearest),
       clockStopped: stopped,
+      carded: _cardedFor.contains(nearest),
     );
   }
 }

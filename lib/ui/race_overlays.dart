@@ -177,7 +177,7 @@ class _RaceOverlayState extends State<RaceOverlay> {
               ),
               color: _blue,
             ),
-          if (draft != null && _moment == null)
+          if (draft != null && !draft.carded && _moment == null)
             _Ring(draft: draft, color: draftColor(draft)),
         ],
       ),
@@ -205,7 +205,9 @@ class _RaceOverlayState extends State<RaceOverlay> {
       words = 'Out of the race';
     } else if (draft != null) {
       final name = draft.rival.name;
-      words = draft.clockStopped
+      words = draft.carded
+          ? 'Pass $name or drop back'
+          : draft.clockStopped
           ? 'Sharp bend · clock stopped'
           : draft.passedYou
           ? '$name passed you · drop back ${(Race.zone - draft.gap).ceil()} m'
