@@ -135,6 +135,8 @@ Left until the whole app is built.
   while riding.
 - Hills: on a route with a real climb and a real descent, the picture changes as the legs say it should, and the
   valley on the way down stays smooth on the phone and on the TV.
+- TV pairing: the question comes up on the real TV, OK on the remote says yes, and it is not asked again.
+- Report a problem: "Write the email" opens the email app on the phone with the message filled in.
 - The ride screen in the look of the TV: whether the numbers can be read from the saddle over snow and a bright
   sky, and whether the round pause button is easy to hit mid-effort.
 
@@ -163,6 +165,18 @@ Left until the whole app is built.
 - Try again by itself before showing an error. Android sometimes gives up on the first attempt
   (error 147, "connection timed out"); a second attempt works. *(done)*
 - Idea, parked: a paper "field map" look, sketched in `docs/mockups/whole-app.html`. The current look stays. *(new)*
+
+## Giving it to other people
+
+Agreed on 2026-12-16: free and open source, nothing to pay for but the Apple and Google store accounts, no server of
+our own.
+
+- First-time setup, a pairing question on the TV and reporting a problem by email. *(done, 2026-12-16)*
+- Route drawing is left out of the public version: build it with `--dart-define=PUBLIC=true`.
+- Still to do: an address for reports, given to the build with `--dart-define=REPORT_EMAIL=...`.
+- Still to do: a download page with install steps for the phone and the TV.
+- Then: a beta with 10 to 20 cyclists on different trainers, and after it Google Play and the App Store.
+- Before a company owns the app: ask Open-Meteo whether the free weather is still allowed.
 
 ## Dropped
 
