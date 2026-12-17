@@ -348,7 +348,7 @@ class _RideScreenState extends State<RideScreen> {
                             size: 46 * s,
                             onPressed: _confirmEnd,
                           ),
-                          numbers: _numbers(s),
+                          numbers: _numbers(s, wide),
                           foot: _foot(s),
                           cheer: ValueListenableBuilder(
                             valueListenable: _cheer,
@@ -454,7 +454,7 @@ class _RideScreenState extends State<RideScreen> {
     );
   }
 
-  Widget _numbers(double s) {
+  Widget _numbers(double s, bool wide) {
     final runner = _runner;
     final bend = _led && runner != null && !runner.workout.isTest;
     return ListenableBuilder(
@@ -474,6 +474,7 @@ class _RideScreenState extends State<RideScreen> {
           powerLabel: change ? 'Change FTP, now $ftp watts' : null,
           exactSpeed: true,
           scale: s,
+          onTheEdge: wide,
           // Five percent at a time. The fitness test cannot be bent.
           keys: [
             if (bend) ...[

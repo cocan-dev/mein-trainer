@@ -97,17 +97,28 @@ class HudLayout extends StatelessWidget {
                   ],
                 ),
               ),
+              // As on the TV: the route at the top, the numbers at the bottom, all
+              // lined up on the right edge. The numbers shrink to the room left.
               Positioned(
                 right: side,
-                top: edge + 56 * s,
+                top: edge,
                 bottom: edge,
-                width: size.width * 0.4,
-                child: _shrinking(
-                  Alignment.bottomRight,
-                  SizedBox(width: size.width * 0.4, child: numbers),
+                width: size.width * 0.32,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    corner,
+                    SizedBox(height: 8 * s),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.bottomRight,
+                        child: numbers,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Positioned(right: side, top: edge, child: corner),
             ],
           );
         }
@@ -226,10 +237,14 @@ class HudFigure extends StatelessWidget {
     this.unit = '',
     this.color = Colors.white,
     this.icon,
+    this.end = false,
   });
 
   /// Drawn before the number.
   final Widget? icon;
+
+  /// Whether it lines up on the right.
+  final bool end;
   final String value;
   final String unit;
   final String label;
@@ -239,7 +254,7 @@ class HudFigure extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: end ? CrossAxisAlignment.end : CrossAxisAlignment.start,
     children: [
       _beside(
         Text.rich(
@@ -286,9 +301,13 @@ class HudPower extends StatelessWidget {
     required this.zone,
     required this.scale,
     this.target,
+    this.end = false,
   });
 
   final int? watts;
+
+  /// Whether it lines up on the right.
+  final bool end;
 
   /// Null without an FTP, and then there are no zones to show.
   final PowerZone? zone;
@@ -302,7 +321,9 @@ class HudPower extends StatelessWidget {
     final s = scale;
     return Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: end
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
         Text(
           watts?.toString() ?? '–',
@@ -371,6 +392,7 @@ class HudNumbers extends StatelessWidget {
     this.more = const [],
     this.exactSpeed = false,
     this.also,
+    this.onTheEdge = false,
   });
 
   final TrainerController trainer;
@@ -401,6 +423,10 @@ class HudNumbers extends StatelessWidget {
   /// What else the numbers change with.
   final Listenable? also;
 
+  /// For a screen on its side: everything lines up on the right edge, with the
+  /// pause key last in the corner, and the numbers are drawn smaller.
+  final bool onTheEdge;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
@@ -422,16 +448,26 @@ class HudNumbers extends StatelessWidget {
           ? null
           : heartZone(bpm, maxHeartRate!);
       final speed = trainer.speed.value;
-      Widget power = FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.bottomLeft,
-        child: HudPower(
-          watts: watts,
-          zone: held == null || ftp == null ? null : powerZone(held, ftp!),
-          target: target,
-          scale: s,
-        ),
-      );
+      final zone = held == null || ftp == null ? null : powerZone(held, ftp!);
+      final edge = onTheEdge;
+      Widget power = edge
+          ? HudPower(
+              watts: watts,
+              zone: zone,
+              target: target,
+              scale: s * 0.8,
+              end: true,
+            )
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.bottomLeft,
+              child: HudPower(
+                watts: watts,
+                zone: zone,
+                target: target,
+                scale: s,
+              ),
+            );
       power = onPower == null
           ? IgnorePointer(child: power)
           : Semantics(
@@ -439,6 +475,68 @@ class HudNumbers extends StatelessWidget {
               label: powerLabel,
               child: GestureDetector(onTap: onPower, child: power),
             );
+      final pause = HudKey(
+        label: 'Pause',
+        icon: Icons.pause_rounded,
+        size: (edge ? 56 : 72) * s,
+        onPressed: () => trainer.paused.value = true,
+      );
+      final figures = [
+        // Without a strap there is no heart rate to show.
+        if (heartRate.strap.value != null)
+          HudFigure(
+            bpm?.toString() ?? '–',
+            pulse?.name ?? 'heart',
+            size: 34 * s,
+            color: pulse?.color ?? Colors.white,
+            end: edge,
+            icon: HeartBadge(
+              bpm: heartRate.bpm,
+              maxHeartRate: maxHeartRate,
+              size: 30 * s,
+            ),
+          ),
+        HudFigure(
+          trainer.cadence.value?.toString() ?? '–',
+          'rpm',
+          size: 34 * s,
+          end: edge,
+        ),
+        HudFigure(
+          speed == null
+              ? '–'
+              : exactSpeed
+              ? speed.toStringAsFixed(1)
+              : '${speed.round()}',
+          'km/h',
+          size: 34 * s,
+          end: edge,
+        ),
+        ...more,
+      ];
+      if (edge) {
+        // As on the TV: lined up on the right. The pause key ends the column,
+        // in the corner where the thumb rests.
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          spacing: 8 * s,
+          children: [
+            ...keys,
+            power,
+            IgnorePointer(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 18 * s,
+                children: figures,
+              ),
+            ),
+            SizedBox(height: 4 * s),
+            pause,
+          ],
+        );
+      }
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -452,15 +550,7 @@ class HudNumbers extends StatelessWidget {
               Column(
                 mainAxisSize: MainAxisSize.min,
                 spacing: 10 * s,
-                children: [
-                  ...keys,
-                  HudKey(
-                    label: 'Pause',
-                    icon: Icons.pause_rounded,
-                    size: 72 * s,
-                    onPressed: () => trainer.paused.value = true,
-                  ),
-                ],
+                children: [...keys, pause],
               ),
             ],
           ),
@@ -473,36 +563,7 @@ class HudNumbers extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 22 * s,
-                children: [
-                  // Without a strap there is no heart rate to show.
-                  if (heartRate.strap.value != null)
-                    HudFigure(
-                      bpm?.toString() ?? '–',
-                      pulse?.name ?? 'heart',
-                      size: 34 * s,
-                      color: pulse?.color ?? Colors.white,
-                      icon: HeartBadge(
-                        bpm: heartRate.bpm,
-                        maxHeartRate: maxHeartRate,
-                        size: 30 * s,
-                      ),
-                    ),
-                  HudFigure(
-                    trainer.cadence.value?.toString() ?? '–',
-                    'rpm',
-                    size: 34 * s,
-                  ),
-                  HudFigure(
-                    speed == null
-                        ? '–'
-                        : exactSpeed
-                        ? speed.toStringAsFixed(1)
-                        : '${speed.round()}',
-                    'km/h',
-                    size: 34 * s,
-                  ),
-                  ...more,
-                ],
+                children: figures,
               ),
             ),
           ),

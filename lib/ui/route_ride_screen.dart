@@ -776,8 +776,14 @@ class _RouteRideScreenState extends State<RouteRideScreen>
                 : HudLayout(
                     lead: _lead(s),
                     corner: _corner(s),
-                    numbers: _numbers(s),
-                    foot: _profile(s, wide),
+                    numbers: _numbers(s, wide),
+                    foot: wide
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [_slopeFigure(s), _profile(s, wide)],
+                          )
+                        : _profile(s, wide),
                     cheer: ValueListenableBuilder(
                       valueListenable: _cheer,
                       builder: (context, cheer, _) =>
@@ -1082,30 +1088,33 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     ),
   );
 
-  /// The rider's own numbers, and the way to pause.
-  Widget _numbers(double s) => ValueListenableBuilder(
+  /// The rider's own numbers, and the way to pause. On its side the slope
+  /// is not among them but over the profile, as on the TV.
+  Widget _numbers(double s, bool wide) => HudNumbers(
+    trainer: trainer,
+    heartRate: widget.heartRate,
+    ftp: _ftp,
+    maxHeartRate: _maxHeartRate,
+    scale: s,
+    onTheEdge: wide,
+    more: wide ? const [] : [_slopeFigure(s)],
+  );
+
+  /// How steep the road is, and how far off the next bend.
+  Widget _slopeFigure(double s) => ValueListenableBuilder(
     valueListenable: _figuresChanged,
     builder: (context, _, _) {
       final slope = trainer.slope.value;
       final distance = _ride?.distance ?? 0;
       final bend = _track.bends.where((b) => b > distance).firstOrNull;
-      return HudNumbers(
-        trainer: trainer,
-        heartRate: widget.heartRate,
-        ftp: _ftp,
-        maxHeartRate: _maxHeartRate,
-        scale: s,
-        more: [
-          HudFigure(
-            slope.toStringAsFixed(1),
-            bend != null && bend - distance < 300
-                ? 'bend in ${((bend - distance) / 10).round() * 10} m'
-                : 'slope',
-            unit: '%',
-            size: 34 * s,
-            color: gradeColor(slope),
-          ),
-        ],
+      return HudFigure(
+        slope.toStringAsFixed(1),
+        bend != null && bend - distance < 300
+            ? 'bend in ${((bend - distance) / 10).round() * 10} m'
+            : 'slope',
+        unit: '%',
+        size: 34 * s,
+        color: gradeColor(slope),
       );
     },
   );
