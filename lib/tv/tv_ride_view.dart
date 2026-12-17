@@ -14,6 +14,7 @@ import '../routes/race_face.dart';
 import '../routes/route_track.dart';
 import '../ui/effort.dart';
 import '../ui/format.dart';
+import '../ui/cheer_view.dart';
 import '../ui/peeking_goat.dart';
 import '../ui/race_overlays.dart';
 import '../ui/ride_art.dart';
@@ -189,6 +190,13 @@ class _TvRideViewState extends State<TvRideView> {
                     ftp: now.ftp,
                     tv: true,
                   ),
+                ),
+              ),
+            // The coach speaks on a layer of his own too, for the same reason.
+            if (widget.connected && !now.paused)
+              Positioned.fill(
+                child: RepaintBoundary(
+                  child: CheerView(cheer: now.cheer, tv: true),
                 ),
               ),
             Positioned.fill(

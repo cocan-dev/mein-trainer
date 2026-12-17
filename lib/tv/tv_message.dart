@@ -4,6 +4,7 @@ library;
 import '../rides/ride.dart';
 import '../routes/race_face.dart';
 import '../routes/route_track.dart';
+import '../ui/coach.dart';
 import '../ui/format.dart';
 import '../weather/weather.dart';
 import '../workouts/workout.dart';
@@ -230,6 +231,7 @@ class TvRideNow extends TvMessage {
     this.pose = 'rolling',
     this.weather,
     this.news,
+    this.cheer,
     this.chase = const [],
     this.trouble,
     this.workout,
@@ -278,6 +280,7 @@ class TvRideNow extends TvMessage {
               night: weather[5] as bool,
             ),
       news: map['news'] as String?,
+      cheer: Cheer.fromJson(map['cheer']),
       chase: (map['chase'] as List).cast<String>().toList(),
       trouble: map['trouble'] as String?,
       workout: workout == null
@@ -334,6 +337,9 @@ class TvRideNow extends TvMessage {
   /// Something that just happened: "You passed Tom!"
   final String? news;
 
+  /// What the coach is saying to the rider, if anything.
+  final Cheer? cheer;
+
   /// How the ride compares with the best one, and who is next to be caught.
   final List<String> chase;
 
@@ -382,6 +388,7 @@ class TvRideNow extends TvMessage {
       ],
     },
     'news': news,
+    'cheer': cheer?.toJson(),
     'chase': chase,
     'trouble': trouble,
     'workout': switch (workout) {

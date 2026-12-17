@@ -15,6 +15,8 @@ import '../tv/tv_message.dart';
 import '../workouts/workout.dart';
 import '../workouts/workout_runner.dart';
 import 'average_power.dart';
+import 'cheer_view.dart';
+import 'coach.dart';
 import 'end_ride.dart';
 import 'format.dart';
 import 'ftp_dialog.dart';
@@ -22,6 +24,7 @@ import 'link_status.dart';
 import 'peeking_goat.dart';
 import 'ride_controls.dart';
 import 'ride_hud.dart';
+import 'riding_pose.dart';
 import 'road_scene.dart';
 import 'workout_panel.dart';
 
@@ -77,6 +80,11 @@ class _RideScreenState extends State<RideScreen> {
   TvLink? _tv;
   Timer? _tvTimer;
 
+  /// The coach, and what he is saying.
+  final _coach = Coach();
+  final _cheer = ValueNotifier<Cheer?>(null);
+  Timer? _coachTimer;
+
   /// Whether a workout, not the rider, is deciding the resistance.
   bool get _led => widget.workout != null && !(_runner?.done ?? false);
 
@@ -85,6 +93,20 @@ class _RideScreenState extends State<RideScreen> {
     super.initState();
     widget.keepAwake(true);
     _loadRider();
+    _coachTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      _cheer.value = _coach.follow(
+        RideState(
+          running: !trainer.paused.value && !_ending,
+          pedaling: isPedaling(
+            watts: trainer.power.value ?? 0,
+            rpm: trainer.cadence.value,
+          ),
+          kmh: trainer.speed.value ?? 0,
+          grade: trainer.slope.value,
+        ),
+        0.25,
+      );
+    });
   }
 
   @override
@@ -119,6 +141,7 @@ class _RideScreenState extends State<RideScreen> {
         trouble: trainer.reconnecting.value
             ? 'Trainer lost. Start pedaling.'
             : trainer.problem.value ?? _recorder.problem.value,
+        cheer: _cheer.value,
         workout: _workoutForTv(),
       ),
     );
@@ -157,6 +180,8 @@ class _RideScreenState extends State<RideScreen> {
   @override
   void dispose() {
     _tvTimer?.cancel();
+    _coachTimer?.cancel();
+    _cheer.dispose();
     _tv?.endRide();
     _runner?.dispose();
     _recorder.dispose();
@@ -304,6 +329,10 @@ class _RideScreenState extends State<RideScreen> {
                   ),
                 ),
                 const HudShade(),
+                ValueListenableBuilder(
+                  valueListenable: _cheer,
+                  builder: (context, cheer, _) => CheerView(cheer: cheer),
+                ),
                 // Under the numbers, so he never hides one.
                 ListenableBuilder(
                   listenable: Listenable.merge([trainer.paused, _ftp]),

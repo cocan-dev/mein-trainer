@@ -28,6 +28,12 @@ import 'pretend_trainer.dart';
 
 /// Name, what to look for, the slope of the test road, and the rider.
 const _movements = <(String, String, double, Effort)>[
+  (
+    'Stopped, waiting',
+    'Foot on the ground, then the coach speaks',
+    0,
+    (watts: 0, rpm: 0, kmh: 0),
+  ),
   ('Rolling', 'Flat road, steady pedaling', 0, (watts: 160, rpm: 88, kmh: 30)),
   ('Climbing, seated', '6 % uphill', 6, (watts: 190, rpm: 80, kmh: 15)),
   (

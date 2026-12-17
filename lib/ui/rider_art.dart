@@ -262,6 +262,45 @@ enum Pose {
     elbow: -4,
     head: 13,
     knee: 15,
+  ),
+
+  /// Waiting on the bike with a foot on the ground, three ways: just standing
+  /// there, looking around, and having a drink.
+  waiting(
+    'Waiting',
+    lift: 0,
+    torso: 56,
+    rock: 0,
+    sway: 0,
+    handX: 37,
+    handY: 143,
+    elbow: 11,
+    head: 25,
+    knee: 27,
+  ),
+  looking(
+    'Looking around',
+    lift: 0,
+    torso: 56,
+    rock: 0,
+    sway: 0,
+    handX: 37,
+    handY: 143,
+    elbow: 11,
+    head: 25,
+    knee: 27,
+  ),
+  sipping(
+    'Having a drink',
+    lift: 0,
+    torso: 56,
+    rock: 0,
+    sway: 0,
+    handX: 37,
+    handY: 143,
+    elbow: 11,
+    head: 25,
+    knee: 27,
   );
 
   const Pose(
@@ -295,6 +334,21 @@ enum Pose {
   /// Shoulders to head, and how far out the knees are.
   final double head;
   final double knee;
+
+  /// Whether the rider stands still with a foot on the ground.
+  bool get waits => this == waiting || this == looking || this == sipping;
+
+  /// Seconds one go of the waiting movement takes, and so how long the rider
+  /// stays in it before another one is picked.
+  double get spell => switch (this) {
+    waiting => 8,
+    looking => 6,
+    sipping => 6,
+    _ => 0,
+  };
+
+  /// Seconds the drawing takes to go round once.
+  double get loop => this == waiting ? 4 : 6;
 }
 
 const _shorts = 0xff171a2e;
@@ -311,15 +365,19 @@ void paintRider(
 }) {
   final flutter = phase * 2 * pi;
   final tucked = pose == Pose.tucked;
-  final turn = tucked ? 0.0 : flutter;
+  final waits = pose.waits;
+  final turn = tucked || waits ? 0.0 : flutter;
   final rock = sin(turn);
-  final lean = rock * pose.rock;
+  // Waiting, the bike leans over to the foot on the ground.
+  final lean = waits ? -0.07 : rock * pose.rock;
+  final breath = waits ? sin(flutter) : 0.0;
+  final sip = pose == Pose.sipping ? _sipAt(phase) : 0.0;
   final hipY = 158 - pose.lift;
-  final shY = hipY - pose.torso;
+  final shY = hipY - pose.torso - breath;
   final headY = shY - pose.head;
   // How much shorter than upright the back looks.
   final squash = pose.torso / 58;
-  final sway = sin(turn) * pose.sway;
+  final sway = waits ? -5.0 : sin(turn) * pose.sway;
   final cx = 100 + sway;
   final skin = Color(look.skin);
   final frame = Color(look.steel ? 0xffb9c3cf : 0xff23263a);
@@ -414,13 +472,20 @@ void paintRider(
     line(138, 138, 140, 152, 6, const Color(_dark));
   });
 
-  // Arms reach forward to the bar.
+  // Arms reach forward to the bar. Having a drink, the right hand comes up
+  // beside the head with the bottle.
   final arm = look.woman ? 0.85 : 1.0;
+  final drink = Offset(cx + 25, headY + 12);
+  Offset? bottle;
   for (final s in const [-1.0, 1.0]) {
     final sx = cx + s * (look.shoulder - 3);
     final ex = 100 + s * (look.shoulder + pose.elbow) + sway * 0.5;
-    final hy = pose.handY;
-    final hx = 100 + s * pose.handX + lean * (riderFoot.dy - hy);
+    final bar = pose.handY;
+    final barX = 100 + s * pose.handX + lean * (riderFoot.dy - bar);
+    final raised = s > 0 ? sip : 0.0;
+    final hy = bar + (drink.dy - bar) * raised;
+    final hx = barX + (drink.dx - barX) * raised;
+    if (raised > 0.02) bottle = Offset(hx, hy);
     final ey = (shY + hy) / 2 + 5;
     limb(ex, ey, 6 * arm, hx, hy, 4.5 * arm, skin);
     limb(sx, shY + 6, 9 * arm, ex, ey, 6 * arm, skin);
@@ -439,12 +504,19 @@ void paintRider(
   // Legs.
   for (final s in const [-1.0, 1.0]) {
     final a = turn + (s > 0 ? pi : 0);
-    final up = (1 + sin(a)) / 2; // 1 at the top of the stroke
-    final footY = 268 - up * 46 + rock * s * pose.rock * 30;
-    final footX = 100 + s * 25 + lean * (riderFoot.dy - footY);
+    // 1 at the top of the stroke. Waiting, one foot rests on the lowest pedal.
+    final up = waits ? 0.0 : (1 + sin(a)) / 2;
+    final grounded = waits && s < 0;
+    final footY = grounded ? 281.0 : 268 - up * 46 + rock * s * pose.rock * 30;
+    final footX = grounded
+        ? 100 + s * 40
+        : 100 + s * 25 + lean * (riderFoot.dy - footY);
     final hx = cx + s * (look.hip - 6);
     final hy = hipY + s * sin(turn) * 2.5;
-    final kx = 100 + s * (pose.knee + (tucked ? 0 : up * 9)) + sway * 0.4;
+    final kx =
+        100 +
+        s * (pose.knee + (tucked ? 0 : up * 9) + (grounded ? 6 : 0)) +
+        sway * 0.4;
     final ky = (hy + footY) / 2 - 2 - up * 13;
     final ax = footX;
     final ay = footY - 12;
@@ -564,7 +636,8 @@ void paintRider(
   line(cx + 3, numberY + 3, cx + 3, numberY + 9, 2.4, const Color(_dark));
 
   // Head.
-  final hx = cx + lean * 20;
+  // Looking around, the head turns from one side to the other.
+  final hx = cx + lean * 20 + (pose == Pose.looking ? sin(flutter) * 9 : 0);
   final hairColor = Color(look.hairColor);
   // Bent low, the shoulders hide the neck.
   if (shY - 2 > headY + 10) {
@@ -637,7 +710,9 @@ void paintRider(
 
   // Long hair falls over the back, and swings.
   final windy = tucked || pose == Pose.sprinting;
-  final swing = sin(flutter * 2) * (windy ? 6 : 3) + lean * 55;
+  final swing =
+      (waits ? sin(flutter) * 1.5 : sin(flutter * 2) * (windy ? 6 : 3)) +
+      lean * 55;
   switch (look.hair) {
     case Hair.ponytail:
       limb(hx, headY + 8, 10, hx + swing * 1.4, headY + 40, 9, hairColor);
@@ -678,6 +753,26 @@ void paintRider(
     case Hair.short || Hair.bob:
   }
 
+  final held = bottle;
+  if (held != null) {
+    // Tipped up toward the mouth as the hand comes up.
+    c
+      ..save()
+      ..translate(held.dx, held.dy)
+      ..rotate(-0.9 * sip);
+    c.drawRRect(
+      RRect.fromLTRBR(-4.5, -23, 4.5, 3, const Radius.circular(3)),
+      fill(const Color(0xfff2f4fa)),
+    );
+    c.drawRect(
+      const Rect.fromLTRB(-3, -28, 3, -23),
+      fill(const Color(0xff2f8fe0)),
+    );
+    line(-1.5, -17, -1.5, -3, 1.6, const Color(0x552f8fe0));
+    c.restore();
+    oval(held.dx, held.dy, 6, 5, const Color(_dark));
+  }
+
   // The rear wheel is nearest of all.
   leaning(() {
     oval(100, 237, 8.5, 53, const Color(0xff101018));
@@ -693,6 +788,16 @@ void paintRider(
       fill(const Color(0xffff3b30)),
     );
   });
+}
+
+/// How far the hand has come up for a drink, 0 to 1, at [phase] of the spell: it
+/// rises, stays, and goes down again, and rests on the bar either side.
+double _sipAt(double phase) {
+  double ease(double t) => t * t * (3 - 2 * t);
+  if (phase < 0.12 || phase > 0.82) return 0;
+  if (phase < 0.32) return ease((phase - 0.12) / 0.2);
+  if (phase < 0.62) return 1;
+  return 1 - ease((phase - 0.62) / 0.2);
 }
 
 /// One pedal turn of a rider in one pose, kept as pictures side by side.

@@ -125,6 +125,13 @@ Left until the whole app is built.
 - Chapter 2: a ride with a 30 second pause, to see whether Strava leaves it out of the moving time.
 - Without the power supply: stop pedaling until the trainer switches off, start again, and the app connects again by
   itself with the ride intact.
+- With the power supply: stop pedaling at the top of a descent. The Neo keeps its power, the speed climbs by itself, and
+  the drawn rider rolls and tucks in. If it does not, the app has to work out the coasting speed itself.
+- Waiting: stopped on the bike, the rider puts a foot down and does one thing after another (stands, looks around, has
+  a drink), on the phone and on the TV. Pedal again and the foot comes up at once.
+- The coach: start a ride and do not pedal. After about 5 seconds a few words come, in one of three looks (the goat,
+  a line at the top, a big shout), then every 12 seconds or so. Stop in the middle of a ride, and on a long climb,
+  and check the words fit and nothing covers a figure, on the phone and on the TV.
 
 - TV: with the TV off, tap "Show on TV" on the phone and ride a route. The TV comes on by itself and follows
   the ride, a pause shows on it, and ending the ride brings back its waiting screen.

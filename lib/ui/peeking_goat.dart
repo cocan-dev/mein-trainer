@@ -195,6 +195,21 @@ class _PeekingGoatState extends State<PeekingGoat>
   }
 }
 
+/// The house goat, for the places that want only his face. With [glasses] at 0
+/// the race glasses sit up on his cap.
+class GoatFace extends StatelessWidget {
+  const GoatFace({super.key, required this.width, this.glasses = 0});
+
+  final double width;
+  final double glasses;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: Size(width, width * _GoatPainter.box.height / _GoatPainter.box.width),
+    painter: _GoatPainter(glasses: glasses),
+  );
+}
+
 class _GoatPainter extends CustomPainter {
   const _GoatPainter({required this.glasses});
 
