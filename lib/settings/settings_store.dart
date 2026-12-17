@@ -6,6 +6,7 @@ import 'dart:io';
 import '../ble/ble_transport.dart';
 import 'rider_choice.dart';
 import 'rider_profile.dart';
+import '../sound/sound_settings.dart';
 import 'sharing.dart';
 
 /// The devices the app connects to by itself.
@@ -42,6 +43,11 @@ abstract interface class SettingsStore {
   Future<Sharing?> readSharing();
 
   Future<void> writeSharing(Sharing sharing);
+
+  /// What the rider wants to hear; all of it, until they say otherwise.
+  Future<SoundSettings> readSound();
+
+  Future<void> writeSound(SoundSettings sound);
 
   /// The times of the best ride on a route, empty before there is one.
   Future<List<double>> readBest(String route);
@@ -144,6 +150,16 @@ class FileSettingsStore implements SettingsStore {
   @override
   Future<void> writeSharing(Sharing sharing) =>
       _write('sharing', sharing.toText());
+
+  @override
+  Future<SoundSettings> readSound() async {
+    final text = await _read('sound');
+    return text == null ? const SoundSettings() : SoundSettings.fromText(text);
+  }
+
+  @override
+  Future<void> writeSound(SoundSettings sound) =>
+      _write('sound', sound.toText());
 
   @override
   Future<List<double>> readBest(String route) async => [

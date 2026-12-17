@@ -3,6 +3,7 @@ import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 import 'package:mein_trainer/settings/sharing.dart';
+import 'package:mein_trainer/sound/sound_settings.dart';
 
 class MemorySettings implements SettingsStore {
   MemorySettings([this.ftp]);
@@ -45,6 +46,14 @@ class MemorySettings implements SettingsStore {
 
   @override
   Future<void> writeSetupDone() async => setupDone = true;
+
+  SoundSettings sound = const SoundSettings();
+
+  @override
+  Future<SoundSettings> readSound() async => sound;
+
+  @override
+  Future<void> writeSound(SoundSettings value) async => sound = value;
 
   Sharing? sharing;
 

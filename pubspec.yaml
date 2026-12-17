@@ -44,6 +44,7 @@ dependencies:
   crypto: ^3.0.8
   maplibre_gl: 0.28.1
   cryptography: 2.9.0
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:
@@ -67,9 +68,11 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # The famous climbs, built by tool/routes; licences in their README.
+  # The famous climbs, built by tool/routes; licences in their README. The
+  # sounds are made by tool/make_sounds.sh from nothing but ffmpeg.
   assets:
     - assets/routes/
+    - assets/sounds/
 
   # Outfit, under the SIL Open Font License; from github.com/google/fonts.
   fonts:
