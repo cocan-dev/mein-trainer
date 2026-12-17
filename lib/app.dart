@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'backup/keeper.dart';
+import 'backup/secure_screen.dart';
+import 'backup/your_data.dart';
 import 'ble/ble_transport.dart';
 import 'weather/weather.dart';
 import 'heart_rate/heart_rate_monitor.dart';
@@ -9,6 +12,7 @@ import 'rides/ride_store.dart';
 import 'routes/pick_gpx.dart';
 import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
+import 'settings/sharing.dart';
 import 'trainer/trainer_controller.dart';
 import 'ui/home_screen.dart';
 import 'ui/setup_screen.dart';
@@ -55,6 +59,8 @@ class TrainerApp extends StatefulWidget {
     this.drawing,
     this.tv,
     this.reporter,
+    this.keeper,
+    this.secureScreen = const PlainScreen(),
     this.offerSetup = false,
     this.now = DateTime.now,
   });
@@ -80,6 +86,13 @@ class TrainerApp extends StatefulWidget {
   /// Sends problem reports; null where that is not possible.
   final Reporter? reporter;
 
+  /// Saves, restores and wipes the rider's data; null where that is not
+  /// possible.
+  final DataKeeper? keeper;
+
+  /// How to keep a backup key out of screenshots and other apps.
+  final SecureScreen secureScreen;
+
   /// Whether somebody who has never used the app is walked through setting it
   /// up.
   final bool offerSetup;
@@ -96,16 +109,62 @@ class _TrainerAppState extends State<TrainerApp> {
   late bool? _settingUp = widget.offerSetup ? null : false;
   SetupEnd? _setUp;
 
+  /// Someone who set the app up before it asked what may leave the phone is
+  /// asked once.
+  bool _askingPrivacy = false;
+
+  late final YourData? _data = switch (widget.keeper) {
+    final keeper? => YourData(
+      settings: widget.settings,
+      keeper: keeper,
+      exporter: widget.exporter,
+      pick: widget.pickRoute,
+      tv: widget.tv,
+      secure: widget.secureScreen,
+      onReset: _reset,
+    ),
+    null => null,
+  };
+
+  /// Counts up whenever the data under the app was replaced or wiped, so that
+  /// the screens read it all again.
+  int _fresh = 0;
+
   @override
   void initState() {
     super.initState();
+    _data?.load();
+    _loadProfile();
+    if (widget.offerSetup) _lookForNewRider();
+  }
+
+  void _reset() {
+    setState(() {
+      _fresh++;
+      _setUp = null;
+      _askingPrivacy = false;
+      _settingUp = widget.offerSetup ? null : false;
+    });
     _loadProfile();
     if (widget.offerSetup) _lookForNewRider();
   }
 
   Future<void> _lookForNewRider() async {
     final isNew = await isNewRider(widget.settings);
-    if (mounted) setState(() => _settingUp = isNew);
+    var ask = false;
+    if (!isNew && _data != null) {
+      try {
+        ask = await widget.settings.readSharing() == null;
+      } catch (error) {
+        debugPrint('Reading what may leave the phone failed: $error');
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _settingUp = isNew;
+        _askingPrivacy = ask;
+      });
+    }
   }
 
   Future<void> _loadProfile() async {
@@ -119,50 +178,72 @@ class _TrainerAppState extends State<TrainerApp> {
 
   @override
   void dispose() {
+    _data?.dispose();
     _heartRate.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final data = _data;
+    // Without a page to choose on, nothing is held back.
+    if (data == null) return _app(const Sharing(weather: true, tv: true));
+    return ListenableBuilder(
+      listenable: data,
+      builder: (context, _) => _app(data.sharing),
+    );
+  }
+
+  Widget _app(Sharing sharing) {
+    final tv = sharing.tv ? widget.tv : null;
     return MaterialApp(
       title: 'Col du Sofa',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
-      builder: (context, child) => ReportScope(
-        reporter: widget.reporter,
-        child: TvScope(
-          link: widget.tv,
-          child: TvAskingCover(link: widget.tv, child: child!),
+      builder: (context, child) => DataScope(
+        data: _data,
+        child: ReportScope(
+          reporter: widget.reporter,
+          child: TvScope(
+            link: tv,
+            child: TvPairingCover(link: tv, child: child!),
+          ),
         ),
       ),
-      home: switch (_settingUp) {
-        null => const Scaffold(),
-        true => SetupScreen(
-          ble: widget.ble,
-          trainer: _trainer,
-          heartRate: _heartRate,
-          settings: widget.settings,
-          onDone: (end) => setState(() {
-            _setUp = end;
-            _settingUp = false;
-          }),
-        ),
-        false => HomeScreen(
-          ble: widget.ble,
-          trainer: _trainer,
-          heartRate: _heartRate,
-          store: widget.store,
-          exporter: widget.exporter,
-          settings: widget.settings,
-          routes: widget.routes,
-          pickRoute: widget.pickRoute,
-          keepAwake: widget.keepAwake,
-          weather: widget.weather,
-          drawing: widget.drawing,
-          setUp: _setUp,
-        ),
-      },
+      home: KeyedSubtree(
+        key: ValueKey(_fresh),
+        child: switch (_settingUp) {
+          null => const Scaffold(),
+          false when _askingPrivacy => PrivacyScreen(
+            settings: widget.settings,
+            onDone: () => setState(() => _askingPrivacy = false),
+          ),
+          true => SetupScreen(
+            ble: widget.ble,
+            trainer: _trainer,
+            heartRate: _heartRate,
+            settings: widget.settings,
+            onDone: (end) => setState(() {
+              _setUp = end;
+              _settingUp = false;
+            }),
+          ),
+          false => HomeScreen(
+            ble: widget.ble,
+            trainer: _trainer,
+            heartRate: _heartRate,
+            store: widget.store,
+            exporter: widget.exporter,
+            settings: widget.settings,
+            routes: widget.routes,
+            pickRoute: widget.pickRoute,
+            keepAwake: widget.keepAwake,
+            weather: sharing.weather ? widget.weather : null,
+            drawing: widget.drawing,
+            setUp: _setUp,
+          ),
+        },
+      ),
     );
   }
 }

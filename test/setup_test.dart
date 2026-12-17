@@ -6,6 +6,7 @@ import 'package:mein_trainer/fec/fec.dart';
 import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
+import 'package:mein_trainer/settings/sharing.dart';
 import 'package:mein_trainer/ui/setup_screen.dart';
 import 'package:mein_trainer/ui/weight_ruler.dart';
 
@@ -93,6 +94,16 @@ void main() {
     await settle();
     await tester.tap(find.text('Next'));
     await settle();
+
+    // What may leave the phone is asked one thing at a time, and starts off.
+    expect(find.text('Show the weather on your routes?'), findsOneWidget);
+    expect(find.text('3 OF 5'), findsOneWidget);
+    await tester.tap(find.text('Yes, show the weather'));
+    await settle();
+    expect(find.text('Show your rides on your TV?'), findsOneWidget);
+    await tester.tap(find.text('No, thanks'));
+    await settle();
+    expect(settings.sharing, const Sharing(weather: true));
 
     expect(find.text('You’re ready'), findsOneWidget);
     expect(settings.profile.sex, Sex.male);

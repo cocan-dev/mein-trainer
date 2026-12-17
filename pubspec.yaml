@@ -43,6 +43,7 @@ dependencies:
   http: ^1.7.0
   crypto: ^3.0.8
   maplibre_gl: 0.28.1
+  cryptography: 2.9.0
 
 dev_dependencies:
   flutter_test:

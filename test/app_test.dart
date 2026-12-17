@@ -23,14 +23,7 @@ import 'road.dart';
 
 /// A TV link that only writes down what it is told.
 class _TvNotes extends TvLink {
-  _TvNotes()
-    : super(
-        remembered: () async => null,
-        remember: (_) async {},
-        identity: () async => (key: '', name: ''),
-        isPaired: (_) async => false,
-        paired: (_) async {},
-      );
+  _TvNotes() : super.offline();
 
   final told = <TvMessage>[];
 

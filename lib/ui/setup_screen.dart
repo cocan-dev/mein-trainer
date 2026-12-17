@@ -6,11 +6,13 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../backup/your_data.dart';
 import '../ble/ble_transport.dart';
 import '../heart_rate/heart_rate_monitor.dart';
 import '../report/reporter.dart';
 import '../settings/rider_profile.dart';
 import '../settings/settings_store.dart';
+import '../settings/sharing.dart';
 import '../trainer/trainer_controller.dart';
 import '../tv/tv_bar.dart';
 import '../tv/tv_link.dart';
@@ -85,6 +87,16 @@ class _SetupScreenState extends State<SetupScreen> {
     }
   }
 
+  Future<void> _weatherChosen(bool yes) {
+    setState(() => _step = 3);
+    return _keepSharing(context, widget.settings, weather: yes);
+  }
+
+  Future<void> _tvChosen(bool yes) {
+    setState(() => _step = 4);
+    return _keepSharing(context, widget.settings, tv: yes);
+  }
+
   Future<void> _finish({required bool ride}) async {
     try {
       await widget.settings.writeSetupDone();
@@ -96,75 +108,256 @@ class _SetupScreenState extends State<SetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final page = Theme.of(context).colorScheme.surface;
     return PopScope(
       canPop: _step == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) setState(() => _step--);
       },
-      child: Scaffold(
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            const ExcludeSemantics(child: _Dusk()),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    page.withValues(alpha: 0.45),
-                    page.withValues(alpha: 0.7),
-                    page,
-                  ],
-                ),
-              ),
+      child: _Backdrop(
+        child: switch (_step) {
+          0 => _FindTrainer(
+            ble: widget.ble,
+            trainer: widget.trainer,
+            settings: widget.settings,
+            onFound: _found,
+            onSkip: () => _finish(ride: false),
+          ),
+          1 => _Step(
+            number: 2,
+            title: 'About you',
+            words:
+                'So your rider looks like you, and hills feel right. '
+                'It stays on your phone.',
+            middle: _About(
+              sex: _sex,
+              onSex: (sex) => setState(() => _sex = sex),
+              kilos: _weight,
+              onKilos: (kilos) => _weight = kilos,
             ),
-            SafeArea(
-              child: switch (_step) {
-                0 => _FindTrainer(
-                  ble: widget.ble,
-                  trainer: widget.trainer,
-                  settings: widget.settings,
-                  onFound: _found,
-                  onSkip: () => _finish(ride: false),
-                ),
-                1 => _Step(
-                  number: 2,
-                  title: 'About you',
-                  words:
-                      'So your rider looks like you, and hills feel right. '
-                      'It stays on your phone.',
-                  middle: _About(
-                    sex: _sex,
-                    onSex: (sex) => setState(() => _sex = sex),
-                    kilos: _weight,
-                    onKilos: (kilos) => _weight = kilos,
-                  ),
-                  button: 'Next',
-                  onButton: _aboutDone,
-                  link: 'Skip',
-                  onLink: () => setState(() => _step = 2),
-                ),
-                _ => _Step(
-                  number: 3,
-                  title: 'You’re ready',
-                  words: 'Add these now or any time later.',
-                  middle: _Extras(
-                    ble: widget.ble,
-                    heartRate: widget.heartRate,
-                    settings: widget.settings,
-                  ),
-                  button: 'Start riding',
-                  onButton: () => _finish(ride: true),
-                ),
-              },
+            button: 'Next',
+            onButton: _aboutDone,
+            link: 'Skip',
+            onLink: () => setState(() => _step = 2),
+          ),
+          2 => _weatherStep(number: 3, of: _steps, answer: _weatherChosen),
+          3 => _tvStep(number: 4, of: _steps, answer: _tvChosen),
+          _ => _Step(
+            number: 5,
+            title: 'You’re ready',
+            words: 'Add these now or any time later.',
+            middle: _Extras(
+              ble: widget.ble,
+              heartRate: widget.heartRate,
+              settings: widget.settings,
             ),
-          ],
-        ),
+            button: 'Start riding',
+            onButton: () => _finish(ride: true),
+          ),
+        },
       ),
     );
   }
+}
+
+const _steps = 5;
+
+/// Keeps what the rider answered about what may leave the phone.
+Future<void> _keepSharing(
+  BuildContext context,
+  SettingsStore settings, {
+  bool? weather,
+  bool? tv,
+}) async {
+  final data = DataScope.of(context);
+  try {
+    if (data != null) {
+      if (weather != null) await data.setWeather(weather);
+      if (tv != null) await data.setTv(tv);
+    } else {
+      final now = await settings.readSharing() ?? const Sharing();
+      await settings.writeSharing(now.copyWith(weather: weather, tv: tv));
+    }
+  } catch (error) {
+    debugPrint('Saving what may leave the phone failed: $error');
+  }
+}
+
+/// The question about the weather, as one step.
+Widget _weatherStep({
+  required int number,
+  required int of,
+  required Future<void> Function(bool) answer,
+}) => _Step(
+  number: number,
+  of: of,
+  title: 'Show the weather on your routes?',
+  words:
+      'On a route ride, the app can bring the weather of the day to your '
+      'pedals.',
+  middle: const _Facts([
+    (
+      Icons.air,
+      'With the weather',
+      'A headwind makes the pedals heavier, a tailwind lighter. You see the '
+          'sun, rain and wind over the road.',
+    ),
+    (
+      Icons.wb_cloudy_outlined,
+      'Without it',
+      'No wind and the same calm day every time. Free rides are the same '
+          'either way.',
+    ),
+    (
+      Icons.upload_outlined,
+      'What is sent',
+      'The rough area of the route, about 10 km wide, and your network '
+          'address, to Open-Meteo, a free weather service.',
+    ),
+    (
+      Icons.visibility_off_outlined,
+      'What is not sent',
+      'Your name, your rides, your weight, your heart rate.',
+    ),
+  ]),
+  note: 'You can change this any time in Backup and privacy.',
+  button: 'Yes, show the weather',
+  onButton: () => answer(true),
+  refuse: 'No, thanks',
+  onRefuse: () => answer(false),
+);
+
+/// The question about the TV, as one step.
+Widget _tvStep({
+  required int number,
+  required int of,
+  required Future<void> Function(bool) answer,
+}) => _Step(
+  number: number,
+  of: of,
+  title: 'Show your rides on your TV?',
+  words:
+      'The app can show the road, your power and your heart rate on a TV '
+      'that has the Col du Sofa app.',
+  middle: const _Facts([
+    (
+      Icons.upload_outlined,
+      'What is sent',
+      'Your ride and heart rate, from the phone to the TV, over your home '
+          'wifi.',
+    ),
+    (
+      Icons.lock_outline,
+      'Locked',
+      'Everything is locked with a key only your phone and your TV have, so '
+          'nobody else on your wifi can read it. Nothing goes over the '
+          'internet.',
+    ),
+    (
+      Icons.pin_outlined,
+      'Pairing',
+      'Once, the TV shows a code and you type it on the phone.',
+    ),
+  ]),
+  note: 'You can change this any time in Backup and privacy.',
+  button: 'Yes, use my TV',
+  onButton: () => answer(true),
+  refuse: 'No, thanks',
+  onRefuse: () => answer(false),
+);
+
+/// What a rider who set the app up before this was asked sees once: the same
+/// two questions, then on to the app.
+class PrivacyScreen extends StatefulWidget {
+  const PrivacyScreen({
+    super.key,
+    required this.settings,
+    required this.onDone,
+  });
+
+  final SettingsStore settings;
+  final VoidCallback onDone;
+
+  @override
+  State<PrivacyScreen> createState() => _PrivacyScreenState();
+}
+
+class _PrivacyScreenState extends State<PrivacyScreen> {
+  int _step = 0;
+
+  Future<void> _weather(bool yes) {
+    setState(() => _step = 1);
+    return _keepSharing(context, widget.settings, weather: yes);
+  }
+
+  Future<void> _tv(bool yes) async {
+    await _keepSharing(context, widget.settings, tv: yes);
+    widget.onDone();
+  }
+
+  @override
+  Widget build(BuildContext context) => _Backdrop(
+    child: _step == 0
+        ? _weatherStep(number: 1, of: 2, answer: _weather)
+        : _tvStep(number: 2, of: 2, answer: _tv),
+  );
+}
+
+/// The road at dusk with the page color over it, for whatever is asked.
+class _Backdrop extends StatelessWidget {
+  const _Backdrop({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = Theme.of(context).colorScheme.surface;
+    return Scaffold(
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const ExcludeSemantics(child: _Dusk()),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  page.withValues(alpha: 0.45),
+                  page.withValues(alpha: 0.7),
+                  page,
+                ],
+              ),
+            ),
+          ),
+          SafeArea(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+/// A few things said plainly, each with a small picture.
+class _Facts extends StatelessWidget {
+  const _Facts(this.facts);
+
+  final List<(IconData, String, String)> facts;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        for (final (i, (icon, title, words)) in facts.indexed) ...[
+          if (i > 0) const Divider(height: 1),
+          ListTile(
+            leading: Icon(icon),
+            title: Text(title),
+            subtitle: Text(words),
+          ),
+        ],
+      ],
+    ),
+  );
 }
 
 /// The road at dusk, standing still.
@@ -196,16 +389,30 @@ class _DuskState extends State<_Dusk> {
 class _Step extends StatelessWidget {
   const _Step({
     required this.number,
+    this.of = _steps,
     required this.title,
     required this.words,
     required this.middle,
+    this.note,
     this.button,
     this.onButton,
+    this.refuse,
+    this.onRefuse,
     this.link,
     this.onLink,
   });
 
   final int number;
+
+  /// How many steps there are, to say so.
+  final int of;
+
+  /// Said small, under the middle.
+  final String? note;
+
+  /// A button as big as [button] for the answer no.
+  final String? refuse;
+  final VoidCallback? onRefuse;
   final String title;
   final String words;
   final Widget middle;
@@ -217,6 +424,125 @@ class _Step extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final head = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '$number OF $of',
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: theme.colorScheme.primary,
+            letterSpacing: 1,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          title,
+          style: theme.textTheme.displaySmall?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+            height: 1.1,
+          ),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          words,
+          style: theme.textTheme.titleMedium?.copyWith(
+            color: const Color(0xffe4def5),
+            height: 1.4,
+          ),
+        ),
+      ],
+    );
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        middle,
+        if (note case final note?)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text(
+              note,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+      ],
+    );
+    final buttons = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (button case final words?)
+          SizedBox(
+            height: 62,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                textStyle: const TextStyle(
+                  fontFamily: 'Outfit',
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onPressed: onButton,
+              child: Text(words),
+            ),
+          ),
+        if (refuse case final words?) ...[
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 62,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                textStyle: const TextStyle(
+                  fontFamily: 'Outfit',
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onPressed: onRefuse,
+              child: Text(words),
+            ),
+          ),
+        ],
+        const SizedBox(height: 6),
+        // Kept in place when there is none, so the button does not jump
+        // between steps.
+        Visibility(
+          visible: link != null,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: TextButton(onPressed: onLink, child: Text(link ?? '')),
+        ),
+      ],
+    );
+    // A step with a lot to read keeps its buttons in view and scrolls the
+    // reading above them.
+    if (refuse != null) {
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(24, 28, 24, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [head, const SizedBox(height: 22), body],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 4, 24, 12),
+                child: buttons,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, box) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(24, 28, 24, 12),
@@ -230,72 +556,12 @@ class _Step extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      '$number OF 3',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: theme.colorScheme.primary,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      title,
-                      style: theme.textTheme.displaySmall?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        height: 1.1,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      words,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: const Color(0xffe4def5),
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
+                head,
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 28),
-                  child: middle,
+                  child: body,
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (button case final words?)
-                      SizedBox(
-                        height: 62,
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            textStyle: const TextStyle(
-                              fontFamily: 'Outfit',
-                              fontSize: 19,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          onPressed: onButton,
-                          child: Text(words),
-                        ),
-                      ),
-                    const SizedBox(height: 6),
-                    // Kept in place when there is none, so the button does
-                    // not jump between steps.
-                    Visibility(
-                      visible: link != null,
-                      maintainSize: true,
-                      maintainAnimation: true,
-                      maintainState: true,
-                      child: TextButton(
-                        onPressed: onLink,
-                        child: Text(link ?? ''),
-                      ),
-                    ),
-                  ],
-                ),
+                buttons,
               ],
             ),
           ),
@@ -668,11 +934,11 @@ class _Extras extends StatelessWidget {
               final (words, onTap) = switch (status) {
                 TvStatus.off => ('If you have an Android TV', link.show),
                 TvStatus.looking => ('Looking for your TV…', null),
-                TvStatus.asking => ('Look at your TV', null),
+                TvStatus.needsCode => ('Type the code from your TV', null),
                 TvStatus.reconnecting => ('Connecting…', null),
                 TvStatus.connected => ('Connected', null),
                 TvStatus.refused => (
-                  'Your TV didn’t allow this phone. Tap to try again',
+                  'Your TV didn’t pair with this phone. Tap to try again',
                   link.show,
                 ),
                 TvStatus.outdated => (

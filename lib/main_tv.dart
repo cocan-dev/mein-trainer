@@ -36,6 +36,10 @@ Future<void> main() async {
       final keys = {...await _phones(), key};
       await (await _phonesFile()).writeAsString(keys.join('\n'), flush: true);
     },
+    forget: (key) async {
+      final keys = {...await _phones()}..remove(key);
+      await (await _phonesFile()).writeAsString(keys.join('\n'), flush: true);
+    },
     closeApp: _putAway,
   );
   await receiver.start();
@@ -43,7 +47,7 @@ Future<void> main() async {
     TvApp(
       messages: receiver.messages,
       connected: receiver.connected,
-      asking: receiver.asking,
+      pairing: receiver.pairing,
       keepAwake: (on) => WakelockPlus.toggle(enable: on),
     ),
   );
@@ -62,7 +66,7 @@ Future<String> _id() async {
 }
 
 Future<File> _phonesFile() async =>
-    File('${(await getApplicationSupportDirectory()).path}/phones2');
+    File('${(await getApplicationSupportDirectory()).path}/phones3');
 
 Future<Set<String>> _phones() async {
   final file = await _phonesFile();

@@ -1,11 +1,12 @@
 import 'dart:io';
-import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'app.dart';
+import 'backup/keeper.dart';
+import 'backup/secure_screen.dart';
 import 'ble/universal_ble_transport.dart';
 import 'drawing/heights.dart';
 import 'drawing/place_search.dart';
@@ -37,6 +38,8 @@ void main() {
       }),
       pickRoute: pickGpxFile,
       weather: openMeteo,
+      keeper: const FolderKeeper(getApplicationSupportDirectory),
+      secureScreen: const PhoneSecureScreen(),
       reporter: const PhoneReporter(),
       offerSetup: true,
       tv: TvLink(
@@ -49,15 +52,11 @@ void main() {
         remember: (address) async {
           await (await _tvFile()).writeAsString(address, flush: true);
         },
-        identity: _identity,
-        isPaired: (tv) async => (await _pairedTvs()).contains(tv),
-        paired: (tv) async {
-          final all = {...await _pairedTvs(), tv};
-          await (await _pairedFile()).writeAsString(
-            all.join('\n'),
-            flush: true,
-          );
-        },
+        name: _phoneName,
+        keyOf: (tv) async => (await _tvKeys())[tv],
+        keep: (tv, key) async => _writeTvKeys({...await _tvKeys(), tv: key}),
+        listTvs: () async => (await _tvKeys()).keys.toList(),
+        forgetTv: (tv) async => _writeTvKeys({...await _tvKeys()}..remove(tv)),
       ),
       // Route drawing leans on a volunteer-run server, so the version for
       // everybody (`--dart-define=PUBLIC=true`) goes without it.
@@ -77,32 +76,34 @@ void main() {
 Future<File> _tvFile() async =>
     File('${(await getApplicationSupportDirectory()).path}/tv');
 
-Future<File> _pairedFile() async =>
-    File('${(await getApplicationSupportDirectory()).path}/tv-paired');
+Future<File> _tvKeysFile() async =>
+    File('${(await getApplicationSupportDirectory()).path}/tv-keys');
 
-Future<Set<String>> _pairedTvs() async {
-  final file = await _pairedFile();
-  return await file.exists() ? (await file.readAsLines()).toSet() : {};
+/// The key kept for each TV this phone was paired with, by the TV's id. One
+/// line each: the id, a space, the key.
+Future<Map<String, String>> _tvKeys() async {
+  final file = await _tvKeysFile();
+  if (!await file.exists()) return {};
+  return {
+    for (final line in await file.readAsLines())
+      if (line.trim().split(' ') case [final tv, final key]) tv: key,
+  };
 }
 
-/// A key made once and kept, so a TV that has allowed this phone knows it
-/// again, and the phone's model for the TV to ask with.
-Future<TvIdentity> _identity() async {
-  final file = File('${(await getApplicationSupportDirectory()).path}/tv-key');
-  var key = await file.exists() ? (await file.readAsString()).trim() : '';
-  if (key.length < 32) {
-    final random = Random.secure();
-    key = [
-      for (var i = 0; i < 16; i++)
-        random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ].join();
-    await file.writeAsString(key, flush: true);
-  }
-  var name = '';
+Future<void> _writeTvKeys(Map<String, String> keys) async {
+  await (await _tvKeysFile()).writeAsString(
+    [for (final MapEntry(:key, :value) in keys.entries) '$key $value']
+        .join('\n'),
+    flush: true,
+  );
+}
+
+/// The phone's model, for the TV to say who wants in.
+Future<String> _phoneName() async {
   try {
-    name = (await const PhoneReporter().about()).phone.split(',').first;
+    return (await const PhoneReporter().about()).phone.split(',').first;
   } catch (error) {
     debugPrint('Asking for the name of the phone failed: $error');
+    return '';
   }
-  return (key: key, name: name);
 }

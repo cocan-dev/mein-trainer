@@ -107,7 +107,9 @@ Future<void> eraseEverything(Directory app) async {
     'strap',
     'tv',
     'tv-key',
+    'tv-keys',
     'tv-paired',
+    'sharing',
   ];
   if (!await app.exists()) return;
   await for (final entry in app.list()) {

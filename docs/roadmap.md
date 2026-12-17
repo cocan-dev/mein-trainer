@@ -135,7 +135,15 @@ Left until the whole app is built.
   while riding.
 - Hills: on a route with a real climb and a real descent, the picture changes as the legs say it should, and the
   valley on the way down stays smooth on the phone and on the TV.
-- TV pairing: the question comes up on the real TV, OK on the remote says yes, and it is not asked again.
+- TV pairing: the real TV shows the code, the phone takes it, and the code is not asked for again on the next ride.
+  A wrong code says how many tries are left, three wrong ones bring a new code, and Cancel on the TV with the
+  remote works. Forget this TV on the phone, and the next ride asks for a code again.
+- TV, locked: the ride, the pause and the end still arrive on the TV, with no stutter from the locking, on the
+  real TV box.
+- Backup key: the key screen blocks screenshots, the copy of the key is hidden from the clipboard preview and from
+  other apps (Android 13 and later), and a saved backup opens on the phone and, with its key, on another phone.
+- Backup key: choose a backup, paste a wrong key, then the right one from the password manager.
+- Setup on a phone that was set up before: the weather and TV questions come up once.
 - Report a problem: "Write the email" opens the email app on the phone with the message filled in.
 - The ride screen in the look of the TV: whether the numbers can be read from the saddle over snow and a bright
   sky, and whether the round pause button is easy to hit mid-effort.

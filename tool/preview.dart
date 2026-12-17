@@ -19,6 +19,8 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mein_trainer/app.dart';
+import 'package:mein_trainer/backup/backup.dart';
+import 'package:mein_trainer/backup/keeper.dart';
 import 'package:mein_trainer/ble/ble_transport.dart';
 import 'package:mein_trainer/drawing/heights.dart';
 import 'package:mein_trainer/drawing/place_search.dart';
@@ -32,10 +34,12 @@ import 'package:mein_trainer/routes/route_store.dart';
 import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
+import 'package:mein_trainer/settings/sharing.dart';
 import 'package:mein_trainer/tv/tv_app.dart';
 import 'package:mein_trainer/tv/tv_bar.dart';
 import 'package:mein_trainer/tv/tv_link.dart';
 import 'package:mein_trainer/tv/tv_message.dart';
+import 'package:mein_trainer/tv/tv_secret.dart';
 import 'package:mein_trainer/ui/maplibre_route_map.dart';
 import 'package:mein_trainer/ui/route_map.dart';
 import 'package:mein_trainer/ui/route_ride_screen.dart';
@@ -89,6 +93,7 @@ void main() {
               pickRoute: pickGpxFile,
               keepAwake: (_) async {},
               weather: openMeteo,
+              keeper: _PreviewKeeper(),
               reporter: reporter,
               offerSetup: true,
               tv: mirror ?? _PretendTv(),
@@ -125,7 +130,7 @@ void main() {
                           child: TvApp(
                             messages: mirror.messages,
                             connected: mirror.connected,
-                            asking: mirror.asking,
+                            pairing: mirror.pairing,
                             keepAwake: (_) async {},
                           ),
                         ),
@@ -212,21 +217,15 @@ class _WithEmail extends StatelessWidget {
 
 /// A TV in the same page. Messages go through the same words as on the wire.
 class _MirrorTv extends TvLink {
-  _MirrorTv({required this.asks})
-    : super(
-        remembered: () async => null,
-        remember: (_) async {},
-        identity: () async => (key: '', name: ''),
-        isPaired: (_) async => false,
-        paired: (_) async {},
-      ) {
+  _MirrorTv({required this.asks}) : super.offline() {
     status.value = asks ? TvStatus.off : TvStatus.connected;
   }
 
   /// Whether the TV has yet to be told that this phone may come in.
   bool asks;
   late final connected = ValueNotifier(!asks);
-  final asking = ValueNotifier<TvAsk?>(null);
+  final pairing = ValueNotifier<TvPairing?>(null);
+  int _wrong = 0;
   TvHomeNow? _last;
 
   final _messages = StreamController<TvMessage>.broadcast();
@@ -245,21 +244,44 @@ class _MirrorTv extends TvLink {
       status.value = TvStatus.connected;
       return;
     }
-    status.value = TvStatus.asking;
-    asking.value = TvAsk('Pixel 10', (allowed) {
-      asking.value = null;
-      status.value = allowed ? TvStatus.connected : TvStatus.refused;
-      if (!allowed) return;
-      asks = false;
-      connected.value = true;
-      if (_last case final home?) _say(home);
-    });
+    _wrong = 0;
+    triesLeft.value = 3;
+    status.value = TvStatus.needsCode;
+    pairing.value = TvPairing(
+      name: 'Pixel 10',
+      code: showCode(_code),
+      cancel: () {
+        pairing.value = null;
+        status.value = TvStatus.refused;
+      },
+    );
+  }
+
+  static const _code = 'K7QM2XD4PW9R';
+
+  @override
+  Future<CodeResult> tryCode(String text) async {
+    final typed = readCode(text);
+    if (typed == null) return CodeResult.notACode;
+    if (typed != _code) {
+      triesLeft.value = 2 - _wrong;
+      if (++_wrong < 3) return CodeResult.wrong;
+      _wrong = 0;
+      triesLeft.value = 3;
+      return CodeResult.newCode;
+    }
+    pairing.value = null;
+    status.value = TvStatus.connected;
+    asks = false;
+    connected.value = true;
+    if (_last case final home?) _say(home);
+    return CodeResult.fits;
   }
 
   @override
   void stop() {
     if (!asks) return;
-    asking.value = null;
+    pairing.value = null;
     status.value = TvStatus.off;
   }
 
@@ -402,6 +424,27 @@ class _PreviewRoutes implements RouteStore {
   }
 }
 
+/// A browser keeps no files, so a backup here is a few words and "restoring"
+/// reads them back.
+class _PreviewKeeper implements DataKeeper {
+  @override
+  Future<List<int>> pack() async => utf8.encode('preview backup');
+
+  @override
+  Contents look(List<int> bytes) {
+    if (utf8.decode(bytes, allowMalformed: true) != 'preview backup') {
+      throw const NotABackup();
+    }
+    return (rides: 12, routes: 2);
+  }
+
+  @override
+  Future<void> restore(List<int> bytes) async {}
+
+  @override
+  Future<void> erase() async {}
+}
+
 /// A browser preview writes no files; the message on screen is the same.
 class _PreviewExporter implements RideExporter {
   @override
@@ -461,6 +504,14 @@ class _PreviewSettings implements SettingsStore {
   @override
   Future<void> writeRider(RiderChoice choice) async => rider = choice;
 
+  Sharing? _sharing;
+
+  @override
+  Future<Sharing?> readSharing() async => _sharing;
+
+  @override
+  Future<void> writeSharing(Sharing sharing) async => _sharing = sharing;
+
   final bests = <String, List<double>>{};
 
   @override
@@ -473,14 +524,7 @@ class _PreviewSettings implements SettingsStore {
 
 /// A browser cannot reach a TV, so the button only acts as if it had.
 class _PretendTv extends TvLink {
-  _PretendTv()
-    : super(
-        remembered: () async => null,
-        remember: (_) async {},
-        identity: () async => (key: '', name: ''),
-        isPaired: (_) async => false,
-        paired: (_) async {},
-      );
+  _PretendTv() : super.offline();
 
   @override
   Future<void> show({String? at}) async {
