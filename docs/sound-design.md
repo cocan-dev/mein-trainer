@@ -125,7 +125,7 @@ and the service is not used again.
 
 | Option | What it gives | Cost | Watch out |
 |---|---|---|---|
-| **A. ElevenLabs, everything** *(recommended)* | Sound effects from text, 0.1 to 30 s, with a seamless-loop setting, **and** the goat's voice from a written description (Voice Design) with acting tags such as [shouts], [laughs], [sarcastic] in the v3 model | About $22 for one month on the Creator plan (third-party figure; check the live page). My estimate is about 85,000 credits for all of it, and Creator has about 121,000 | The free plan is for non-commercial use only: use it to listen to samples, then pay for the real run. Cancel after the month |
+| **A. ElevenLabs, everything** *(chosen 2026-12-17)* | Sound effects from text, 0.1 to 30 s, with a seamless-loop setting, **and** the goat's voice from a written description (Voice Design) with acting tags such as [shouts], [laughs], [sarcastic] in the v3 model | The Creator plan: $22 a month, with 121,000 credits, and the pricing page showed a first month for $11 until December 29. Starter ($6, 30,000 credits) is too small. My estimate is about 85,000 credits for all of it | The free plan is for non-commercial use only: use it to listen to samples, then pay for the real run. Cancel after the month |
 | **B. Stable Audio 2.5 for places + ElevenLabs for the goat's voice** | Longer beds (minutes, stereo) from Stability AI's hosted tool | Stable Audio Creator plan plus A | Two services and two sets of terms. It is built for music and enterprise use more than for sound effects: test before buying |
 | **C. Real recordings by hand + ElevenLabs for the goat's voice** | The best realism for wind, birds and the crowd, from CC0 recordings on Freesound and similar sites | One ElevenLabs month for the goat's voice, bells and events | Freesound needs a login to download and OpenGameArt blocks my automatic reading, so **you** download about 20 files from my shopping list. Some sounds (an alpine cowbell fan crowd) are hard to find as CC0 |
 | D. Local free models | Stable Audio Open for effects, Qwen3-TTS or Kokoro for voice, on this PC | Free | Not recommended: Stable Audio Open's terms do not allow free commercial use, quality is lower, and the voice was robotic |
@@ -146,15 +146,28 @@ short, we move those to C and keep A for the rest.
 I will check the filters, buses and ducking of `flutter_soloud` on this project with a small test before building on
 it. If something is missing, the fallback is a very small gain-and-pan layer of our own on top of it.
 
-### 5.3 Who owns the sounds
+### 5.3 Who owns the sounds, and where they live
 
-Generated sounds are not recordings of a real event, and the service's terms apply to them. Before the real run,
-read the **commercial use** and **redistribution** parts of the terms. Our repository is public. The plan is:
+Read from ElevenLabs' own terms on 2026-12-17 (the Terms of Service and the sound effects exhibit, both dated
+9 October 2026):
 
-- the app's code stays Apache 2.0;
-- the sounds go in `assets/sounds` with their own licence file ("made with ElevenLabs on a paid plan, for use in
-  this app; a fork needs its own sounds");
-- if the terms do not allow public files, the sounds stay out of git and the build gets them from a private place.
+- You keep the rights in what you generate. **A paid plan** allows commercial use, and the sound effects exhibit names
+  "games, applications" as allowed. **The free plan** is for non-commercial use only, so the listening test is for
+  listening and nothing from it may ship.
+- No credit to ElevenLabs is asked for in the parts read.
+- **The catch:** the sound effects exhibit does not allow making the output available "as isolated audio files or
+  samples, or as part of any sound, sample, effects, or music library". Raw files in a public repository would be
+  exactly that. Built into the finished app is allowed.
+- Voice audio had no such limit in what could be read, and Voice Design had no terms of its own there. Parts of the
+  Terms were not read, so we treat the voice files the same way.
+- Nothing was found about rights in downloaded files after the subscription ends. So: download everything during the
+  paid month, and keep a copy.
+
+So, decided: **the real sounds are never committed.** They live in `assets/soundpack` (kept out of git), and the apps
+we build carry them. The code stays Apache 2.0 and public. Anyone who builds the app without the pack gets an app that
+plays no sound; they can make their own pack from the sheet in section 8 and `tool/prepare_sounds.py`. The ffmpeg
+placeholders (`assets/sounds`) are ours and stay until the engine is rebuilt. The pack's own licence is written to
+`assets/soundpack/README.md` by hand when it exists: made with ElevenLabs on a paid plan, for use in this app only.
 
 ## 6. What stays and what goes of the first try
 
@@ -167,10 +180,12 @@ filters.
 ## 7. The plan
 
 1. **Listening test** (you, free plan): 5 prompts from the sheet, 10 minutes. You tell me if the quality is right.
-2. **Real run** (you, one paid month): the full sheet in section 8, 2 to 3 takes of each. You drop the files in a
-   folder in the names given. Voice lines in the same way.
-3. **Preparing** (me): trim, level to the loudness above, check the loops, name and encode to Ogg, make a licence
-   file. A script, so it can be repeated.
+2. **Real run** (you, one paid month, Creator): the full sheet in section 8, 2 to 3 takes of each. Save the sound
+   effects in `C:\Users\niky\Documents\projects\sound-incoming\sfx` and the voice lines in `...\voice`, named
+   by the ids. **Download everything during the month**: the paid credits and the workspace go back to Free when
+   it ends. Generate the sounds again on the paid plan: nothing from the free test may ship.
+3. **Preparing** (me): `tool/prepare_sounds.py` trims, levels each file to the loudness of its kind, checks the loop
+   seams and encodes Ogg into `assets/soundpack`, with a manifest. It can be run again at any time.
 4. **Engine** (me): move to `flutter_soloud`, buses, one-shot pools with random variation, filters, ducking. Tests
    with a fake player as before.
 5. **Wiring** (me): the behaviours in section 4, on the phone and on the TV.
@@ -250,5 +265,5 @@ under its id with a number after it (`strong-legs-today_1`).
 ## 9. Open questions
 
 - Which generation route: A, B or C (section 5.1)?
-- Does the service's licence allow the sounds in a public repository (section 5.3)? Read it when you sign up.
+- (Answered: no for the sound effects, so the pack stays out of git; see section 5.3.)
 - The settings screen: A, B or C from the drawings.

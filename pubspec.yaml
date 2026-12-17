@@ -73,6 +73,8 @@ flutter:
   assets:
     - assets/routes/
     - assets/sounds/
+    - assets/soundpack/sfx/
+    - assets/soundpack/voice/
 
   # Outfit, under the SIL Open Font License; from github.com/google/fonts.
   fonts:

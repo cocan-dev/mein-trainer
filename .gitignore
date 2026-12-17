@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# The sound pack: the terms of the sound service do not allow its sound effects as
+# loose files in a public place, so only the finished app carries them.
+# See docs/sound-design.md, section 5.3.
+/assets/soundpack/**/*.ogg
+/assets/soundpack/manifest.json
