@@ -51,7 +51,14 @@ class RideArt {
       jersey,
       pose: pose,
       // A tucked rider only has hair to move.
-      frames: own && pose != Pose.tucked ? 32 : 16,
+      // A rider waiting moves slowly, but still wants a smooth picture.
+      frames: own
+          ? pose.waits
+                ? 36
+                : pose == Pose.tucked
+                ? 16
+                : 32
+          : 16,
       scale: own ? 1.5 : 1,
     ),
   );

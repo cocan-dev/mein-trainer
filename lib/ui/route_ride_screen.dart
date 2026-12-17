@@ -19,6 +19,8 @@ import '../tv/tv_bar.dart';
 import '../tv/tv_link.dart';
 import '../tv/tv_message.dart';
 import '../weather/weather.dart';
+import 'cheer_view.dart';
+import 'coach.dart';
 import 'effort.dart';
 import 'end_ride.dart';
 import 'format.dart';
@@ -100,6 +102,10 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   final _art = RideArt();
   final _motion = RideMotion();
   final _pose = PoseHold();
+  final _coach = Coach();
+
+  /// What the coach is saying, if anything.
+  final _cheer = ValueNotifier<Cheer?>(null);
 
   /// Ticks when the figures around the view need drawing again.
   final _figuresChanged = ValueNotifier(0);
@@ -204,6 +210,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     _motion.dispose();
     _figuresChanged.dispose();
     _news.dispose();
+    _cheer.dispose();
     _art.dispose();
     _map.dispose();
     widget.keepAwake(false);
@@ -358,6 +365,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
       pose: _pose.pose.name,
       weather: _felt,
       news: _news.value,
+      cheer: _cheer.value,
       chase: _chaseWords(),
       trouble: _trouble(),
       others: others,
@@ -610,6 +618,21 @@ class _RouteRideScreenState extends State<RouteRideScreen>
       ftp: _ftp,
     );
     final pose = _pose.follow(wanted, dt);
+    _cheer.value = _coach.follow(
+      RideState(
+        running:
+            !trainer.paused.value && !ride.finished && race?.serving == null,
+        pedaling: isPedaling(
+          watts: trainer.power.value ?? 0,
+          rpm: trainer.cadence.value,
+        ),
+        kmh: kmh,
+        grade: _track.grade(_shown),
+        done: _shown / _track.length,
+        left: _track.length - _shown,
+      ),
+      dt,
+    );
     _motion.move(
       distance: _shown,
       pedals: _motion.pedals + rpm / 60 * dt,
@@ -737,6 +760,10 @@ class _RouteRideScreenState extends State<RouteRideScreen>
               ),
             ),
           const HudShade(),
+          ValueListenableBuilder(
+            valueListenable: _cheer,
+            builder: (context, cheer, _) => CheerView(cheer: cheer),
+          ),
           // Under the numbers, so he never hides one.
           ValueListenableBuilder(
             valueListenable: trainer.paused,

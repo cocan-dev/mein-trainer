@@ -48,8 +48,9 @@ class RideMotion extends ChangeNotifier {
   /// Turns of the pedals.
   double pedals = 0;
 
-  /// How the rider followed is moving.
+  /// How the rider followed is moving, and for how many seconds it has been.
   Pose pose = Pose.rolling;
+  double poseClock = 0;
 
   /// Turns of the others' pedals, who keep a steady leg speed while going.
   double company = 0;
@@ -81,7 +82,9 @@ class RideMotion extends ChangeNotifier {
     this.pedals = pedals;
     this.clock = clock ?? this.clock;
     this.speed = speed ?? this.speed;
-    this.pose = pose ?? this.pose;
+    final next = pose ?? this.pose;
+    poseClock = next == this.pose ? poseClock + passed : 0;
+    this.pose = next;
     if (this.speed > 1) company += passed * 1.3;
     notifyListeners();
   }
@@ -966,16 +969,20 @@ class RouteViewPainter extends CustomPainter {
       ..translate(foot.dx, foot.dy)
       ..rotate(lean);
     final pose = motion.pose;
-    art
-        .rider(rider, jersey, pose: pose, own: true)
-        .paint(
-          canvas,
-          Offset.zero,
-          k,
-          // Coasting, the wind still moves the hair.
-          pose == Pose.tucked ? motion.clock * 1.2 : motion.pedals,
-          _sprite,
-        );
+    art.rider(rider, jersey, pose: pose, own: true).paint(
+      canvas,
+      Offset.zero,
+      k,
+      switch (pose) {
+        // Coasting, the wind still moves the hair.
+        Pose.tucked => motion.clock * 1.2,
+        Pose.waiting ||
+        Pose.looking ||
+        Pose.sipping => motion.poseClock / pose.loop,
+        _ => motion.pedals,
+      },
+      _sprite,
+    );
     canvas.restore();
   }
 
