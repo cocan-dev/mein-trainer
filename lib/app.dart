@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'backup/keeper.dart';
+import 'backup/secure_screen.dart';
 import 'backup/your_data.dart';
 import 'ble/ble_transport.dart';
 import 'weather/weather.dart';
@@ -59,6 +60,7 @@ class TrainerApp extends StatefulWidget {
     this.tv,
     this.reporter,
     this.keeper,
+    this.secureScreen = const PlainScreen(),
     this.offerSetup = false,
     this.now = DateTime.now,
   });
@@ -88,6 +90,9 @@ class TrainerApp extends StatefulWidget {
   /// possible.
   final DataKeeper? keeper;
 
+  /// How to keep a backup key out of screenshots and other apps.
+  final SecureScreen secureScreen;
+
   /// Whether somebody who has never used the app is walked through setting it
   /// up.
   final bool offerSetup;
@@ -115,6 +120,7 @@ class _TrainerAppState extends State<TrainerApp> {
       exporter: widget.exporter,
       pick: widget.pickRoute,
       tv: widget.tv,
+      secure: widget.secureScreen,
       onReset: _reset,
     ),
     null => null,

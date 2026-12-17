@@ -1,11 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mein_trainer/app.dart';
 import 'package:mein_trainer/backup/backup.dart';
 import 'package:mein_trainer/backup/keeper.dart';
+import 'package:mein_trainer/backup/sealed.dart';
+import 'package:mein_trainer/backup/secure_screen.dart';
 import 'package:mein_trainer/report/reporter.dart';
 import 'package:mein_trainer/routes/pick_gpx.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
@@ -21,10 +24,29 @@ import 'memory_route_store.dart';
 import 'memory_settings.dart';
 import 'road.dart';
 
+/// Remembers what it was asked to hide and to copy.
+class _Secure implements SecureScreen {
+  final hidden = <bool>[];
+  String? copied;
+
+  @override
+  Future<void> hide(bool on) async => hidden.add(on);
+
+  @override
+  Future<void> copySecret(String text) async => copied = text;
+}
+
 class _Tv extends TvLink {
   _Tv() : super.offline();
 
   int stops = 0;
+  final paired = <String>['a1b2c3d4e5f60718'];
+
+  @override
+  Future<List<String>> pairedTvs() async => [...paired];
+
+  @override
+  Future<void> forget(String tv) async => paired.remove(tv);
 
   @override
   Future<void> show({String? at}) async => status.value = TvStatus.connected;
@@ -43,7 +65,7 @@ class _Keeper implements DataKeeper {
   List<int>? restored;
 
   @override
-  Future<List<int>> pack() async => utf8.encode('pack');
+  Future<List<int>> pack() async => utf8.encode('ok');
 
   @override
   Contents look(List<int> bytes) {
@@ -88,6 +110,7 @@ void main() {
     _Keeper? keeper,
     _Tv? tv,
     FakeExporter? exporter,
+    _Secure? secure,
     PickRoute? pick,
     WeatherSource? weather,
     MemoryRouteStore? routes,
@@ -98,6 +121,7 @@ void main() {
     ble: trainer ?? FakeTrainer(),
     store: MemoryRideStore(),
     exporter: exporter ?? FakeExporter(),
+    secureScreen: secure ?? const PlainScreen(),
     keepAwake: (_) async {},
     settings: settings ?? MemorySettings(),
     routes: routes ?? MemoryRouteStore(),
@@ -260,6 +284,39 @@ void main() {
     expect(find.byTooltip('Show on TV'), findsOneWidget);
   });
 
+  group('paired TVs', () {
+    testWidgets('are listed with the TV on, and one can be forgotten', (
+      tester,
+    ) async {
+      final settings = MemorySettings()..sharing = const Sharing(tv: true);
+      final tv = _Tv();
+      await openYourData(tester, app(settings: settings, tv: tv));
+      expect(find.text('Your TV'), findsNWidgets(2));
+      expect(find.text('Locked. ID A1B2'), findsOneWidget);
+
+      await tap(tester, find.text('Forget'));
+      expect(find.text('Forget this TV?'), findsOneWidget);
+      expect(tv.paired, isNotEmpty);
+      await tap(tester, find.widgetWithText(FilledButton, 'Forget this TV'));
+      expect(tv.paired, isEmpty);
+      expect(find.text('Locked. ID A1B2'), findsNothing);
+    });
+
+    testWidgets('are not forgotten when the rider says no', (tester) async {
+      final settings = MemorySettings()..sharing = const Sharing(tv: true);
+      final tv = _Tv();
+      await openYourData(tester, app(settings: settings, tv: tv));
+      await tap(tester, find.text('Forget'));
+      await tap(tester, find.text('Cancel'));
+      expect(tv.paired, isNotEmpty);
+    });
+
+    testWidgets('are not listed with the TV off', (tester) async {
+      await openYourData(tester, app(tv: _Tv()));
+      expect(find.text('Forget'), findsNothing);
+    });
+  });
+
   for (final (on, name) in [(false, 'switched off'), (true, 'switched on')]) {
     testWidgets('with the weather $name, it is asked for only when on', (
       tester,
@@ -343,15 +400,104 @@ void main() {
     });
   });
 
-  testWidgets('a backup is saved under the day it was made', (tester) async {
-    final exporter = FakeExporter();
-    await openYourData(tester, app(exporter: exporter));
-    await tap(tester, find.text('Save a backup'));
-    expect(
-      exporter.saved.single,
-      matches(r'^col-du-sofa-\d{4}-\d\d-\d\d\.backup$'),
+  group('saving a backup', () {
+    final keyText = RegExp(r'^([0-9A-Z]{4}-){12}[0-9A-Z]{4}$');
+    Finder theKey() => find.byWidgetPredicate(
+      (w) => w is Text && keyText.hasMatch(w.data ?? ''),
     );
-    expect(find.text('Backup saved.'), findsOneWidget);
+
+    testWidgets('makes a key, hides it and asks for the tick first', (
+      tester,
+    ) async {
+      final secure = _Secure();
+      final exporter = FakeExporter();
+      await openYourData(tester, app(exporter: exporter, secure: secure));
+      await tap(tester, find.text('Save a backup'));
+
+      expect(find.text('Your key for this backup'), findsOneWidget);
+      expect(secure.hidden, [true]);
+      // The key is dots until the rider asks.
+      expect(theKey(), findsNothing);
+      expect(find.textContaining('Key ID: '), findsOneWidget);
+      await tap(tester, find.text('Show'));
+      expect(theKey(), findsOneWidget);
+
+      await tap(tester, find.text('Copy the key'));
+      expect(secure.copied, matches(keyText));
+      expect((tester.widget(theKey()) as Text).data, secure.copied);
+      // The note about the copy goes away on its own.
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+
+      // Nothing is saved until the rider says the key is safe.
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Save the backup'),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(exporter.saved, isEmpty);
+      await tap(tester, find.byType(CheckboxListTile));
+      await tap(tester, find.text('Save the backup'));
+
+      final id = RegExp(r'-([0-9A-Z]{4})\.backup$')
+          .firstMatch(exporter.saved.single)!
+          .group(1)!;
+      expect(
+        exporter.saved.single,
+        matches(r'^col-du-sofa-\d{4}-\d\d-\d\d-[0-9A-Z]{4}\.backup$'),
+      );
+      expect(find.text('Backup saved'), findsOneWidget);
+      expect(find.textContaining('Locked with key $id'), findsOneWidget);
+      // The key is no longer on screen.
+      expect(theKey(), findsNothing);
+      // The file opens with the key that was shown, and with no other.
+      final file = exporter.files.values.single;
+      expect(isSealed(file), isTrue);
+      expect(sealedId(file), id);
+      expect(
+        utf8.decode(await unseal(file, BackupKey.parse(secure.copied!)!)),
+        'ok',
+      );
+      await expectLater(
+        unseal(file, BackupKey.generate()),
+        throwsA(isA<WrongKey>()),
+      );
+
+      await tap(tester, find.text('Done'));
+      expect(secure.hidden, [true, false]);
+      expect(find.text('Backup and privacy'), findsOneWidget);
+    });
+
+    testWidgets('makes a new key for the next backup', (tester) async {
+      final secure = _Secure();
+      final exporter = FakeExporter();
+      await openYourData(tester, app(exporter: exporter, secure: secure));
+      final keys = <String>[];
+      for (var i = 0; i < 2; i++) {
+        await tap(tester, find.text('Save a backup'));
+        await tap(tester, find.text('Show'));
+        keys.add((tester.widget(theKey()) as Text).data!);
+        await tap(tester, find.byType(CheckboxListTile));
+        await tap(tester, find.text('Save the backup'));
+        await tap(tester, find.text('Done'));
+      }
+      expect(keys.first, isNot(keys.last));
+      expect(exporter.saved, hasLength(2));
+    });
+
+    testWidgets('saves nothing when the rider leaves', (tester) async {
+      final exporter = FakeExporter();
+      await openYourData(tester, app(exporter: exporter));
+      await tap(tester, find.text('Save a backup'));
+      await tap(tester, find.byType(CheckboxListTile));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(exporter.saved, isEmpty);
+      expect(find.text('Backup and privacy'), findsOneWidget);
+    });
   });
 
   group('restoring', () {
@@ -403,6 +549,106 @@ void main() {
         find.text('That backup comes from a newer app. Update this app first.'),
         findsOneWidget,
       );
+    });
+
+    group('a locked backup', () {
+      final key = BackupKey.parse(
+        'K7QM-2XD4-PW9R-T6HB-VN3C-8JFA-Y5ZE-GV2M-A1B2-C3D4-E5F6-G7H8-J9K0',
+      )!;
+      late List<int> file;
+
+      setUp(() async {
+        file = await seal(utf8.encode('ok'), key);
+      });
+
+      PickRoute locked() =>
+          () async => (
+            name: 'col-du-sofa-2026-12-17-${key.id}.backup',
+            bytes: Uint8List.fromList(file),
+          );
+
+      Future<void> typeKey(WidgetTester tester, String text) async {
+        await tester.enterText(find.byType(TextField), text);
+        await tap(tester, find.widgetWithText(FilledButton, 'Open'));
+      }
+
+      testWidgets('asks for the key by its name, then brings it back', (
+        tester,
+      ) async {
+        final keeper = _Keeper();
+        final secure = _Secure();
+        await openYourData(
+          tester,
+          app(keeper: keeper, pick: locked(), secure: secure),
+        );
+        await tap(tester, find.text('Restore'));
+        expect(find.text('Open this backup'), findsOneWidget);
+        expect(find.text('Locked with key ${key.id}'), findsOneWidget);
+        expect(find.textContaining('Paste key ${key.id}'), findsOneWidget);
+        expect(secure.hidden, [true]);
+        expect(keeper.restored, isNull);
+
+        await typeKey(tester, key.text.toLowerCase());
+        expect(find.text('Bring this back?'), findsOneWidget);
+        expect(find.textContaining('The key fits. 12 rides'), findsOneWidget);
+        expect(keeper.restored, isNull);
+        await tap(tester, find.widgetWithText(FilledButton, 'Restore'));
+        expect(keeper.restored, utf8.encode('ok'));
+        expect(find.text('Back: 12 rides and 1 route.'), findsOneWidget);
+      });
+
+      testWidgets('says which key it got and which it needs', (tester) async {
+        final keeper = _Keeper();
+        await openYourData(tester, app(keeper: keeper, pick: locked()));
+        await tap(tester, find.text('Restore'));
+        final other = BackupKey.generate();
+        await typeKey(tester, other.text);
+        expect(
+          find.text(
+            'That is key ${other.id}. This backup needs key ${key.id}.',
+          ),
+          findsOneWidget,
+        );
+        expect(keeper.restored, isNull);
+
+        // And the right one still works afterwards.
+        await tester.enterText(find.byType(TextField), key.text);
+        await tap(tester, find.widgetWithText(FilledButton, 'Open'));
+        expect(find.text('Bring this back?'), findsOneWidget);
+      });
+
+      testWidgets('says so when what was typed cannot be a key', (
+        tester,
+      ) async {
+        await openYourData(tester, app(pick: locked()));
+        await tap(tester, find.text('Restore'));
+        await typeKey(tester, 'hello');
+        expect(find.textContaining('doesn’t look like a key'), findsOneWidget);
+      });
+
+      testWidgets('says so when the file is damaged', (tester) async {
+        file = [...file]..[file.length - 3] ^= 1;
+        final keeper = _Keeper();
+        await openYourData(tester, app(keeper: keeper, pick: locked()));
+        await tap(tester, find.text('Restore'));
+        await typeKey(tester, key.text);
+        expect(find.textContaining('file is damaged'), findsOneWidget);
+        expect(keeper.restored, isNull);
+      });
+
+      testWidgets('leaves everything alone on cancel', (tester) async {
+        final keeper = _Keeper();
+        final secure = _Secure();
+        await openYourData(
+          tester,
+          app(keeper: keeper, pick: locked(), secure: secure),
+        );
+        await tap(tester, find.text('Restore'));
+        await tap(tester, find.text('Cancel'));
+        expect(find.text('Backup and privacy'), findsOneWidget);
+        expect(secure.hidden, [true, false]);
+        expect(keeper.restored, isNull);
+      });
     });
 
     testWidgets('does nothing when the rider backs out of picking', (

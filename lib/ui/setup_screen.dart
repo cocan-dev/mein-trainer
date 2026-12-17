@@ -246,9 +246,16 @@ Widget _tvStep({
           'wifi.',
     ),
     (
-      Icons.visibility_off_outlined,
-      'What is not sent',
-      'Nothing goes over the internet. It stays on your own wifi.',
+      Icons.lock_outline,
+      'Locked',
+      'Everything is locked with a key only your phone and your TV have, so '
+          'nobody else on your wifi can read it. Nothing goes over the '
+          'internet.',
+    ),
+    (
+      Icons.pin_outlined,
+      'Pairing',
+      'Once, the TV shows a code and you type it on the phone.',
     ),
   ]),
   note: 'You can change this any time in Backup and privacy.',

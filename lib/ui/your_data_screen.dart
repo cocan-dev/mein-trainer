@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../backup/keeper.dart';
 import '../backup/your_data.dart';
+import 'backup_key_screen.dart';
+import 'open_backup_screen.dart';
 
 /// Says what stays on the phone and what leaves it, and lets the rider keep a
 /// copy, bring it back, switch what leaves off, or wipe it all.
@@ -47,8 +49,9 @@ class YourDataScreen extends StatelessWidget {
                           secondary: const Icon(Icons.tv),
                           title: const Text('Your TV'),
                           subtitle: const Text(
-                            'Your ride and heart rate go to the TV over your '
-                            'wifi. Off hides the TV button.',
+                            'Your ride and heart rate go to the TV over your wifi, locked '
+                            'with a key only your phone and TV have. Off hides '
+                            'the TV button.',
                           ),
                           value: data.sharing.tv,
                           onChanged: data.setTv,
@@ -56,6 +59,7 @@ class YourDataScreen extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (data.sharing.tv) _PairedTvs(data: data),
                 ],
               ),
             ),
@@ -113,11 +117,17 @@ class _OnThisPhoneState extends State<_OnThisPhone> {
   }
 
   Future<void> _save() => _run(() async {
-    if (await widget.data.save()) _say('Backup saved.');
+    final backup = await widget.data.makeBackup();
+    if (!mounted) return;
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => BackupKeyScreen(data: widget.data, backup: backup),
+      ),
+    );
   });
 
   Future<void> _restore() => _run(() async {
-    final ({List<int> bytes, Contents contents})? picked;
+    final ChosenBackup? picked;
     try {
       picked = await widget.data.choose();
     } on BackupProblem catch (problem) {
@@ -125,16 +135,36 @@ class _OnThisPhoneState extends State<_OnThisPhone> {
         BackupProblem.notABackup => 'That file is not a Col du Sofa backup.',
         BackupProblem.newer =>
           'That backup comes from a newer app. Update this app first.',
+        BackupProblem.badKey => 'That doesn’t look like a key.',
       });
       return;
     }
     if (picked == null || !mounted) return;
-    final (:rides, :routes) = picked.contents;
+    final List<int> bytes;
+    final Contents contents;
+    final locked = picked.keyId != null;
+    if (locked) {
+      final opened = await Navigator.of(context)
+          .push<({List<int> plain, Contents contents})>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  OpenBackupScreen(data: widget.data, chosen: picked!),
+            ),
+          );
+      if (opened == null || !mounted) return;
+      bytes = opened.plain;
+      contents = opened.contents;
+    } else {
+      bytes = picked.bytes;
+      contents = picked.contents!;
+    }
+    final (:rides, :routes) = contents;
     final yes = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Bring this back?'),
         content: Text(
+          '${locked ? 'The key fits. ' : ''}'
           '${_count(rides, 'ride')} and ${_count(routes, 'route')} will be '
           'added. Your weight, age and FTP become the ones in the backup.',
         ),
@@ -152,7 +182,7 @@ class _OnThisPhoneState extends State<_OnThisPhone> {
     );
     if (yes != true || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    await widget.data.restore(picked.bytes);
+    await widget.data.restore(bytes);
     messenger.showSnackBar(
       SnackBar(
         content: Text(
@@ -246,3 +276,78 @@ class _OnThisPhoneState extends State<_OnThisPhone> {
 }
 
 String _count(int n, String thing) => n == 1 ? '1 $thing' : '$n ${thing}s';
+
+/// The TVs this phone has a key for, each with a way to let it go.
+class _PairedTvs extends StatefulWidget {
+  const _PairedTvs({required this.data});
+
+  final YourData data;
+
+  @override
+  State<_PairedTvs> createState() => _PairedTvsState();
+}
+
+class _PairedTvsState extends State<_PairedTvs> {
+  late Future<List<String>> _tvs = widget.data.pairedTvs();
+
+  Future<void> _forget(String id) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Forget this TV?'),
+        content: const Text(
+          'The TV is told to forget this phone, if it can be reached. To use '
+          'it again, you type a new code.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Forget this TV'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await widget.data.forgetTv(id);
+    if (!mounted) return;
+    final next = widget.data.pairedTvs();
+    setState(() {
+      _tvs = next;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _tvs,
+    builder: (context, snapshot) {
+      final tvs = snapshot.data ?? const <String>[];
+      if (tvs.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Card(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (final id in tvs)
+                ListTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: const Text('Your TV'),
+                  subtitle: Text(
+                    'Locked. ID ${id.substring(0, id.length < 4 ? id.length : 4).toUpperCase()}',
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => _forget(id),
+                    child: const Text('Forget'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}

@@ -1,9 +1,13 @@
 package dev.cocan.meintrainer
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PersistableBundle
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -22,9 +26,32 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("body").orEmpty(),
                         ),
                     )
+                    "secure" -> {
+                        if (call.argument<Boolean>("on") == true) {
+                            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        } else {
+                            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        }
+                        result.success(null)
+                    }
+                    "copySecret" -> {
+                        copySecret(call.argument<String>("text").orEmpty())
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    /** Copies text and marks it sensitive, so Android hides it from other apps. */
+    private fun copySecret(text: String) {
+        val clip = ClipData.newPlainText("Col du Sofa key", text)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean("android.content.extra.IS_SENSITIVE", true)
+            }
+        }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
     }
 
     private fun about(): Map<String, String> {
