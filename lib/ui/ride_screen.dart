@@ -8,6 +8,8 @@ import '../rides/ride_exporter.dart';
 import '../rides/ride_recorder.dart';
 import '../rides/ride_store.dart';
 import '../settings/settings_store.dart';
+import '../sound/sound_director.dart';
+import '../sound/sound_scope.dart';
 import '../trainer/trainer_controller.dart';
 import '../tv/tv_bar.dart';
 import '../tv/tv_link.dart';
@@ -80,6 +82,10 @@ class _RideScreenState extends State<RideScreen> {
   TvLink? _tv;
   Timer? _tvTimer;
 
+  /// What the rider hears from this phone.
+  SoundCenter? _soundCenter;
+  SoundDirector? _sound;
+
   /// The coach, and what he is saying.
   final _coach = Coach();
   final _cheer = ValueNotifier<Cheer?>(null);
@@ -106,6 +112,7 @@ class _RideScreenState extends State<RideScreen> {
         ),
         0.25,
       );
+      _hear(0.25);
     });
   }
 
@@ -113,6 +120,36 @@ class _RideScreenState extends State<RideScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _tv = TvScope.of(context);
+    final center = SoundScope.of(context);
+    if (center != _soundCenter) {
+      _sound?.hush();
+      _soundCenter = center;
+      _sound = center == null
+          ? null
+          : SoundDirector(center.out, settings: () => center.settings.value);
+    }
+  }
+
+  /// Makes the sound of the ride, if this phone is the one to make it: the
+  /// TV does when it is connected, unless the rider wants it here.
+  void _hear(double dt) {
+    final sound = _sound, center = _soundCenter;
+    if (sound == null || center == null) return;
+    final connected = _tv?.status.value == TvStatus.connected;
+    if (!center.settings.value.phonePlays(tvConnected: connected)) {
+      sound.hush();
+      return;
+    }
+    final paused = trainer.paused.value;
+    sound.update(
+      SoundScene(
+        kmh: paused ? 0 : trainer.speed.value ?? 0,
+        grade: trainer.slope.value,
+        riding: !paused && !_ending,
+        words: _cheer.value?.text,
+      ),
+      dt,
+    );
   }
 
   /// Keeps the TV told about the ride. Without a TV this goes nowhere.
@@ -123,6 +160,7 @@ class _RideScreenState extends State<RideScreen> {
       TvRideStart(
         name: widget.workout?.name ?? 'Free ride',
         steps: _runner?.workout.steps ?? const [],
+        sound: _soundCenter?.settings.value.toText(),
       ),
     );
     void tell() => tv.update(
@@ -181,6 +219,7 @@ class _RideScreenState extends State<RideScreen> {
   void dispose() {
     _tvTimer?.cancel();
     _coachTimer?.cancel();
+    _sound?.hush();
     _cheer.dispose();
     _tv?.endRide();
     _runner?.dispose();

@@ -14,6 +14,8 @@ import '../routes/race_face.dart';
 import '../routes/route_ride.dart';
 import '../settings/rider_choice.dart';
 import '../settings/settings_store.dart';
+import '../sound/sound_director.dart';
+import '../sound/sound_scope.dart';
 import '../trainer/trainer_controller.dart';
 import '../tv/tv_bar.dart';
 import '../tv/tv_link.dart';
@@ -150,6 +152,11 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   TvLink? _tv;
   Timer? _tvTimer;
 
+  /// What the rider hears from this phone, and how often it is looked at.
+  SoundCenter? _soundCenter;
+  SoundDirector? _sound;
+  Timer? _soundTimer;
+
   Ticker? _ticker;
   Duration _tickedAt = Duration.zero;
   double _sinceFigures = 0;
@@ -183,6 +190,14 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _tv = TvScope.of(context);
+    final center = SoundScope.of(context);
+    if (center != _soundCenter) {
+      _sound?.hush();
+      _soundCenter = center;
+      _sound = center == null
+          ? null
+          : SoundDirector(center.out, settings: () => center.settings.value);
+    }
     _still = MediaQuery.disableAnimationsOf(context);
     if (_still) {
       _ticker?.stop();
@@ -204,6 +219,8 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     _teller?.dispose();
     _weatherTimer?.cancel();
     _tvTimer?.cancel();
+    _soundTimer?.cancel();
+    _sound?.hush();
     _tv?.endRide();
     _ticker?.dispose();
     _recorder.dispose();
@@ -293,6 +310,45 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     _followSlope();
     _askWeather();
     _tellTv();
+    _soundTimer = Timer.periodic(
+      const Duration(milliseconds: 250),
+      (_) => _hear(0.25),
+    );
+  }
+
+  /// Makes the sound of the ride, if this phone is the one to make it: the
+  /// TV does when it is connected, unless the rider wants it here.
+  void _hear(double dt) {
+    final sound = _sound, center = _soundCenter, ride = _ride;
+    if (sound == null || center == null || ride == null) return;
+    final connected = _tv?.status.value == TvStatus.connected;
+    if (!center.settings.value.phonePlays(tvConnected: connected)) {
+      sound.hush();
+      return;
+    }
+    final race = _race;
+    final weather = _felt;
+    final paused = trainer.paused.value;
+    sound.update(
+      SoundScene(
+        kmh: paused ? 0 : trainer.speed.value ?? 0,
+        grade: _track.grade(ride.distance),
+        tucked: _pose.pose == Pose.tucked,
+        sky: weather?.sky,
+        strength: weather?.strength ?? 1,
+        night: weather?.night ?? false,
+        progress: _track.length <= 0
+            ? 0
+            : (ride.distance / _track.length).clamp(0.0, 1.0),
+        riding: !paused && !ride.finished && race?.serving == null,
+        gaps: {
+          for (final rival in ride.rivals)
+            rival.name: rival.distance - ride.distance,
+        },
+        words: _cheer.value?.text,
+      ),
+      dt,
+    );
   }
 
   /// Keeps the TV told about the ride. Without a TV this goes nowhere.
@@ -305,6 +361,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
         _track,
         rider: _choice.look,
         jersey: _choice.jersey ?? riderLook(_choice.look).jersey,
+        sound: _soundCenter?.settings.value.toText(),
       ),
     );
     void tell() => tv.update(_tvNow());

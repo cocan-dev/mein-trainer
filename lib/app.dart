@@ -13,6 +13,8 @@ import 'routes/pick_gpx.dart';
 import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
 import 'settings/sharing.dart';
+import 'sound/sound_out.dart';
+import 'sound/sound_scope.dart';
 import 'trainer/trainer_controller.dart';
 import 'ui/home_screen.dart';
 import 'ui/setup_screen.dart';
@@ -58,6 +60,7 @@ class TrainerApp extends StatefulWidget {
     this.weather,
     this.drawing,
     this.tv,
+    this.sound,
     this.reporter,
     this.keeper,
     this.secureScreen = const PlainScreen(),
@@ -82,6 +85,9 @@ class TrainerApp extends StatefulWidget {
 
   /// Shows rides on a TV; null where that is not possible.
   final TvLink? tv;
+
+  /// Where the sound of a ride comes out; null where there is none.
+  final SoundOut? sound;
 
   /// Sends problem reports; null where that is not possible.
   final Reporter? reporter;
@@ -126,6 +132,11 @@ class _TrainerAppState extends State<TrainerApp> {
     null => null,
   };
 
+  late final SoundCenter? _sound = switch (widget.sound) {
+    final out? => SoundCenter(out: out, store: widget.settings),
+    null => null,
+  };
+
   /// Counts up whenever the data under the app was replaced or wiped, so that
   /// the screens read it all again.
   int _fresh = 0;
@@ -139,6 +150,7 @@ class _TrainerAppState extends State<TrainerApp> {
   }
 
   void _reset() {
+    _sound?.reload();
     setState(() {
       _fresh++;
       _setUp = null;
@@ -204,9 +216,12 @@ class _TrainerAppState extends State<TrainerApp> {
         data: _data,
         child: ReportScope(
           reporter: widget.reporter,
-          child: TvScope(
-            link: tv,
-            child: TvPairingCover(link: tv, child: child!),
+          child: SoundScope(
+            center: _sound,
+            child: TvScope(
+              link: tv,
+              child: TvPairingCover(link: tv, child: child!),
+            ),
           ),
         ),
       ),

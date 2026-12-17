@@ -94,6 +94,7 @@ class TvRideStart extends TvMessage {
     this.rider = '',
     this.jersey = 0,
     this.steps = const [],
+    this.sound,
   });
 
   factory TvRideStart.of(
@@ -101,6 +102,7 @@ class TvRideStart extends TvMessage {
     RouteTrack track, {
     required String rider,
     required int jersey,
+    String? sound,
   }) {
     double short(double n) => (n * 1000).roundToDouble() / 1000;
     final count = (track.length / track.spacing).round() + 1;
@@ -116,6 +118,7 @@ class TvRideStart extends TvMessage {
       ],
       rider: rider,
       jersey: jersey,
+      sound: sound,
     );
   }
 
@@ -136,6 +139,7 @@ class TvRideStart extends TvMessage {
       headings: headings,
       rider: map['rider'] as String,
       jersey: map['jersey'] as int,
+      sound: map['sound'] as String?,
       steps: [
         for (final s in map['steps'] as List)
           if (s[3] != null)
@@ -164,6 +168,10 @@ class TvRideStart extends TvMessage {
   /// Empty except in a workout.
   final List<WorkoutStep> steps;
 
+  /// What the rider wants to hear, as the phone keeps it, so that the TV
+  /// makes the same sound. Null from a phone that does not say.
+  final String? sound;
+
   /// Null except on a route.
   RouteTrack? get track => elevations.isEmpty
       ? null
@@ -182,6 +190,7 @@ class TvRideStart extends TvMessage {
     'headings': headings,
     'rider': rider,
     'jersey': jersey,
+    'sound': sound,
     'steps': [
       for (final s in steps) [s.name, s.duration.inSeconds, s.share, s.watts],
     ],

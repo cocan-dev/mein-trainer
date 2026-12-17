@@ -12,6 +12,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'sound/audio_out.dart';
 import 'tv/tv_app.dart';
 import 'tv/tv_message.dart';
 import 'tv/tv_secret.dart';
@@ -49,6 +50,7 @@ Future<void> main() async {
       connected: receiver.connected,
       pairing: receiver.pairing,
       keepAwake: (on) => WakelockPlus.toggle(enable: on),
+      sound: AudioOut()..prepare(),
     ),
   );
 }

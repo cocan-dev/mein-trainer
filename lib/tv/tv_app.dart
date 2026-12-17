@@ -14,6 +14,9 @@ import 'package:material_ui/material_ui.dart';
 import '../app.dart';
 import '../routes/race.dart';
 import '../routes/route_track.dart';
+import '../sound/sound_director.dart';
+import '../sound/sound_out.dart';
+import '../sound/sound_settings.dart';
 import '../ui/ride_art.dart';
 import '../ui/rider_art.dart';
 import '../ui/route_view.dart';
@@ -357,11 +360,15 @@ class TvApp extends StatelessWidget {
     required this.connected,
     required this.keepAwake,
     this.pairing,
+    this.sound = const NoSound(),
   });
 
   final Stream<TvMessage> messages;
   final ValueNotifier<bool> connected;
   final Future<void> Function(bool) keepAwake;
+
+  /// Where the sound of a ride comes out.
+  final SoundOut sound;
 
   /// The code to type on a phone that wants in, while there is one.
   final ValueListenable<TvPairing?>? pairing;
@@ -372,6 +379,7 @@ class TvApp extends StatelessWidget {
       messages: messages,
       connected: connected,
       keepAwake: keepAwake,
+      sound: sound,
     );
     return MaterialApp(
       title: 'Col du Sofa',
@@ -401,11 +409,13 @@ class TvScreen extends StatefulWidget {
     required this.messages,
     required this.connected,
     required this.keepAwake,
+    this.sound = const NoSound(),
   });
 
   final Stream<TvMessage> messages;
   final ValueNotifier<bool> connected;
   final Future<void> Function(bool) keepAwake;
+  final SoundOut sound;
 
   @override
   State<TvScreen> createState() => _TvScreenState();
@@ -443,6 +453,13 @@ class _TvScreenState extends State<TvScreen>
   double _pedals = 0;
   double _clock = 0;
 
+  /// What is heard, as the phone has set it for this ride, and when the
+  /// phone last spoke, to know how long the sound has gone on.
+  late final _sound = SoundDirector(widget.sound, settings: () => _heard);
+  SoundSettings _heard = const SoundSettings();
+  final _since = Stopwatch()..start();
+  Duration _lastSound = Duration.zero;
+
   /// The draft zone as last drawn, which changes over gently.
   int? _zoneOf;
   Color _zoneColor = const Color(0x00000000);
@@ -458,6 +475,7 @@ class _TvScreenState extends State<TvScreen>
 
   @override
   void dispose() {
+    _sound.hush();
     widget.connected.removeListener(_onConnection);
     _listening.cancel();
     _nextPicture?.cancel();
@@ -474,6 +492,8 @@ class _TvScreenState extends State<TvScreen>
 
   void _onConnection() => setState(() {
     if (widget.connected.value) return;
+    // The phone makes the sound now.
+    _sound.hush();
     _speed.value = 0;
     // What the phone last said about the trainer is no longer known.
     _home = TvHomeNow(rider: _home.rider, jersey: _home.jersey);
@@ -485,6 +505,10 @@ class _TvScreenState extends State<TvScreen>
         setState(() => _home = message);
       case TvRideStart():
         _summaryTimer?.cancel();
+        _heard = switch (message.sound) {
+          final text? => SoundSettings.fromText(text),
+          null => const SoundSettings(),
+        };
         setState(() {
           _summary = const [];
           _ride = message;
@@ -503,6 +527,7 @@ class _TvScreenState extends State<TvScreen>
         _latest = message;
         _sinceHeard = 0;
         _followOthers(message);
+        _listen(message);
         _slope.value = message.slope;
         _watts.value = message.watts;
         _speed.value = widget.connected.value && !message.paused
@@ -520,6 +545,7 @@ class _TvScreenState extends State<TvScreen>
           setState(() => _figures = message);
         }
       case TvRideEnd():
+        _sound.hush();
         _summaryTimer?.cancel();
         if (message.summary.isNotEmpty) {
           _summaryTimer = Timer(
@@ -545,6 +571,39 @@ class _TvScreenState extends State<TvScreen>
         });
         widget.keepAwake(false);
     }
+  }
+
+  /// Makes the sound of the ride as it stands, unless the phone is to make it.
+  void _listen(TvRideNow now) {
+    final at = _since.elapsed;
+    final dt = ((at - _lastSound).inMicroseconds / 1e6).clamp(0.05, 1.0);
+    _lastSound = at;
+    if (_heard.tvQuiet || !widget.connected.value) {
+      _sound.hush();
+      return;
+    }
+    final track = _track;
+    final weather = now.weather;
+    _sound.update(
+      SoundScene(
+        kmh: now.paused ? 0 : now.speed,
+        grade: now.slope,
+        tucked: now.pose == Pose.tucked.name,
+        sky: weather?.sky,
+        strength: weather?.strength ?? 1,
+        night: weather?.night ?? false,
+        progress: track == null || track.length <= 0
+            ? 0
+            : (now.distance / track.length).clamp(0.0, 1.0),
+        riding: !now.paused,
+        gaps: {
+          for (final other in now.others)
+            if (!other.faded) other.tag: other.distance - now.distance,
+        },
+        words: now.cheer?.text,
+      ),
+      dt,
+    );
   }
 
   /// Some changes cannot wait for the figures' turn: a countdown, a card, or
