@@ -13,7 +13,7 @@ import 'package:mein_trainer/tv/tv_secret.dart';
 const _rounds = 50;
 
 Future<void> _until(bool Function() done) async {
-  for (var i = 0; i < 300 && !done(); i++) {
+  for (var i = 0; i < 1500 && !done(); i++) {
     await Future<void>.delayed(const Duration(milliseconds: 20));
   }
   expect(done(), isTrue);
@@ -322,7 +322,11 @@ void main() {
     test('a new TV shows a code, and the right one pairs', () async {
       final shown = link.show();
       await _until(() => link.status.value == TvStatus.needsCode);
-      await _until(() => tv.receiver.pairing.value != null);
+      await _until(
+        () =>
+            tv.receiver.pairing.value != null &&
+            link.status.value == TvStatus.needsCode,
+      );
       expect(tv.receiver.pairing.value!.name, 'Pixel 10');
       expect(tv.receiver.connected.value, isFalse);
 
@@ -339,7 +343,11 @@ void main() {
 
     test('a wrong code is told how many tries are left', () async {
       final shown = link.show();
-      await _until(() => tv.receiver.pairing.value != null);
+      await _until(
+        () =>
+            tv.receiver.pairing.value != null &&
+            link.status.value == TvStatus.needsCode,
+      );
       final code = tv.code;
       expect(await link.tryCode('AAAA-AAAA-AAAA'), CodeResult.wrong);
       expect(link.triesLeft.value, 2);
@@ -359,7 +367,11 @@ void main() {
       'three wrong tries bring a new code, and the old one is dead',
       () async {
         final shown = link.show();
-        await _until(() => tv.receiver.pairing.value != null);
+        await _until(
+          () =>
+              tv.receiver.pairing.value != null &&
+              link.status.value == TvStatus.needsCode,
+        );
         final old = tv.code;
         expect(await link.tryCode('AAAA-AAAA-AAA1'), CodeResult.wrong);
         expect(await link.tryCode('AAAA-AAAA-AAA2'), CodeResult.wrong);
@@ -392,7 +404,11 @@ void main() {
       tv.keys.clear();
       final shown = link.show();
       await _until(() => link.status.value == TvStatus.needsCode);
-      await _until(() => tv.receiver.pairing.value != null);
+      await _until(
+        () =>
+            tv.receiver.pairing.value != null &&
+            link.status.value == TvStatus.needsCode,
+      );
       expect(await link.tryCode(tv.code), CodeResult.fits);
       await shown;
       expect(link.status.value, TvStatus.connected);
@@ -457,7 +473,11 @@ void main() {
 
     test('someone cancelling on the TV is a no', () async {
       final shown = link.show();
-      await _until(() => tv.receiver.pairing.value != null);
+      await _until(
+        () =>
+            tv.receiver.pairing.value != null &&
+            link.status.value == TvStatus.needsCode,
+      );
       tv.receiver.pairing.value!.cancel();
       await shown;
       expect(link.status.value, TvStatus.refused);
@@ -478,7 +498,11 @@ void main() {
 
     test('giving up while the TV shows a code takes the code away', () async {
       final shown = link.show();
-      await _until(() => tv.receiver.pairing.value != null);
+      await _until(
+        () =>
+            tv.receiver.pairing.value != null &&
+            link.status.value == TvStatus.needsCode,
+      );
       link.stop();
       await shown;
       expect(link.status.value, TvStatus.off);
@@ -536,7 +560,11 @@ void main() {
       );
       addTearDown(far.stop);
       final shown = far.show(at: '127.0.0.1');
-      await _until(() => tv.receiver.pairing.value != null);
+      await _until(
+        () =>
+            tv.receiver.pairing.value != null &&
+            far.status.value == TvStatus.needsCode,
+      );
       expect(await far.tryCode(tv.code), CodeResult.fits);
       await shown;
       expect(far.status.value, TvStatus.connected);

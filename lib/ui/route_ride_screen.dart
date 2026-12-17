@@ -152,6 +152,10 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   double _counted = 0;
   DateTime? _movedAt;
 
+  /// The ride and the time shown for it, which never goes back.
+  Object? _clockOf;
+  double _clock = 0;
+
   /// What is shown runs ahead smoothly between two words from the trainer.
   double _shown = 0;
   bool _ending = false;
@@ -331,7 +335,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
     final zone = _motion.zone;
     return TvRideNow(
       distance: drawing ? _shown : ride.distance,
-      seconds: ride.time,
+      seconds: _rideTime,
       speed: stopped ? 0 : kmh,
       paused: trainer.paused.value,
       slope: trainer.slope.value,
@@ -426,6 +430,31 @@ class _RouteRideScreenState extends State<RouteRideScreen>
   }
 
   void _onPause() => _movedAt = null;
+
+  /// The time of the ride as shown. The ride itself moves on in lumps, whenever
+  /// the trainer says how far the wheel went, about every second and a quarter.
+  /// Between two lumps the clock runs on by itself, so that it ticks second by
+  /// second here and on the TV.
+  double get _rideTime {
+    final ride = _ride;
+    if (ride == null) return 0;
+    if (!identical(_clockOf, ride)) {
+      _clockOf = ride;
+      _clock = 0;
+    }
+    var time = ride.time;
+    final since = _movedAt;
+    final running =
+        since != null &&
+        !trainer.paused.value &&
+        (trainer.speed.value ?? 0) > 0 &&
+        !ride.finished &&
+        _race?.serving == null;
+    if (running) {
+      time += min(1.5, trainer.now().difference(since).inMicroseconds / 1e6);
+    }
+    return _clock = max(_clock, time);
+  }
 
   /// The trainer says how far the wheel has gone; the route goes that far on.
   void _onDistance() {
@@ -838,9 +867,7 @@ class _RouteRideScreenState extends State<RouteRideScreen>
             final distance = ride?.distance ?? 0;
             final done = distance / _track.length;
             final climb = _track.ascentLeft(distance).round();
-            final time = formatDuration(
-              Duration(seconds: (ride?.time ?? 0).floor()),
-            );
+            final time = formatDuration(Duration(seconds: _rideTime.floor()));
             final quiet = hudStyle(
               13 * s,
               color: hudQuiet,

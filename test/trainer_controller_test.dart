@@ -63,6 +63,33 @@ void main() {
     expect(trainer.movingTime.value, const Duration(seconds: 10));
   });
 
+  test('the time runs on between two reports and never steps back', () async {
+    trainer = TrainerController(
+      fake,
+      now: () => now,
+      clockEvery: const Duration(milliseconds: 5),
+    );
+    await trainer.connect('neo');
+    rideFor(Duration.zero);
+    rideFor(const Duration(milliseconds: 1250));
+    expect(trainer.movingTime.value, const Duration(seconds: 1));
+
+    // Eight tenths on, and no report yet: the second is already there.
+    now = now.add(const Duration(milliseconds: 800));
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(trainer.movingTime.value, const Duration(seconds: 2));
+
+    // The report that follows finds it there and does not take it back.
+    rideFor(const Duration(milliseconds: 450));
+    expect(trainer.movingTime.value, const Duration(seconds: 2));
+
+    // Paused, the time stands still.
+    trainer.paused.value = true;
+    now = now.add(const Duration(seconds: 1));
+    await Future<void>.delayed(const Duration(milliseconds: 40));
+    expect(trainer.movingTime.value, const Duration(seconds: 2));
+  });
+
   test('does not count standing still or dropouts', () async {
     await trainer.connect('neo');
 

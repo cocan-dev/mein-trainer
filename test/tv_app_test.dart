@@ -25,9 +25,9 @@ void main() {
     jersey: 0xff27936d,
   );
 
-  TvRideNow now({bool paused = false}) => TvRideNow(
+  TvRideNow now({bool paused = false, double seconds = 754}) => TvRideNow(
     distance: 4000,
-    seconds: 754,
+    seconds: seconds,
     speed: 17,
     paused: paused,
     watts: 263,
@@ -187,6 +187,31 @@ void main() {
 
     expect((drawn() as dynamic).motion.slope as double, greaterThan(10));
     expect(phases.length, greaterThan(30));
+    await close(tester);
+  });
+
+  testWidgets('the clock changes when the second does, not before', (
+    tester,
+  ) async {
+    await open(tester);
+    phone
+      ..add(start)
+      ..add(now(seconds: 100.3));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1300));
+    expect(find.textContaining('01:40 riding'), findsOneWidget);
+
+    // The phone says 101.1: a new second, shown once a moment has passed.
+    phone.add(now(seconds: 101.1));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('01:40 riding'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('01:41 riding'), findsOneWidget);
+
+    // The same second said again changes nothing.
+    phone.add(now(seconds: 101.6));
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(find.textContaining('01:41 riding'), findsOneWidget);
     await close(tester);
   });
 
