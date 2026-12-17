@@ -192,8 +192,9 @@ const jerseyColors = [
 ];
 
 /// The part of the drawing that holds the rider, with the road under the
-/// wheel at [riderFoot].
-const riderBox = Rect.fromLTRB(36, 22, 164, 296);
+/// wheel at [riderFoot]. It is wide
+/// enough for the bar and the elbows of a sprinter, who swings the bike.
+const riderBox = Rect.fromLTRB(24, 22, 176, 296);
 const riderFoot = Offset(100, 290);
 
 /// How tall a rider stands in the drawing's units.
@@ -372,13 +373,23 @@ void paintRider(
   final lean = waits ? -0.07 : rock * pose.rock;
   final breath = waits ? sin(flutter) : 0.0;
   final sip = pose == Pose.sipping ? _sipAt(phase) : 0.0;
+  // Looking around: -1 turned all the way left, 1 all the way right.
+  // Having a drink, the face turns to the bottle.
+  final gaze = pose == Pose.looking
+      ? sin(flutter)
+      : pose == Pose.sipping
+      ? 0.9 * sip
+      : 0.0;
   final hipY = 158 - pose.lift;
   final shY = hipY - pose.torso - breath;
-  final headY = shY - pose.head;
+  // Having a drink, the chin goes up a little.
+  final headY = shY - pose.head - 3 * sip;
   // How much shorter than upright the back looks.
   final squash = pose.torso / 58;
   final sway = waits ? -5.0 : sin(turn) * pose.sway;
   final cx = 100 + sway;
+  // The head turns more than it moves: it only slides a little.
+  final headX = cx + lean * 20 + gaze * 3;
   final skin = Color(look.skin);
   final frame = Color(look.steel ? 0xffb9c3cf : 0xff23263a);
   const white = Color(0xffffffff);
@@ -475,7 +486,7 @@ void paintRider(
   // Arms reach forward to the bar. Having a drink, the right hand comes up
   // beside the head with the bottle.
   final arm = look.woman ? 0.85 : 1.0;
-  final drink = Offset(cx + 25, headY + 12);
+  final drink = Offset(headX + 24, headY + 5);
   Offset? bottle;
   for (final s in const [-1.0, 1.0]) {
     final sx = cx + s * (look.shoulder - 3);
@@ -635,16 +646,27 @@ void paintRider(
   line(cx - 3, numberY + 3, cx - 3, numberY + 9, 2.4, const Color(_dark));
   line(cx + 3, numberY + 3, cx + 3, numberY + 9, 2.4, const Color(_dark));
 
-  // Head.
-  // Looking around, the head turns from one side to the other.
-  final hx = cx + lean * 20 + (pose == Pose.looking ? sin(flutter) * 9 : 0);
+  // Head. Looking around, it turns more than it moves.
+  final hx = headX;
   final hairColor = Color(look.hairColor);
   // Bent low, the shoulders hide the neck.
   if (shY - 2 > headY + 10) {
-    limb(hx, shY - 2, look.woman ? 6.5 : 8.5, hx, headY + 10, 7, skin);
+    limb(
+      cx + lean * 10,
+      shY - 2,
+      look.woman ? 6.5 : 8.5,
+      hx,
+      headY + 10,
+      7,
+      skin,
+    );
   }
-  oval(hx - 14, headY + 8, 3.5, 5, skin);
-  oval(hx + 14, headY + 8, 3.5, 5, skin);
+  oval(hx - 14 + gaze * 2, headY + 8, 3.5, 5, skin);
+  oval(hx + 14 + gaze * 2, headY + 8, 3.5, 5, skin);
+  // Turned, the cheek shows at the side the face looks to.
+  if (gaze.abs() > 0.15) {
+    oval(hx + gaze * 12, headY + 11, 3.5 + 2 * gaze.abs(), 7, skin);
+  }
   oval(hx, headY + 5, 13.5, 15, hairColor);
   if (look.hair == Hair.bob) {
     c.drawPath(
@@ -755,20 +777,20 @@ void paintRider(
 
   final held = bottle;
   if (held != null) {
-    // Tipped up toward the mouth as the hand comes up.
+    // Tipped up with the mouth at the cheek the face is turned to.
     c
       ..save()
       ..translate(held.dx, held.dy)
-      ..rotate(-0.9 * sip);
+      ..rotate(-pi / 2 - 3 * pi / 4 * sip);
     c.drawRRect(
-      RRect.fromLTRBR(-4.5, -23, 4.5, 3, const Radius.circular(3)),
+      RRect.fromLTRBR(-18, -4.5, 11, 4.5, const Radius.circular(3.5)),
       fill(const Color(0xfff2f4fa)),
     );
     c.drawRect(
-      const Rect.fromLTRB(-3, -28, 3, -23),
+      const Rect.fromLTRB(11, -3, 16, 3),
       fill(const Color(0xff2f8fe0)),
     );
-    line(-1.5, -17, -1.5, -3, 1.6, const Color(0x552f8fe0));
+    line(-14, -1.5, 7, -1.5, 1.6, const Color(0x552f8fe0));
     c.restore();
     oval(held.dx, held.dy, 6, 5, const Color(_dark));
   }
