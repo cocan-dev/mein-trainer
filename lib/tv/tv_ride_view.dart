@@ -2,9 +2,11 @@
 /// left and the rider's own numbers on the right.
 library;
 
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 
 import '../routes/race.dart';
@@ -75,20 +77,67 @@ class _TvRideViewState extends State<TvRideView> {
   static const _side = 64.0;
   static const _edge = 40.0;
 
-  /// Words, shadows and shading change once a second, so they are drawn once
-  /// and kept as a picture over the moving road. Drawing them anew every time
-  /// is more than a TV can do.
-  final _kept = SnapshotController(allowSnapshotting: true);
+  /// The shading never changes, so it is drawn once and kept.
+  final _shades = SnapshotController(allowSnapshotting: true);
 
-  @override
-  void didUpdateWidget(TvRideView old) {
-    super.didUpdateWidget(old);
-    _kept.clear();
+  /// Room around kept words for their shadows, which reach beyond them.
+  static const _bleed = 16.0;
+
+  /// Words and shadows change once a second, so they are drawn once and kept as
+  /// pictures over the moving road. Drawing them anew every time is more than a
+  /// TV can do. Each piece is its own picture, as small as it can be and drawn
+  /// anew at its own moment, so that the second does not bring one big pause.
+  List<Widget> _still(List<Widget> pieces) => [
+    for (var i = 0; i < pieces.length; i++) _keep(pieces[i], i),
+  ];
+
+  /// Room is made only on the sides a piece is fixed to the screen by, so that it
+  /// has the space it had before.
+  Widget _keep(Widget piece, int at) {
+    final delay = Duration(milliseconds: at % 5 * 100);
+    Widget kept(Widget child, EdgeInsets room) => _Kept(
+      delay: delay,
+      child: Padding(padding: room, child: child),
+    );
+    double? out(double? side) => side == null ? null : side - _bleed;
+    double? room(double? side) => side == null ? 0 : _bleed;
+    return switch (piece) {
+      Positioned(:final child) => () {
+        final l = room(piece.left), t = room(piece.top);
+        final r = room(piece.right), b = room(piece.bottom);
+        return Positioned(
+          left: out(piece.left),
+          top: out(piece.top),
+          right: out(piece.right),
+          bottom: out(piece.bottom),
+          width: piece.width == null ? null : piece.width! + (l! + r!),
+          height: piece.height == null ? null : piece.height! + (t! + b!),
+          child: kept(child, EdgeInsets.fromLTRB(l!, t!, r!, b!)),
+        );
+      }(),
+      Align(:final child?) => Align(
+        alignment: piece.alignment,
+        child: kept(
+          // Tall pieces keep the whole screen to grow in.
+          OverflowBox(
+            minWidth: 0,
+            minHeight: 0,
+            maxWidth: 1280,
+            maxHeight: 720,
+            alignment: Alignment.topLeft,
+            fit: OverflowBoxFit.deferToChild,
+            child: child,
+          ),
+          const EdgeInsets.all(_bleed),
+        ),
+      ),
+      _ => kept(piece, const EdgeInsets.all(_bleed)),
+    };
   }
 
   @override
   void dispose() {
-    _kept.dispose();
+    _shades.dispose();
     super.dispose();
   }
 
@@ -144,7 +193,7 @@ class _TvRideViewState extends State<TvRideView> {
               ),
             Positioned.fill(
               child: SnapshotWidget(
-                controller: _kept,
+                controller: _shades,
                 autoresize: true,
                 child: Stack(
                   children: [
@@ -154,17 +203,19 @@ class _TvRideViewState extends State<TvRideView> {
                       Alignment.bottomRight,
                     ])
                       Positioned.fill(child: _Shade(corner)),
-                    if (track != null)
-                      ..._route(track)
-                    else if (now.workout case final workout?)
-                      ..._workout(workout)
-                    else
-                      ..._free(),
-                    Positioned(right: _side, bottom: _edge, child: _you()),
                   ],
                 ),
               ),
             ),
+            ..._still([
+              if (track != null)
+                ..._route(track)
+              else if (now.workout case final workout?)
+                ..._workout(workout)
+              else
+                ..._free(),
+              Positioned(right: _side, bottom: _edge, child: _you()),
+            ]),
             if (trouble != null)
               Align(
                 alignment: const Alignment(0, -0.3),
@@ -908,5 +959,47 @@ class _Shade extends StatelessWidget {
         stops: const [0, 0.45, 1],
       ),
     ),
+  );
+}
+
+/// A piece of the figures kept as a picture. It is drawn anew [delay] after the
+/// screen was built anew, and not before.
+class _Kept extends StatefulWidget {
+  const _Kept({required this.delay, required this.child});
+
+  final Duration delay;
+  final Widget child;
+
+  @override
+  State<_Kept> createState() => _KeptState();
+}
+
+class _KeptState extends State<_Kept> {
+  final _picture = SnapshotController(allowSnapshotting: true);
+  Timer? _later;
+
+  @override
+  void didUpdateWidget(_Kept old) {
+    super.didUpdateWidget(old);
+    _later?.cancel();
+    if (widget.delay == Duration.zero) {
+      _picture.clear();
+    } else {
+      _later = Timer(widget.delay, _picture.clear);
+    }
+  }
+
+  @override
+  void dispose() {
+    _later?.cancel();
+    _picture.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SnapshotWidget(
+    controller: _picture,
+    autoresize: true,
+    child: widget.child,
   );
 }
