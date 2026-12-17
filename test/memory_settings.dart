@@ -2,6 +2,7 @@ import 'package:mein_trainer/ble/ble_transport.dart';
 import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
+import 'package:mein_trainer/settings/sharing.dart';
 
 class MemorySettings implements SettingsStore {
   MemorySettings([this.ftp]);
@@ -44,6 +45,14 @@ class MemorySettings implements SettingsStore {
 
   @override
   Future<void> writeSetupDone() async => setupDone = true;
+
+  Sharing sharing = const Sharing();
+
+  @override
+  Future<Sharing> readSharing() async => sharing;
+
+  @override
+  Future<void> writeSharing(Sharing value) async => sharing = value;
 
   final bests = <String, List<double>>{};
 

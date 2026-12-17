@@ -1,0 +1,270 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../backup/keeper.dart';
+import '../backup/your_data.dart';
+import '../report/reporter.dart';
+import 'report_screen.dart';
+
+/// Says what stays on the phone and what leaves it, and lets the rider keep a
+/// copy, bring it back, switch what leaves off, or wipe it all.
+class YourDataScreen extends StatelessWidget {
+  const YourDataScreen({super.key, required this.data});
+
+  final YourData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(title: const Text('Your data')),
+      body: SafeArea(
+        top: false,
+        child: ListenableBuilder(
+          listenable: data,
+          builder: (context, _) => Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+                children: [
+                  _Heading('Stays on this phone'),
+                  _OnThisPhone(data: data),
+                  const SizedBox(height: 20),
+                  _Heading('Leaves this phone'),
+                  Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: Column(
+                      children: [
+                        SwitchListTile(
+                          secondary: const Icon(Icons.wb_sunny_outlined),
+                          title: const Text('The weather'),
+                          subtitle: const Text(
+                            'The rough area of your route goes to Open-Meteo, '
+                            'to get the weather there.',
+                          ),
+                          value: data.sharing.weather,
+                          onChanged: data.setWeather,
+                        ),
+                        SwitchListTile(
+                          secondary: const Icon(Icons.tv),
+                          title: const Text('Your TV'),
+                          subtitle: const Text(
+                            'Your ride and heart rate go to the TV over your '
+                            'wifi. Off hides the TV button.',
+                          ),
+                          value: data.sharing.tv,
+                          onChanged: data.setTv,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (ReportScope.of(context) != null) ...[
+                    const SizedBox(height: 20),
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: const Icon(Icons.chat_bubble_outline),
+                        title: const Text('Report a problem'),
+                        subtitle: Text(
+                          'You read the email before it is sent. Not your '
+                          'rides or weight.',
+                          style: TextStyle(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => openReport(context),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.words);
+
+  final String words;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+    child: Text(
+      words,
+      style: Theme.of(context).textTheme.titleSmall
+          ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+    ),
+  );
+}
+
+/// What is kept here, with the ways to copy it, bring it back and wipe it.
+class _OnThisPhone extends StatefulWidget {
+  const _OnThisPhone({required this.data});
+
+  final YourData data;
+
+  @override
+  State<_OnThisPhone> createState() => _OnThisPhoneState();
+}
+
+class _OnThisPhoneState extends State<_OnThisPhone> {
+  bool _busy = false;
+
+  void _say(String words) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(words)));
+
+  Future<void> _run(Future<void> Function() job) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await job();
+    } catch (error) {
+      debugPrint('Your data failed: $error');
+      if (mounted) _say('That did not work. Nothing was changed.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _save() => _run(() async {
+    if (await widget.data.save()) _say('Backup saved.');
+  });
+
+  Future<void> _restore() => _run(() async {
+    final ({List<int> bytes, Contents contents})? picked;
+    try {
+      picked = await widget.data.choose();
+    } on BackupProblem catch (problem) {
+      _say(switch (problem) {
+        BackupProblem.notABackup => 'That file is not a Col du Sofa backup.',
+        BackupProblem.newer =>
+          'That backup comes from a newer app. Update this app first.',
+      });
+      return;
+    }
+    if (picked == null || !mounted) return;
+    final (:rides, :routes) = picked.contents;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Bring this back?'),
+        content: Text(
+          '${_count(rides, 'ride')} and ${_count(routes, 'route')} will be '
+          'added. Your weight, age and FTP become the ones in the backup.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Restore'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    await widget.data.restore(picked.bytes);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Back: ${_count(rides, 'ride')} and ${_count(routes, 'route')}.',
+        ),
+      ),
+    );
+    if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  });
+
+  Future<void> _erase() => _run(() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete all my data?'),
+        content: const Text(
+          'Your rides, routes, weight, age, FTP and the TV you allowed will be '
+          'gone from this phone. This cannot be undone. A backup you saved '
+          'stays where you put it.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(context).colorScheme.error,
+              foregroundColor: Theme.of(context).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete all my data'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    final navigator = Navigator.of(context);
+    await widget.data.eraseAll();
+    navigator.popUntil((r) => r.isFirst);
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          const ListTile(
+            leading: Icon(Icons.smartphone),
+            title: Text('Rides, routes, weight and heart rate'),
+            subtitle: Text('No account. We can’t see any of it.'),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : _save,
+                    icon: const Icon(Icons.upload),
+                    label: const Text('Save a backup'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _restore,
+                    icon: const Icon(Icons.download),
+                    label: const Text('Restore'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: Icon(Icons.delete_outline, color: theme.colorScheme.error),
+            title: Text(
+              'Delete all my data',
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+            enabled: !_busy,
+            onTap: _erase,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _count(int n, String thing) => n == 1 ? '1 $thing' : '$n ${thing}s';

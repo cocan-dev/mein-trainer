@@ -17,7 +17,9 @@ import '../trainer/trainer_controller.dart';
 import '../tv/tv_bar.dart';
 import '../tv/tv_message.dart';
 import 'rider_art.dart';
+import '../backup/your_data.dart';
 import 'report_screen.dart';
+import 'your_data_screen.dart';
 import 'rider_picker.dart';
 import 'road_scene.dart';
 import '../workouts/workout.dart';
@@ -881,6 +883,26 @@ class _ProfileSheetState extends State<_ProfileSheet> {
               monitor: widget.heartRate,
               settings: widget.settings,
             ),
+            if (DataScope.of(context) case final data?)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading: const Icon(Icons.lock_outline),
+                    title: const Text('Your data'),
+                    subtitle: const Text(
+                      'Backup, what leaves the phone, delete',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => YourDataScreen(data: data),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (ReportScope.of(context) != null)
               Padding(
                 padding: const EdgeInsets.only(top: 16),

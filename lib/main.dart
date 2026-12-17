@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'app.dart';
+import 'backup/keeper.dart';
 import 'ble/universal_ble_transport.dart';
 import 'drawing/heights.dart';
 import 'drawing/place_search.dart';
@@ -37,6 +38,7 @@ void main() {
       }),
       pickRoute: pickGpxFile,
       weather: openMeteo,
+      keeper: const FolderKeeper(getApplicationSupportDirectory),
       reporter: const PhoneReporter(),
       offerSetup: true,
       tv: TvLink(

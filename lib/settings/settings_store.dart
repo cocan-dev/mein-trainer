@@ -6,6 +6,7 @@ import 'dart:io';
 import '../ble/ble_transport.dart';
 import 'rider_choice.dart';
 import 'rider_profile.dart';
+import 'sharing.dart';
 
 /// The devices the app connects to by itself.
 enum DeviceRole { trainer, strap }
@@ -36,6 +37,11 @@ abstract interface class SettingsStore {
   Future<bool> readSetupDone();
 
   Future<void> writeSetupDone();
+
+  /// What the rider lets the app send away; all of it until they say not.
+  Future<Sharing> readSharing();
+
+  Future<void> writeSharing(Sharing sharing);
 
   /// The times of the best ride on a route, empty before there is one.
   Future<List<double>> readBest(String route);
@@ -128,6 +134,14 @@ class FileSettingsStore implements SettingsStore {
 
   @override
   Future<void> writeSetupDone() => _write('setup', 'done');
+
+  @override
+  Future<Sharing> readSharing() async =>
+      Sharing.fromText((await _read('sharing')) ?? '');
+
+  @override
+  Future<void> writeSharing(Sharing sharing) =>
+      _write('sharing', sharing.toText());
 
   @override
   Future<List<double>> readBest(String route) async => [

@@ -19,6 +19,8 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mein_trainer/app.dart';
+import 'package:mein_trainer/backup/backup.dart';
+import 'package:mein_trainer/backup/keeper.dart';
 import 'package:mein_trainer/ble/ble_transport.dart';
 import 'package:mein_trainer/drawing/heights.dart';
 import 'package:mein_trainer/drawing/place_search.dart';
@@ -32,6 +34,7 @@ import 'package:mein_trainer/routes/route_store.dart';
 import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
+import 'package:mein_trainer/settings/sharing.dart';
 import 'package:mein_trainer/tv/tv_app.dart';
 import 'package:mein_trainer/tv/tv_bar.dart';
 import 'package:mein_trainer/tv/tv_link.dart';
@@ -89,6 +92,7 @@ void main() {
               pickRoute: pickGpxFile,
               keepAwake: (_) async {},
               weather: openMeteo,
+              keeper: _PreviewKeeper(),
               reporter: reporter,
               offerSetup: true,
               tv: mirror ?? _PretendTv(),
@@ -402,6 +406,27 @@ class _PreviewRoutes implements RouteStore {
   }
 }
 
+/// A browser keeps no files, so a backup here is a few words and "restoring"
+/// reads them back.
+class _PreviewKeeper implements DataKeeper {
+  @override
+  Future<List<int>> pack() async => utf8.encode('preview backup');
+
+  @override
+  Contents look(List<int> bytes) {
+    if (utf8.decode(bytes, allowMalformed: true) != 'preview backup') {
+      throw const NotABackup();
+    }
+    return (rides: 12, routes: 2);
+  }
+
+  @override
+  Future<void> restore(List<int> bytes) async {}
+
+  @override
+  Future<void> erase() async {}
+}
+
 /// A browser preview writes no files; the message on screen is the same.
 class _PreviewExporter implements RideExporter {
   @override
@@ -460,6 +485,14 @@ class _PreviewSettings implements SettingsStore {
 
   @override
   Future<void> writeRider(RiderChoice choice) async => rider = choice;
+
+  Sharing _sharing = const Sharing();
+
+  @override
+  Future<Sharing> readSharing() async => _sharing;
+
+  @override
+  Future<void> writeSharing(Sharing sharing) async => _sharing = sharing;
 
   final bests = <String, List<double>>{};
 
