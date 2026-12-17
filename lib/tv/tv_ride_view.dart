@@ -195,9 +195,7 @@ class _TvRideViewState extends State<TvRideView> {
             // The coach speaks on a layer of his own too, for the same reason.
             if (widget.connected && !now.paused)
               Positioned.fill(
-                child: RepaintBoundary(
-                  child: CheerView(cheer: now.cheer, tv: true),
-                ),
+                child: RepaintBoundary(child: CheerView(cheer: now.cheer)),
               ),
             Positioned.fill(
               child: SnapshotWidget(

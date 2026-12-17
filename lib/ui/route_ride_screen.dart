@@ -760,10 +760,6 @@ class _RouteRideScreenState extends State<RouteRideScreen>
               ),
             ),
           const HudShade(),
-          ValueListenableBuilder(
-            valueListenable: _cheer,
-            builder: (context, cheer, _) => CheerView(cheer: cheer),
-          ),
           // Under the numbers, so he never hides one.
           ValueListenableBuilder(
             valueListenable: trainer.paused,
@@ -782,6 +778,11 @@ class _RouteRideScreenState extends State<RouteRideScreen>
                     corner: _corner(s),
                     numbers: _numbers(s),
                     foot: _profile(s, wide),
+                    cheer: ValueListenableBuilder(
+                      valueListenable: _cheer,
+                      builder: (context, cheer, _) =>
+                          CheerSpot(cheer: cheer, scale: s),
+                    ),
                   ),
           ),
           SafeArea(

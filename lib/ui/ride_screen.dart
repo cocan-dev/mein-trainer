@@ -329,10 +329,6 @@ class _RideScreenState extends State<RideScreen> {
                   ),
                 ),
                 const HudShade(),
-                ValueListenableBuilder(
-                  valueListenable: _cheer,
-                  builder: (context, cheer, _) => CheerView(cheer: cheer),
-                ),
                 // Under the numbers, so he never hides one.
                 ListenableBuilder(
                   listenable: Listenable.merge([trainer.paused, _ftp]),
@@ -354,6 +350,11 @@ class _RideScreenState extends State<RideScreen> {
                           ),
                           numbers: _numbers(s),
                           foot: _foot(s),
+                          cheer: ValueListenableBuilder(
+                            valueListenable: _cheer,
+                            builder: (context, cheer, _) =>
+                                CheerSpot(cheer: cheer, scale: s),
+                          ),
                         ),
                 ),
                 SafeArea(

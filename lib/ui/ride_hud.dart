@@ -45,6 +45,7 @@ class HudLayout extends StatelessWidget {
     required this.corner,
     required this.numbers,
     required this.foot,
+    this.cheer,
   });
 
   final Widget lead;
@@ -53,6 +54,11 @@ class HudLayout extends StatelessWidget {
 
   /// The altitude profile, or the slope with its buttons.
   final Widget foot;
+
+  /// What the coach says: a card on the empty road under the rider, flush over
+  /// the numbers when upright and low at the left on its side. It takes no
+  /// room of its own.
+  final Widget? cheer;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -74,6 +80,19 @@ class HudLayout extends StatelessWidget {
                   children: [
                     Expanded(child: _shrinking(Alignment.topLeft, lead)),
                     SizedBox(height: 8 * s),
+                    if (cheer != null)
+                      SizedBox(
+                        height: 0,
+                        child: OverflowBox(
+                          minHeight: 0,
+                          maxHeight: double.infinity,
+                          alignment: Alignment.bottomLeft,
+                          child: Padding(
+                            padding: EdgeInsets.only(bottom: 10 * s),
+                            child: cheer,
+                          ),
+                        ),
+                      ),
                     foot,
                   ],
                 ),
@@ -110,6 +129,19 @@ class HudLayout extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (cheer != null)
+                    SizedBox(
+                      height: 0,
+                      child: OverflowBox(
+                        minHeight: 0,
+                        maxHeight: double.infinity,
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: EdgeInsets.only(bottom: 10 * s),
+                          child: cheer,
+                        ),
+                      ),
+                    ),
                   numbers,
                   SizedBox(height: 12 * s),
                   foot,

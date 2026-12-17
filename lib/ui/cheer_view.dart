@@ -1,152 +1,144 @@
-/// A cheer from the coach, drawn over the road in one of three ways.
+/// A cheer from the coach: a dark card on the empty road under the rider, where
+/// nothing else is drawn, so that it reads the same on every route.
 library;
-
-import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
 import 'coach.dart';
 import 'peeking_goat.dart';
-import 'ride_hud.dart';
 
-const _ink = Color(0xff241d3d);
-const _cream = Color(0xfff6ecd9);
+const _card = Color(0xff10122a);
 const _mint = Color(0xff6ee7b0);
 
-/// The cheer, over the whole of a ride screen, or nothing when there is none.
-/// It does not take touches, and it sits under the figures.
+/// The cheer as a card, in one of three looks: with the goat, plain, or with a
+/// big word over the line.
+class CheerCard extends StatelessWidget {
+  const CheerCard({super.key, required this.cheer, required this.scale});
+
+  final Cheer cheer;
+
+  /// How big the card is drawn, like the figures around it.
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = scale;
+    final line = Text(
+      cheer.text,
+      style: TextStyle(
+        fontSize: 17 * s,
+        height: 1.15,
+        fontWeight: FontWeight.w700,
+        color: Colors.white,
+      ),
+    );
+    final Widget inside = switch (cheer.style) {
+      CheerStyle.goat => Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 10 * s,
+        children: [
+          GoatFace(width: 50 * s, glasses: 1),
+          Flexible(child: line),
+        ],
+      ),
+      CheerStyle.line => Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 10 * s,
+        children: [
+          Container(
+            width: 11 * s,
+            height: 11 * s,
+            decoration: const BoxDecoration(
+              color: _mint,
+              shape: BoxShape.circle,
+            ),
+          ),
+          Flexible(child: line),
+        ],
+      ),
+      CheerStyle.shout => Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 2 * s,
+        children: [
+          Text(
+            cheer.shout,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 38 * s,
+              height: 1.05,
+              fontWeight: FontWeight.w800,
+              color: _mint,
+              letterSpacing: -0.5 * s,
+            ),
+          ),
+          Text(
+            cheer.text,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 16 * s,
+              height: 1.15,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    };
+    return Container(
+      constraints: BoxConstraints(maxWidth: 330 * s),
+      padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 8 * s),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(16 * s),
+        border: Border.all(color: _mint, width: 1.5 * s),
+      ),
+      child: inside,
+    );
+  }
+}
+
+/// The cheer where it is shown, or nothing when there is none. It fades in and
+/// out, and does not take touches.
+class CheerSpot extends StatelessWidget {
+  const CheerSpot({super.key, required this.cheer, required this.scale});
+
+  final Cheer? cheer;
+  final double scale;
+
+  @override
+  Widget build(BuildContext context) {
+    final cheer = this.cheer;
+    return IgnorePointer(
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 350),
+        child: cheer == null
+            ? const SizedBox.shrink()
+            : Semantics(
+                key: ValueKey(cheer),
+                liveRegion: true,
+                label: cheer.text,
+                child: ExcludeSemantics(
+                  child: CheerCard(cheer: cheer, scale: scale),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// The cheer on a TV, on the left over the route, right above the slope and
+/// the profile.
 class CheerView extends StatelessWidget {
-  const CheerView({super.key, required this.cheer, this.tv = false});
+  const CheerView({super.key, required this.cheer});
 
   final Cheer? cheer;
 
-  /// On the TV the ride is laid out for one size and scaled as a whole.
-  final bool tv;
-
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: LayoutBuilder(
-      builder: (context, box) {
-        final size = box.biggest;
-        final cheer = this.cheer;
-        return AnimatedSwitcher(
-          duration: const Duration(milliseconds: 350),
-          child: cheer == null
-              ? const SizedBox.expand()
-              : SizedBox.expand(
-                  key: ValueKey(cheer),
-                  child: Semantics(
-                    liveRegion: true,
-                    label: cheer.text,
-                    child: ExcludeSemantics(child: _scene(cheer, size)),
-                  ),
-                ),
-        );
-      },
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.bottomLeft,
+    child: Padding(
+      padding: const EdgeInsets.only(left: 64, bottom: 262),
+      child: CheerSpot(cheer: cheer, scale: 1.55),
     ),
   );
-
-  Widget _scene(Cheer cheer, Size size) {
-    final s = tv ? 1.7 : hudScale(size);
-    final wide = size.width > size.height;
-    switch (cheer.style) {
-      case CheerStyle.line:
-        return Align(
-          alignment: Alignment(0, tv ? -0.4 : (wide ? -0.62 : -0.38)),
-          child: Container(
-            margin: EdgeInsets.symmetric(horizontal: 14 * s),
-            padding: EdgeInsets.symmetric(horizontal: 16 * s, vertical: 9 * s),
-            decoration: BoxDecoration(
-              color: const Color(0xdd11132a),
-              borderRadius: BorderRadius.circular(40 * s),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 9 * s,
-              children: [
-                Container(
-                  width: 11 * s,
-                  height: 11 * s,
-                  decoration: const BoxDecoration(
-                    color: _mint,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                Flexible(
-                  child: Text(
-                    cheer.text,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 16 * s,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      case CheerStyle.shout:
-        return Align(
-          alignment: Alignment(0, tv ? -0.3 : (wide ? -0.5 : -0.3)),
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14 * s),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              spacing: 4 * s,
-              children: [
-                Text(
-                  cheer.shout,
-                  textAlign: TextAlign.center,
-                  style: hudStyle(
-                    52 * s,
-                    color: _mint,
-                  ).copyWith(letterSpacing: -0.5 * s),
-                ),
-                Text(
-                  cheer.text,
-                  textAlign: TextAlign.center,
-                  style: hudStyle(16 * s, weight: FontWeight.w600),
-                ),
-              ],
-            ),
-          ),
-        );
-      case CheerStyle.goat:
-        final width = tv ? 190.0 : 118 * s;
-        final goat = Transform.rotate(
-          angle: -14 * pi / 180,
-          child: GoatFace(width: width),
-        );
-        final bubble = Container(
-          constraints: BoxConstraints(maxWidth: tv ? 380.0 : 200 * s),
-          padding: EdgeInsets.symmetric(horizontal: 14 * s, vertical: 9 * s),
-          decoration: BoxDecoration(
-            color: _cream,
-            borderRadius: BorderRadius.circular(17 * s),
-          ),
-          child: Text(
-            cheer.text,
-            style: TextStyle(
-              fontSize: 15 * s,
-              fontWeight: FontWeight.w600,
-              color: _ink,
-            ),
-          ),
-        );
-        // He looks in from the right edge, with his words beside him.
-        final top = size.height * (tv ? 0.42 : (wide ? 0.34 : 0.4));
-        return Stack(
-          children: [
-            Positioned(right: -width * 0.22, top: top, child: goat),
-            Positioned(
-              right: width * 0.7,
-              top: top + width * 0.05,
-              child: bubble,
-            ),
-          ],
-        );
-    }
-  }
 }
