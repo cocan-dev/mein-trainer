@@ -2,8 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../backup/keeper.dart';
 import '../backup/your_data.dart';
-import '../report/reporter.dart';
-import 'report_screen.dart';
 
 /// Says what stays on the phone and what leaves it, and lets the rider keep a
 /// copy, bring it back, switch what leaves off, or wipe it all.
@@ -14,9 +12,8 @@ class YourDataScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Your data')),
+      appBar: AppBar(title: const Text('Backup and privacy')),
       body: SafeArea(
         top: false,
         child: ListenableBuilder(
@@ -40,8 +37,8 @@ class YourDataScreen extends StatelessWidget {
                           secondary: const Icon(Icons.wb_sunny_outlined),
                           title: const Text('The weather'),
                           subtitle: const Text(
-                            'The rough area of your route goes to Open-Meteo, '
-                            'to get the weather there.',
+                            'The rough area of your route goes to Open-Meteo. You feel the '
+                            'wind on route rides.',
                           ),
                           value: data.sharing.weather,
                           onChanged: data.setWeather,
@@ -59,25 +56,6 @@ class YourDataScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (ReportScope.of(context) != null) ...[
-                    const SizedBox(height: 20),
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: const Icon(Icons.chat_bubble_outline),
-                        title: const Text('Report a problem'),
-                        subtitle: Text(
-                          'You read the email before it is sent. Not your '
-                          'rides or weight.',
-                          style: TextStyle(
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => openReport(context),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),

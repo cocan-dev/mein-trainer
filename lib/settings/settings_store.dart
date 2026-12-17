@@ -38,8 +38,8 @@ abstract interface class SettingsStore {
 
   Future<void> writeSetupDone();
 
-  /// What the rider lets the app send away; all of it until they say not.
-  Future<Sharing> readSharing();
+  /// What the rider lets the app send away; null when they were never asked.
+  Future<Sharing?> readSharing();
 
   Future<void> writeSharing(Sharing sharing);
 
@@ -136,8 +136,10 @@ class FileSettingsStore implements SettingsStore {
   Future<void> writeSetupDone() => _write('setup', 'done');
 
   @override
-  Future<Sharing> readSharing() async =>
-      Sharing.fromText((await _read('sharing')) ?? '');
+  Future<Sharing?> readSharing() async {
+    final text = await _read('sharing');
+    return text == null ? null : Sharing.fromText(text);
+  }
 
   @override
   Future<void> writeSharing(Sharing sharing) =>

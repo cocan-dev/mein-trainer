@@ -486,10 +486,10 @@ class _PreviewSettings implements SettingsStore {
   @override
   Future<void> writeRider(RiderChoice choice) async => rider = choice;
 
-  Sharing _sharing = const Sharing();
+  Sharing? _sharing;
 
   @override
-  Future<Sharing> readSharing() async => _sharing;
+  Future<Sharing?> readSharing() async => _sharing;
 
   @override
   Future<void> writeSharing(Sharing sharing) async => _sharing = sharing;

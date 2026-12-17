@@ -890,7 +890,7 @@ class _ProfileSheetState extends State<_ProfileSheet> {
                   clipBehavior: Clip.antiAlias,
                   child: ListTile(
                     leading: const Icon(Icons.lock_outline),
-                    title: const Text('Your data'),
+                    title: const Text('Backup and privacy'),
                     subtitle: const Text(
                       'Backup, what leaves the phone, delete',
                     ),

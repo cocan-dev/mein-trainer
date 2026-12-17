@@ -100,6 +100,7 @@ void main() {
     MemoryRouteStore? routes,
     FakeTrainer? trainer,
     bool withKeeper = true,
+    bool offerSetup = false,
   }) => TrainerApp(
     ble: trainer ?? FakeTrainer(),
     store: MemoryRideStore(),
@@ -112,6 +113,7 @@ void main() {
     tv: tv,
     reporter: _Reporter(),
     keeper: withKeeper ? (keeper ?? _Keeper()) : null,
+    offerSetup: offerSetup,
   );
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
@@ -128,19 +130,20 @@ void main() {
     await tester.pumpWidget(app);
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Profile'));
-    await tap(tester, find.text('Your data'));
+    await tap(tester, find.text('Backup and privacy'));
   }
 
   group('what may leave the phone', () {
-    test('is all on until the rider says otherwise', () {
+    test('is all off until the rider says otherwise', () {
+      expect(const Sharing(), const Sharing(weather: false, tv: false));
       expect(Sharing.fromText(''), const Sharing());
       expect(
-        Sharing.fromText('weather=off\ntv=on'),
-        const Sharing(weather: false),
+        Sharing.fromText('weather=on\ntv=off'),
+        const Sharing(weather: true),
       );
       expect(
-        Sharing.fromText(const Sharing(tv: false).toText()),
-        const Sharing(tv: false),
+        Sharing.fromText(const Sharing(tv: true).toText()),
+        const Sharing(tv: true),
       );
     });
 
@@ -149,11 +152,17 @@ void main() {
       addTearDown(() => directory.delete(recursive: true));
       final store = FileSettingsStore(() async => directory);
 
-      expect(await store.readSharing(), const Sharing());
-      await store.writeSharing(const Sharing(weather: false, tv: false));
+      // Never asked is not the same as asked and said no.
+      expect(await store.readSharing(), isNull);
+      await store.writeSharing(const Sharing());
       expect(
         await FileSettingsStore(() async => directory).readSharing(),
-        const Sharing(weather: false, tv: false),
+        const Sharing(),
+      );
+      await store.writeSharing(const Sharing(weather: true, tv: true));
+      expect(
+        await FileSettingsStore(() async => directory).readSharing(),
+        const Sharing(weather: true, tv: true),
       );
     });
   });
@@ -189,38 +198,38 @@ void main() {
     await tester.pumpWidget(app(withKeeper: false));
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('Profile'));
-    expect(find.text('Your data'), findsNothing);
+    expect(find.text('Backup and privacy'), findsNothing);
   });
 
-  testWidgets('the page says what stays and what leaves', (tester) async {
+  testWidgets('the page says what stays, what leaves, and starts off', (
+    tester,
+  ) async {
     await openYourData(tester, app());
     expect(find.text('Stays on this phone'), findsOneWidget);
     expect(find.text('Leaves this phone'), findsOneWidget);
     expect(find.text('Save a backup'), findsOneWidget);
     expect(find.text('Delete all my data'), findsOneWidget);
-    // Reporting is a card of its own, not one of the things that leave.
-    final leaves = tester.getTopLeft(find.text('Leaves this phone')).dy;
-    final report = tester.getTopLeft(find.text('Report a problem')).dy;
-    final tv = tester.getTopLeft(find.text('Your TV')).dy;
-    expect(report, greaterThan(tv));
-    expect(leaves, lessThan(tv));
+    // Reporting has its place in the profile, not here.
+    expect(find.text('Report a problem'), findsNothing);
+    // Both start off, and the weather says what it does for the ride.
     expect(
-      find.ancestor(
-        of: find.text('Report a problem'),
-        matching: find.byType(Card),
-      ),
-      isNot(
-        equals(
-          find.ancestor(of: find.text('Your TV'), matching: find.byType(Card)),
-        ),
-      ),
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(SwitchListTile, 'The weather'),
+          )
+          .value,
+      isFalse,
     );
+    expect(find.textContaining('feel the wind'), findsOneWidget);
+    final leaves = tester.getTopLeft(find.text('Leaves this phone')).dy;
+    final tv = tester.getTopLeft(find.text('Your TV')).dy;
+    expect(leaves, lessThan(tv));
   });
 
-  testWidgets('the TV is switched off here, and the button goes', (
+  testWidgets('the TV is off until it is switched on, and off again here', (
     tester,
   ) async {
-    final settings = MemorySettings();
+    final settings = MemorySettings()..sharing = const Sharing(tv: true);
     final tv = _Tv();
     tester.view
       ..physicalSize = const Size(412, 915)
@@ -234,12 +243,12 @@ void main() {
     expect(find.text('Showing on your TV'), findsOneWidget);
 
     await tap(tester, find.byTooltip('Profile'));
-    await tap(tester, find.text('Your data'));
+    await tap(tester, find.text('Backup and privacy'));
     await tap(tester, find.widgetWithText(SwitchListTile, 'Your TV'));
 
     expect(tv.stops, 1);
-    expect(settings.sharing.tv, isFalse);
-    expect(settings.sharing.weather, isTrue);
+    expect(settings.sharing!.tv, isFalse);
+    expect(settings.sharing!.weather, isFalse);
     expect(find.text('Showing on your TV'), findsNothing);
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -249,7 +258,7 @@ void main() {
 
     // And it comes back when switched on again.
     await tap(tester, find.byTooltip('Profile'));
-    await tap(tester, find.text('Your data'));
+    await tap(tester, find.text('Backup and privacy'));
     await tap(tester, find.widgetWithText(SwitchListTile, 'Your TV'));
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -258,37 +267,87 @@ void main() {
     expect(find.byTooltip('Show on TV'), findsOneWidget);
   });
 
-  testWidgets('with the weather switched off, no weather is asked for', (
-    tester,
-  ) async {
-    final asked = <(double, double)>[];
-    final routes = MemoryRouteStore();
-    await routes.add((id: 'own-1', name: 'North', gpx: road([(3000, 2)])));
-    final settings = MemorySettings()..sharing = const Sharing(weather: false);
-    tester.view
-      ..physicalSize = const Size(412, 915)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      app(
-        settings: settings,
-        routes: routes,
-        weather: (lat, lon) async {
-          asked.add((lat, lon));
-          return null;
-        },
-      ),
-    );
-    await tester.pumpAndSettle();
+  for (final (on, name) in [(false, 'switched off'), (true, 'switched on')]) {
+    testWidgets('with the weather $name, it is asked for only when on', (
+      tester,
+    ) async {
+      final asked = <(double, double)>[];
+      final routes = MemoryRouteStore();
+      await routes.add((id: 'own-1', name: 'North', gpx: road([(3000, 2)])));
+      final settings = MemorySettings()..sharing = Sharing(weather: on);
+      tester.view
+        ..physicalSize = const Size(412, 915)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        app(
+          settings: settings,
+          routes: routes,
+          weather: (lat, lon) async {
+            asked.add((lat, lon));
+            return null;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    await tap(tester, find.text('Connect'));
-    await tap(tester, find.text('Routes'));
-    await tap(tester, find.text('North'));
-    await tap(tester, find.text('Start ride'));
-    await tester.pump(const Duration(seconds: 2));
+      await tap(tester, find.text('Connect'));
+      await tap(tester, find.text('Routes'));
+      await tap(tester, find.text('North'));
+      await tap(tester, find.text('Start ride'));
+      await tester.pump(const Duration(seconds: 2));
 
-    expect(find.byTooltip('Pause'), findsOneWidget);
-    expect(asked, isEmpty);
+      expect(find.byTooltip('Pause'), findsOneWidget);
+      expect(asked.isNotEmpty, on);
+    });
+  }
+
+  group('a rider who set the app up before', () {
+    Future<void> settle(WidgetTester tester) async {
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+    }
+
+    testWidgets('is asked once what may leave the phone', (tester) async {
+      tester.view
+        ..physicalSize = const Size(412, 915)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final settings = MemorySettings(250);
+      await tester.pumpWidget(app(settings: settings, offerSetup: true));
+      await settle(tester);
+
+      expect(find.text('Show the weather on your routes?'), findsOneWidget);
+      expect(find.text('1 OF 2'), findsOneWidget);
+      await tester.tap(find.text('No, thanks'));
+      await settle(tester);
+      expect(find.text('Show your rides on your TV?'), findsOneWidget);
+      await tester.tap(find.text('Yes, use my TV'));
+      await settle(tester);
+
+      expect(find.text('Workouts'), findsOneWidget);
+      expect(settings.sharing, const Sharing(tv: true));
+
+      // Not again.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app(settings: settings, offerSetup: true));
+      await settle(tester);
+      expect(find.text('Show the weather on your routes?'), findsNothing);
+      expect(find.text('Workouts'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    });
+
+    testWidgets('is not asked when it has said no already', (tester) async {
+      final settings = MemorySettings(250)..sharing = const Sharing();
+      await tester.pumpWidget(app(settings: settings, offerSetup: true));
+      await settle(tester);
+      expect(find.text('Show the weather on your routes?'), findsNothing);
+      expect(find.text('Workouts'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 30));
+    });
   });
 
   testWidgets('a backup is saved under the day it was made', (tester) async {
@@ -319,7 +378,7 @@ void main() {
       await tap(tester, find.widgetWithText(FilledButton, 'Restore'));
       expect(keeper.restored, utf8.encode('ok'));
       // Back on the Ride tab.
-      expect(find.text('Your data'), findsNothing);
+      expect(find.text('Backup and privacy'), findsNothing);
       expect(find.text('Back: 12 rides and 1 route.'), findsOneWidget);
     });
 

@@ -1,9 +1,9 @@
 /// What the rider lets the app send away from the phone.
 library;
 
-/// Both are on until the rider turns them off.
+/// Both are off until the rider turns them on.
 class Sharing {
-  const Sharing({this.weather = true, this.tv = true});
+  const Sharing({this.weather = false, this.tv = false});
 
   /// Asking Open-Meteo for the weather at the route.
   final bool weather;
@@ -25,15 +25,15 @@ class Sharing {
   String toText() =>
       'weather=${weather ? 'on' : 'off'}\ntv=${tv ? 'on' : 'off'}';
 
-  /// What is not written down stays on.
+  /// What is not written down stays off.
   factory Sharing.fromText(String text) {
-    final off = <String>{};
+    final on = <String>{};
     for (final line in text.split('\n')) {
       final at = line.indexOf('=');
-      if (at > 0 && line.substring(at + 1).trim() == 'off') {
-        off.add(line.substring(0, at));
+      if (at > 0 && line.substring(at + 1).trim() == 'on') {
+        on.add(line.substring(0, at));
       }
     }
-    return Sharing(weather: !off.contains('weather'), tv: !off.contains('tv'));
+    return Sharing(weather: on.contains('weather'), tv: on.contains('tv'));
   }
 }

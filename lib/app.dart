@@ -104,6 +104,10 @@ class _TrainerAppState extends State<TrainerApp> {
   late bool? _settingUp = widget.offerSetup ? null : false;
   SetupEnd? _setUp;
 
+  /// Someone who set the app up before it asked what may leave the phone is
+  /// asked once.
+  bool _askingPrivacy = false;
+
   late final YourData? _data = switch (widget.keeper) {
     final keeper? => YourData(
       settings: widget.settings,
@@ -132,6 +136,7 @@ class _TrainerAppState extends State<TrainerApp> {
     setState(() {
       _fresh++;
       _setUp = null;
+      _askingPrivacy = false;
       _settingUp = widget.offerSetup ? null : false;
     });
     _loadProfile();
@@ -140,7 +145,20 @@ class _TrainerAppState extends State<TrainerApp> {
 
   Future<void> _lookForNewRider() async {
     final isNew = await isNewRider(widget.settings);
-    if (mounted) setState(() => _settingUp = isNew);
+    var ask = false;
+    if (!isNew && _data != null) {
+      try {
+        ask = await widget.settings.readSharing() == null;
+      } catch (error) {
+        debugPrint('Reading what may leave the phone failed: $error');
+      }
+    }
+    if (mounted) {
+      setState(() {
+        _settingUp = isNew;
+        _askingPrivacy = ask;
+      });
+    }
   }
 
   Future<void> _loadProfile() async {
@@ -162,7 +180,8 @@ class _TrainerAppState extends State<TrainerApp> {
   @override
   Widget build(BuildContext context) {
     final data = _data;
-    if (data == null) return _app(const Sharing());
+    // Without a page to choose on, nothing is held back.
+    if (data == null) return _app(const Sharing(weather: true, tv: true));
     return ListenableBuilder(
       listenable: data,
       builder: (context, _) => _app(data.sharing),
@@ -189,6 +208,10 @@ class _TrainerAppState extends State<TrainerApp> {
         key: ValueKey(_fresh),
         child: switch (_settingUp) {
           null => const Scaffold(),
+          false when _askingPrivacy => PrivacyScreen(
+            settings: widget.settings,
+            onDone: () => setState(() => _askingPrivacy = false),
+          ),
           true => SetupScreen(
             ble: widget.ble,
             trainer: _trainer,

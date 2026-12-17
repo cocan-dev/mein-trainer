@@ -46,10 +46,10 @@ class MemorySettings implements SettingsStore {
   @override
   Future<void> writeSetupDone() async => setupDone = true;
 
-  Sharing sharing = const Sharing();
+  Sharing? sharing;
 
   @override
-  Future<Sharing> readSharing() async => sharing;
+  Future<Sharing?> readSharing() async => sharing;
 
   @override
   Future<void> writeSharing(Sharing value) async => sharing = value;

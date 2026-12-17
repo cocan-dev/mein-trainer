@@ -43,7 +43,7 @@ class YourData extends ChangeNotifier {
 
   Future<void> load() async {
     try {
-      _sharing = await settings.readSharing();
+      _sharing = await settings.readSharing() ?? const Sharing();
     } catch (error) {
       debugPrint('Reading what may leave the phone failed: $error');
     }
