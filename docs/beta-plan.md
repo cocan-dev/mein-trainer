@@ -36,10 +36,12 @@ before anybody else rides it.
   without a sound pack. *(done 2026-12-17)*
 - [ ] Bring `feat/sound` into `main` after your click-through, so main has the plan, the script and the quiet engine.
   Push only when you say so.
-- [ ] A beta version number and name on screen (for example `1.2.0-beta1`), so a tester can say which one they have.
-- [ ] Look at the icon and the name on a phone and on a TV home screen. Fix what is wrong.
-- [ ] Build the **public** version (`--dart-define=PUBLIC=true`): route drawing is off, because it leans on a
-  volunteer-run server. Phone APK and TV APK, signed with our key.
+- [x] A beta version number on screen: `1.2.0-beta.1`, build 3, at the bottom of Backup and privacy. *(done 2026-12-17)*
+- [x] The icon (the goat in the helmet) and the name "Col du Sofa" are set on both apps. *(checked in the files;
+  look at them on the phone and the TV once you install)*
+- [x] Build the **public** version (`--dart-define=PUBLIC=true`): route drawing is off, because it leans on a
+  volunteer-run server. Phone APK and TV APK, signed with our key. *(done 2026-12-17: `build/apk/col-du-sofa-phone.apk`
+  31 MB and `col-du-sofa-tv.apk` 46 MB, version 1.2.0-beta.1, same signing key, not yet installed)*
 - [ ] Check the ride works with no internet at all (weather and maps off), and that nothing crashes when the
   connection drops.
 
