@@ -66,14 +66,25 @@ sounds like a loop.
 
 ### 3.2 Bike: the sound of the machine
 
-This is what makes speed feel real, and it is quieter and more honest than wind.
+This is the first thing the rider should hear, before any place and far before any wind. If the avatar pedals, you
+hear the pedals. If the avatar rolls, you hear the road. A rider on a bike hears the machine close up (tyres, chain,
+cranks) and only at real speed the air. (Added after the first listening test, when the bike was missing.)
 
-- **Tyre hum**, rising in level and pitch with speed.
-- **Freewheel buzz** when coasting or on a descent: the tick-tick-whirr of a bike rolling without pedals. This is the
-  sound of "tucked and flying".
-- **Chain purr**, low, under load on a climb.
-- **Air in the ears**, last and very small: three loops (about 30, 45 and 60 km/h) that crossfade with speed, and
-  that only start above about 30 km/h. If a generated wind does not sound right, it is dropped, not turned up.
+- **Tyres on tarmac**: a steady hum with a fine crackle of tiny stones. It is there whenever the bike moves, grows in
+  level and pitch with speed, and is the base of the whole bike layer.
+- **Pedal strokes**: a soft mechanical *thunk* of the cranks, one for each leg. They are one-shots, **played at the
+  moment the avatar's crank passes the bottom**, from the same count of pedal turns that moves the drawing
+  (`RideMotion.pedals` on the phone and `_pedals` on the TV). So what is seen and what is heard are the same turn,
+  at any cadence, and a pedal that stops stops the sound. 4 to 6 versions, with a very small random level and pitch.
+- **Chain and cassette**: a smooth whirr under the strokes. Its level follows the effort (power as a part of the
+  rider's FTP) and its pitch follows the cadence.
+- **Freewheel**: the tick-tick-whirr of a bike rolling with no pedaling. It takes over from the strokes and the chain
+  the moment the legs stop (the same rule that stops the avatar's pedaling) and it is the sound of "tucked and
+  flying".
+- **Air in the ears**: last and small, only above about 30 km/h, three loops that crossfade with speed. If a
+  generated wind does not sound right, it is dropped, not turned up.
+
+Level order inside the bike layer, from the loudest: strokes, chain, tyres, freewheel, air.
 
 ### 3.3 Events: things that happen
 
@@ -107,9 +118,12 @@ punctuation: before a line, or alone for a small thing.
 
 | Input | Does |
 |---|---|
+| Pedal turns (the avatar's crank) | A stroke sound at each half turn, on the beat of the drawing |
+| Cadence and power | Chain whirr: its pitch follows the cadence, its level follows the effort |
+| Pedaling stops | Strokes and chain fade out in 0.3 s and the freewheel fades in |
 | Speed | Tyre hum level and pitch; air in the ears crossfades up; the ambience bed gets a little quieter and darker (a low-pass filter closes a bit) so that speed feels like speed |
-| Slope up | Chain purr; at 7% and more the cowbell fans fade in |
-| Slope down, no pedaling | Freewheel buzz; ambience drops a little; a tucked rider is a little louder in the air |
+| Slope up | At 7% and more the cowbell fans fade in; the chain is louder with the effort |
+| Slope down, no pedaling | Freewheel; ambience drops a little; a tucked rider is a little louder in the air |
 | Weather | Picks the bed (see 3.1) |
 | Progress | The crowd grows from 93% to the line |
 | Rider gaps | Cheer or whoosh when the sign of the gap changes, with a dead zone of 2 m |
@@ -179,7 +193,7 @@ filters.
 
 ## 7. The plan
 
-1. **Listening test** (you, free plan): 5 prompts from the sheet, 10 minutes. You tell me if the quality is right.
+1. **Listening test** (you, free plan): 8 prompts from section 7.1, 15 minutes. You tell me if the quality is right.
 2. **Real run** (you, one paid month, Creator): the full sheet in section 8, 2 to 3 takes of each. Save the sound
    effects in `C:\Users\niky\Documents\projects\sound-incoming\sfx` and the voice lines in `...\voice`, named
    by the ids. **Download everything during the month**: the paid credits and the workspace go back to Free when
@@ -195,16 +209,25 @@ filters.
    background, crowd and voice on their own.
 8. **iPhone audio session** (me, when the iPhone version starts).
 
-### 7.1 Listening test: five prompts
+### 7.1 Listening test: eight prompts
 
-1. Sound effect, 30 s, loop on: *Open alpine meadow on a sunny day, gentle breeze in the grass, distant birdsong,
+The bike comes first: if these do not sound like a bike, nothing else matters.
+
+1. Sound effect, 20 s, loop on: *Close-up recording of a road bike tyre rolling on rough asphalt, a steady continuous
+   tyre hum with a fine crackle of tiny stones, microphone near the wheel, no wind, no voices, no music.*
+2. Sound effect, 20 s, loop on: *Close-up of a bicycle chain running over the cassette and chainring under load, a
+   smooth mechanical whirr with tiny clicks, microphone near the drivetrain, no wind, no voices, no music.*
+3. Sound effect, 0.6 s, make it 4 times: *One single soft mechanical thunk of a bicycle crank and pedal turning,
+   close-up, dry, no echo, no wind, no voice.* Check that the four are clean and short, with nothing before or after
+   the thunk. If the service will not give one clean stroke, the bike layer moves to real recordings (see 5.1, C).
+4. Sound effect, 30 s, loop on: *Open alpine meadow on a sunny day, gentle breeze in the grass, distant birdsong,
    a few insects, wide stereo, calm, no voices, no music, no traffic, realistic field recording.*
-2. Sound effect, 30 s, loop on: *Wind rushing past the ears of a road cyclist at 45 km/h, steady airflow around a
-   helmet, no gusts, no whistling, no voices, realistic.*
-3. Sound effect, 3 s: *A small group of roadside spectators cheering and clapping as a cyclist rides past, outdoors,
+5. Sound effect, 3 s: *A small group of roadside spectators cheering and clapping as a cyclist rides past, outdoors,
    natural, no music.*
-4. Sound effect, 4 s: *A spectator at the side of a mountain road ringing a handheld cowbell enthusiastically.*
-5. Voice: see 8.4, with the line *[shouts] Come on, move those legs! You have to want it!*
+6. Sound effect, 4 s: *A spectator at the side of a mountain road ringing a handheld cowbell enthusiastically.*
+7. Sound effect, 30 s, loop on: *Wind rushing past the ears of a road cyclist at 45 km/h, steady airflow around a
+   helmet, no gusts, no whistling, no voices, realistic.* This one is for the last, small layer only.
+8. Voice: see 8.4, with the line *[shouts] Come on, move those legs! You have to want it!*
 
 ## 8. The sheet to generate
 
@@ -225,13 +248,15 @@ File names are the ids the app uses. Take 2 to 3 takes of each and keep the name
 | `place_crowd_waiting` | A crowd waiting along a finish line of a cycling race, a murmur of voices, anticipation, no words clear, outdoors |
 | `place_climb_fans` | Fans along a famous mountain climb of a cycling race, shouting and cheering, clapping, many cowbells, passing by constantly, outdoors, no music |
 
-### 8.2 Bike (loop on, mono or stereo, 30 s)
+### 8.2 Bike (loops 30 s, loop on, mono or stereo; strokes are one-shots)
 
 | File | Prompt |
 |---|---|
-| `bike_tyre_hum` | Road bike tyres rolling at moderate speed on smooth asphalt, steady low hum, no voices, no wind |
-| `bike_freewheel` | Road bike freewheel ticking and whirring while coasting downhill, steady, close, no voices, no wind |
-| `bike_chain` | Bicycle chain and drivetrain purring quietly under pedal load, close, steady |
+| `bike_tyre_slow` | Close-up recording of a road bike tyre rolling slowly (15 km/h) on rough asphalt, a steady tyre hum with a fine crackle of tiny stones, microphone near the wheel, no wind, no voices, no music |
+| `bike_tyre_fast` | Close-up recording of a road bike tyre rolling fast (40 km/h) on smooth asphalt, a steady higher tyre hum, microphone near the wheel, no wind, no voices, no music |
+| `bike_chain` | Close-up of a bicycle chain running over the cassette and chainring under load, a smooth mechanical whirr with tiny clicks, microphone near the drivetrain, no wind, no voices, no music |
+| `bike_freewheel` | Close-up of a road bike freewheel ticking and whirring while coasting, steady, microphone near the rear hub, no wind, no voices, no music |
+| `pedal_stroke_1` … `_6` (0.6 s each) | One single soft mechanical thunk of a bicycle crank and pedal turning, close-up, dry, no echo, no wind, no voice |
 | `air_30` | Wind rushing past the ears of a road cyclist at 30 km/h, steady airflow around a helmet, no gusts, no whistling, no voices |
 | `air_45` | Wind rushing past the ears of a road cyclist at 45 km/h, steady airflow around a helmet, no gusts, no whistling, no voices |
 | `air_60` | Wind rushing past the ears of a road cyclist at 60 km/h, steady strong airflow around a helmet, no whistling, no voices |

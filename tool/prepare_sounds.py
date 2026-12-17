@@ -28,7 +28,8 @@ from pathlib import Path
 RULES = [
     ("place_", -26, 2, True),
     ("air_", -30, 2, True),
-    ("bike_", -28, 1, True),
+    ("bike_", -26, 1, True),
+    ("pedal_stroke_", -22, 1, False),
     ("thunder_", -24, 2, False),
     ("finish_", -20, 2, False),
     ("bird_", -24, 1, False),
