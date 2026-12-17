@@ -22,14 +22,7 @@ import 'memory_settings.dart';
 import 'road.dart';
 
 class _Tv extends TvLink {
-  _Tv()
-    : super(
-        remembered: () async => null,
-        remember: (_) async {},
-        identity: () async => (key: '', name: ''),
-        isPaired: (_) async => false,
-        paired: (_) async {},
-      );
+  _Tv() : super.offline();
 
   int stops = 0;
 

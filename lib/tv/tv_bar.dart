@@ -1,9 +1,11 @@
 /// The phone's switch for showing rides on the TV.
 library;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'tv_link.dart';
+import 'tv_secret.dart';
 
 /// Hands the link to the TV down to whatever needs it. Without one, nothing
 /// about a TV is shown.
@@ -41,10 +43,10 @@ class TvButton extends StatelessWidget {
   }
 }
 
-/// Lies over the whole app while the TV asks whether this phone may show
-/// rides on it, to say where to look and what to press.
-class TvAskingCover extends StatelessWidget {
-  const TvAskingCover({super.key, required this.link, required this.child});
+/// Lies over the whole app while the TV shows a code, to say where to look
+/// and take the code.
+class TvPairingCover extends StatelessWidget {
+  const TvPairingCover({super.key, required this.link, required this.child});
 
   final TvLink? link;
   final Widget child;
@@ -60,17 +62,78 @@ class TvAskingCover extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           child!,
-          if (status == TvStatus.asking) _LookAtTv(onCancel: link.stop),
+          if (status == TvStatus.needsCode) _TypeCode(link: link),
         ],
       ),
     );
   }
 }
 
-class _LookAtTv extends StatelessWidget {
-  const _LookAtTv({required this.onCancel});
+/// Groups what is typed in fours and keeps it to letters and numbers.
+class _CodeFormat extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue old,
+    TextEditingValue now,
+  ) {
+    var clean = now.text.toUpperCase().replaceAll(RegExp(r'[^0-9A-Z]'), '');
+    if (clean.length > codeLength) clean = clean.substring(0, codeLength);
+    final shown = [
+      for (var i = 0; i < clean.length; i += 4)
+        clean.substring(i, i + 4 > clean.length ? clean.length : i + 4),
+    ].join('-');
+    return TextEditingValue(
+      text: shown,
+      selection: TextSelection.collapsed(offset: shown.length),
+    );
+  }
+}
 
-  final VoidCallback onCancel;
+class _TypeCode extends StatefulWidget {
+  const _TypeCode({required this.link});
+
+  final TvLink link;
+
+  @override
+  State<_TypeCode> createState() => _TypeCodeState();
+}
+
+class _TypeCodeState extends State<_TypeCode> {
+  final _field = TextEditingController();
+  String? _problem;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pair() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _problem = null;
+    });
+    final result = await widget.link.tryCode(_field.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _problem = switch (result) {
+        CodeResult.fits => null,
+        CodeResult.wrong =>
+          'That code is not right. Check it on the TV. '
+              '${widget.link.triesLeft.value} '
+              '${widget.link.triesLeft.value == 1 ? 'try' : 'tries'} left.',
+        CodeResult.newCode =>
+          'Three wrong tries, so the TV made a new code. Look at the TV and '
+              'type the new one.',
+        CodeResult.notACode => 'A code has 12 letters and numbers.',
+        CodeResult.gone => 'The TV stopped waiting. Try again.',
+      };
+      if (result == CodeResult.newCode) _field.clear();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -78,46 +141,68 @@ class _LookAtTv extends StatelessWidget {
     return Material(
       color: theme.colorScheme.surface,
       child: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, box) => SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: box.maxHeight - 48),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  CircleAvatar(
-                    radius: 72,
-                    backgroundColor: theme.colorScheme.primary.withValues(
-                      alpha: 0.14,
-                    ),
-                    child: Icon(
-                      Icons.tv,
-                      size: 64,
-                      color: theme.colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 32),
-                  Text(
-                    'Look at your TV',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Press OK on the TV remote to allow this phone.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 40),
-                  TextButton(onPressed: onCancel, child: const Text('Cancel')),
-                ],
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 24),
+              Icon(Icons.tv, size: 56, color: theme.colorScheme.primary),
+              const SizedBox(height: 20),
+              Text(
+                'Type the code from your TV',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
-            ),
+              const SizedBox(height: 12),
+              Text(
+                'Your TV shows 12 letters and numbers. This pairs the phone '
+                'with that TV, and locks everything between them.',
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 20),
+              TextField(
+                controller: _field,
+                autofocus: true,
+                enabled: !_busy,
+                autocorrect: false,
+                enableSuggestions: false,
+                textCapitalization: TextCapitalization.characters,
+                inputFormatters: [_CodeFormat()],
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.5,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'XXXX-XXXX-XXXX',
+                  errorText: _problem,
+                  errorMaxLines: 3,
+                ),
+                onSubmitted: (_) => _pair(),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Small letters are fine. O counts as 0.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                onPressed: _busy ? null : _pair,
+                child: Text(_busy ? 'Pairing…' : 'Pair with this TV'),
+              ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: widget.link.stop,
+                child: const Text('Cancel'),
+              ),
+            ],
           ),
         ),
       ),
@@ -155,12 +240,12 @@ class TvBar extends StatelessWidget {
           TvStatus.looking => line(Icons.tv, 'Looking for your TV…', [
             button('Cancel', link.stop),
           ]),
-          TvStatus.asking => line(Icons.tv, 'Look at your TV', [
+          TvStatus.needsCode => line(Icons.tv, 'Type the code from your TV', [
             button('Cancel', link.stop),
           ]),
           TvStatus.refused => line(
             Icons.tv_off,
-            'Your TV didn’t allow this phone',
+            'Your TV didn’t pair with this phone',
             [button('Try again', link.show), button('Close', link.stop)],
           ),
           TvStatus.outdated => line(

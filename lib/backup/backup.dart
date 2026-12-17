@@ -107,6 +107,7 @@ Future<void> eraseEverything(Directory app) async {
     'strap',
     'tv',
     'tv-key',
+    'tv-keys',
     'tv-paired',
     'sharing',
   ];

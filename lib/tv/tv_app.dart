@@ -19,53 +19,91 @@ import '../ui/rider_art.dart';
 import '../ui/route_view.dart';
 import 'tv_home.dart';
 import 'tv_message.dart';
-import 'tv_question.dart';
+import 'tv_code.dart';
 import 'tv_ride_view.dart';
 import 'tv_secret.dart';
 
-/// A phone the TV does not know, waiting to hear whether it may come in.
-class TvAsk {
-  TvAsk(this.name, this.answer);
+/// A phone the TV does not know yet, and the code its owner must type on it.
+class TvPairing {
+  TvPairing({required this.name, required this.code, required this.cancel});
 
   final String name;
-  final void Function(bool allowed) answer;
+
+  /// As shown, in groups of four.
+  final String code;
+  final VoidCallback cancel;
+}
+
+class _Meeting {
+  _Meeting(this.socket, this.nonce);
+
+  final WebSocket socket;
+
+  /// What the TV made up for this meeting.
+  final String nonce;
+  bool said = false;
+
+  /// Another phone took the screen. What this one says is no longer heard.
+  bool replaced = false;
+  LockedLine? line;
+}
+
+class _Stranger {
+  _Stranger(this.meeting, this.name, this.phoneNonce, this.code, this.key)
+    : left = 0;
+
+  final _Meeting meeting;
+  final String name;
+  final String phoneNonce;
+  String code;
+  String key;
+  int left;
+  late Timer timer;
 }
 
 /// Takes the phone's messages off the network. A phone is heard only once it
-/// has been allowed, with the remote, on this TV.
+/// has shown that it has the key the TV keeps for it, or the code the TV shows
+/// for a phone it does not know. What it says after that is locked.
 class TvReceiver {
   TvReceiver({
     required this.id,
     required this.known,
     required this.keep,
+    this.forget,
     this.closeApp,
     this.port = tvRidePort,
-    this.askFor = const Duration(seconds: 60),
+    this.askFor = const Duration(minutes: 2),
+    this.rounds = pairingRounds,
+    this.tries = 3,
   });
 
-  /// What this TV calls itself, so a phone knows which key to use with it.
+  /// What this TV calls itself, so a phone knows which key is meant.
   final String id;
 
-  /// The phones allowed before, by their keys, and how to add one.
+  /// The keys of the phones let in before, and how to add one or take one
+  /// away.
   final Future<Set<String>> Function() known;
   final Future<void> Function(String key) keep;
+  final Future<void> Function(String key)? forget;
 
   /// Puts the app away, when the phone says the riding is over.
   final Future<void> Function()? closeApp;
 
-  /// How long the question stays up.
+  /// How long a code stays good, and how many wrong ones are let through.
   final Duration askFor;
+  final int rounds;
+  final int tries;
   final int port;
   final _messages = StreamController<TvMessage>.broadcast();
   final connected = ValueNotifier(false);
 
-  /// The question on screen, if there is one.
-  final asking = ValueNotifier<TvAsk?>(null);
+  /// The code on screen, if there is one.
+  final pairing = ValueNotifier<TvPairing?>(null);
   HttpServer? _server;
   WebSocket? _phone;
-
-  /// Who [asking] is about.
-  ({WebSocket socket, String key, String nonce, Timer timer})? _stranger;
+  _Meeting? _current;
+  String? _phoneKey;
+  _Stranger? _stranger;
 
   Stream<TvMessage> get messages => _messages.stream;
 
@@ -86,73 +124,91 @@ class TvReceiver {
 
   void _meet(WebSocket socket) {
     socket.pingInterval = const Duration(seconds: 3);
-    var saidHello = false;
-    final nonce = randomHex();
-    // What the phone signed and asks to be answered with, once it has spoken.
-    ({String proof, String nonce, String name})? hi;
-    socket.add(jsonEncode({'is': 'who', 'tv': id, 'nonce': nonce}));
+    final meeting = _Meeting(socket, randomHex());
+    socket.add(
+      jsonEncode({'is': 'who', 'tv': id, 'nonce': meeting.nonce, 'v': 2}),
+    );
     final patience = Timer(const Duration(seconds: 10), socket.close);
+    // One word at a time, in the order they came.
+    var heard = Future<void>.value();
     socket.listen(
-      (text) {
-        if (text is! String) return;
-        Object? json;
-        try {
-          json = jsonDecode(text);
-        } on FormatException {
-          return;
-        }
-        if (!saidHello) {
-          switch (json) {
-            case {
-                  'is': 'hi',
-                  'proof': final String proof,
-                  'nonce': final String theirs,
-                  'name': final String name,
-                }
-                when hi == null:
-              hi = (proof: proof, nonce: theirs, name: name);
-              unawaited(
-                _recognise(socket, nonce, hi!, () {
-                  saidHello = true;
-                  patience.cancel();
-                }),
-              );
-            case {'is': 'key', 'key': final String key}
-                when hi != null &&
-                    key.length >= 16 &&
-                    key.length <= 128 &&
-                    sameProof(helloProof(key, nonce), hi!.proof):
-              saidHello = true;
-              patience.cancel();
-              _ask(socket, key, hi!);
-          }
-          return;
-        }
-        if (_phone != socket) return;
-        if (json case {'is': 'bye'}) {
-          unawaited(closeApp?.call());
-        } else if (TvMessage.fromJson(json) case final message?) {
-          _messages.add(message);
-        }
+      (data) {
+        heard = heard.then((_) => _hear(meeting, data, patience)).catchError((
+          Object error,
+        ) {
+          debugPrint('Hearing the phone failed: $error');
+        });
       },
       onError: (Object _) {},
       onDone: () {
         patience.cancel();
-        if (_stranger?.socket == socket) _endAsking();
+        if (_stranger?.meeting == meeting) _endPairing();
         if (_phone != socket) return;
         _phone = null;
+        _phoneKey = null;
         connected.value = false;
       },
     );
   }
 
-  /// Lets in a phone that signed with a key kept here, and asks any other for
-  /// its key.
+  Future<void> _hear(_Meeting meeting, Object? data, Timer patience) async {
+    final line = meeting.line;
+    if (line != null) {
+      // Let in: only locked messages count from here on.
+      if (data is! List<int> || meeting.replaced) return;
+      final json = await line.unlock(data);
+      if (meeting.replaced) return;
+      if (json case {'is': 'bye'}) {
+        unawaited(closeApp?.call());
+      } else if (json case {'is': 'forget'}) {
+        final key = _phoneKey;
+        if (key != null) unawaited(forget?.call(key));
+        unawaited(meeting.socket.close());
+      } else if (TvMessage.fromJson(json) case final message?) {
+        _messages.add(message);
+      }
+      return;
+    }
+    if (data is! String) return;
+    Object? json;
+    try {
+      json = jsonDecode(data);
+    } on FormatException {
+      return;
+    }
+    switch (json) {
+      case {
+            'is': 'hi',
+            'proof': final String proof,
+            'nonce': final String theirs,
+            'name': final String name,
+          }
+          when !meeting.said:
+        meeting.said = true;
+        patience.cancel();
+        await _recognise(meeting, proof, theirs, name);
+      case {
+            'is': 'new',
+            'nonce': final String theirs,
+            'name': final String name,
+          }
+          when !meeting.said:
+        meeting.said = true;
+        patience.cancel();
+        await _startPairing(meeting, theirs, name);
+      case {'is': 'try', 'proof': final String proof}
+          when _stranger?.meeting == meeting:
+        await _try(_stranger!, proof);
+    }
+  }
+
+  /// Lets in a phone that signed with a key kept here, and shows a code to
+  /// any other.
   Future<void> _recognise(
-    WebSocket socket,
-    String nonce,
-    ({String proof, String nonce, String name}) hi,
-    void Function() recognised,
+    _Meeting meeting,
+    String proof,
+    String theirs,
+    String name,
   ) async {
     var keys = const <String>{};
     try {
@@ -160,87 +216,135 @@ class TvReceiver {
     } catch (error) {
       debugPrint('Reading the allowed phones failed: $error');
     }
-    if (socket.readyState != WebSocket.open) return;
+    if (meeting.socket.readyState != WebSocket.open) return;
     for (final key in keys) {
-      if (sameProof(helloProof(key, nonce), hi.proof)) {
-        recognised();
-        return _letIn(socket, welcomeProof(key, hi.nonce));
+      if (sameProof(helloProof(key, meeting.nonce), proof)) {
+        return _letIn(meeting, key, theirs);
       }
     }
-    _say(socket, 'new');
+    await _startPairing(meeting, theirs, name);
   }
 
-  void _ask(
-    WebSocket socket,
-    String key,
-    ({String proof, String nonce, String name}) hi,
-  ) {
-    final name = hi.name;
+  Future<void> _startPairing(
+    _Meeting meeting,
+    String phoneNonce,
+    String name,
+  ) async {
+    // One code at a time. The newest phone takes the place: it is the one
+    // the person is holding.
     final other = _stranger;
     if (other != null) {
-      // One question at a time. The same phone, back again, takes its own
-      // place; another one has to come back later.
-      if (other.key != key) {
-        unawaited(socket.close());
+      _endPairing();
+      unawaited(other.meeting.socket.close());
+    }
+    final code = newCode();
+    final key = await pairingKey(
+      code,
+      id,
+      meeting.nonce,
+      phoneNonce,
+      rounds: rounds,
+    );
+    if (meeting.socket.readyState != WebSocket.open) return;
+    final stranger = _Stranger(meeting, name, phoneNonce, code, key)
+      ..left = tries;
+    stranger.timer = Timer(askFor, () {
+      if (_stranger != stranger) return;
+      _endPairing();
+      _say(meeting.socket, 'no');
+      unawaited(meeting.socket.close());
+    });
+    _stranger = stranger;
+    _show(stranger);
+    _say(meeting.socket, 'pair');
+  }
+
+  void _show(_Stranger stranger) {
+    final clean = stranger.name.replaceAll(RegExp(r'\s+'), ' ').trim();
+    pairing.value = TvPairing(
+      name: clean.isEmpty
+          ? 'This phone'
+          : clean.substring(0, min(clean.length, 40)),
+      code: showCode(stranger.code),
+      cancel: () {
+        if (_stranger != stranger) return;
+        _endPairing();
+        _say(stranger.meeting.socket, 'no');
+        unawaited(stranger.meeting.socket.close());
+      },
+    );
+  }
+
+  Future<void> _try(_Stranger stranger, String proof) async {
+    final meeting = stranger.meeting;
+    final right = pairProof(stranger.key, meeting.nonce, stranger.phoneNonce);
+    if (sameProof(proof, right)) {
+      _endPairing();
+      try {
+        await keep(stranger.key);
+      } catch (error) {
+        debugPrint('Keeping the phone failed: $error');
+        _say(meeting.socket, 'no');
+        unawaited(meeting.socket.close());
         return;
       }
-      _endAsking();
-      unawaited(other.socket.close());
+      return _letIn(meeting, stranger.key, stranger.phoneNonce);
     }
-    final clean = name.replaceAll(RegExp(r'\s+'), ' ').trim();
-    _stranger = (
-      socket: socket,
-      key: key,
-      nonce: hi.nonce,
-      timer: Timer(askFor, () => _answer(socket, false)),
-    );
-    asking.value = TvAsk(
-      clean.isEmpty ? 'this phone' : clean.substring(0, min(clean.length, 40)),
-      (allowed) => _answer(socket, allowed),
-    );
-    _say(socket, 'asking');
+    stranger.left--;
+    if (stranger.left <= 0) {
+      // Out of tries: the code is thrown away and a new one is shown.
+      stranger.code = newCode();
+      stranger.key = await pairingKey(
+        stranger.code,
+        id,
+        meeting.nonce,
+        stranger.phoneNonce,
+        rounds: rounds,
+      );
+      stranger.left = tries;
+      if (_stranger != stranger) return;
+      _show(stranger);
+      _say(meeting.socket, 'wrong', {'left': 0});
+    } else {
+      _say(meeting.socket, 'wrong', {'left': stranger.left});
+    }
   }
 
-  void _answer(WebSocket socket, bool allowed) {
-    final stranger = _stranger;
-    if (stranger == null || stranger.socket != socket) return;
-    _endAsking();
-    if (!allowed) {
-      _say(socket, 'no');
-      unawaited(socket.close());
-      return;
-    }
-    unawaited(
-      keep(stranger.key).catchError((Object error) {
-        debugPrint('Keeping the phone failed: $error');
-      }),
-    );
-    _letIn(socket, welcomeProof(stranger.key, stranger.nonce));
-  }
-
-  void _letIn(WebSocket socket, String proof) {
+  void _letIn(_Meeting meeting, String key, String phoneNonce) {
+    final socket = meeting.socket;
+    if (socket.readyState != WebSocket.open) return;
     // The newest phone has the screen.
     unawaited(_phone?.close());
+    _current?.replaced = true;
+    _current = meeting;
+    meeting.line = LockedLine(key, meeting.nonce, phoneNonce);
     _phone = socket;
+    _phoneKey = key;
     connected.value = true;
-    socket.add(jsonEncode({'is': 'welcome', 'proof': proof}));
+    socket.add(
+      jsonEncode({'is': 'welcome', 'proof': welcomeProof(key, phoneNonce)}),
+    );
   }
 
-  void _endAsking() {
+  void _endPairing() {
     _stranger?.timer.cancel();
     _stranger = null;
-    asking.value = null;
+    pairing.value = null;
   }
 
-  void _say(WebSocket socket, String word) {
+  void _say(WebSocket socket, String word, [Map<String, Object?>? more]) {
     if (socket.readyState != WebSocket.open) return;
-    socket.add(jsonEncode({'is': word}));
+    socket.add(jsonEncode({'is': word, ...?more}));
   }
+
+  /// Cuts the line to the phone, as a bad network would.
+  @visibleForTesting
+  Future<void> dropPhone() async => _phone?.close();
 
   Future<void> close() async {
     final stranger = _stranger;
-    _endAsking();
-    await stranger?.socket.close();
+    _endPairing();
+    await stranger?.meeting.socket.close();
     await _phone?.close();
     await _server?.close(force: true);
   }
@@ -252,15 +356,15 @@ class TvApp extends StatelessWidget {
     required this.messages,
     required this.connected,
     required this.keepAwake,
-    this.asking,
+    this.pairing,
   });
 
   final Stream<TvMessage> messages;
   final ValueNotifier<bool> connected;
   final Future<void> Function(bool) keepAwake;
 
-  /// A phone asking to be let in, while there is one.
-  final ValueListenable<TvAsk?>? asking;
+  /// The code to type on a phone that wants in, while there is one.
+  final ValueListenable<TvPairing?>? pairing;
 
   @override
   Widget build(BuildContext context) {
@@ -273,16 +377,16 @@ class TvApp extends StatelessWidget {
       title: 'Col du Sofa',
       debugShowCheckedModeBanner: false,
       theme: appTheme,
-      home: switch (asking) {
+      home: switch (pairing) {
         null => screen,
-        final asking => Stack(
+        final pairing => Stack(
           fit: StackFit.expand,
           children: [
             screen,
             ValueListenableBuilder(
-              valueListenable: asking,
-              builder: (_, ask, _) =>
-                  ask == null ? const SizedBox.shrink() : TvQuestion(ask),
+              valueListenable: pairing,
+              builder: (_, code, _) =>
+                  code == null ? const SizedBox.shrink() : TvCode(code),
             ),
           ],
         ),

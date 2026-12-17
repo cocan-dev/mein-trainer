@@ -167,7 +167,7 @@ class WakeService : Service() {
 
     /** The proof is made by `wakeProof` in `tv_secret.dart`. Each number counts once. */
     private fun mayWake(query: String): Boolean {
-        val keys = read("phones2").lines().map { it.trim() }.filter { it.isNotEmpty() }
+        val keys = read("phones3").lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (keys.isEmpty()) return true
         val said = query.split('&').associate { it.substringBefore('=') to it.substringAfter('=', "") }
         val nonce = said["n"] ?: return false

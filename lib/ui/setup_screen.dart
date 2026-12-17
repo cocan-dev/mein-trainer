@@ -927,11 +927,11 @@ class _Extras extends StatelessWidget {
               final (words, onTap) = switch (status) {
                 TvStatus.off => ('If you have an Android TV', link.show),
                 TvStatus.looking => ('Looking for your TV…', null),
-                TvStatus.asking => ('Look at your TV', null),
+                TvStatus.needsCode => ('Type the code from your TV', null),
                 TvStatus.reconnecting => ('Connecting…', null),
                 TvStatus.connected => ('Connected', null),
                 TvStatus.refused => (
-                  'Your TV didn’t allow this phone. Tap to try again',
+                  'Your TV didn’t pair with this phone. Tap to try again',
                   link.show,
                 ),
                 TvStatus.outdated => (

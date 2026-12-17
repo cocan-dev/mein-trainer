@@ -200,7 +200,7 @@ class _TrainerAppState extends State<TrainerApp> {
           reporter: widget.reporter,
           child: TvScope(
             link: tv,
-            child: TvAskingCover(link: tv, child: child!),
+            child: TvPairingCover(link: tv, child: child!),
           ),
         ),
       ),
