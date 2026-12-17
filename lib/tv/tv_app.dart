@@ -608,7 +608,19 @@ class _TvScreenState extends State<TvScreen>
   void _tick(Duration elapsed) {
     final latest = _latest, track = _track;
     if (latest == null) return;
-    final due = elapsed - _figuresAt >= const Duration(seconds: 1);
+    // The figures change when the second on the clock does, so that it ticks
+    // second by second. Standing still, they still follow once in a while.
+    final shown = _figures;
+    final ticked =
+        shown != null &&
+        latest.seconds.floor() != shown.seconds.floor() &&
+        elapsed - _figuresAt >= const Duration(milliseconds: 600);
+    final due =
+        ticked ||
+        elapsed - _figuresAt >=
+            (shown == null
+                ? const Duration(seconds: 1)
+                : const Duration(milliseconds: 1250));
     if (due) {
       _figuresAt = elapsed;
       setState(() => _figures = latest);

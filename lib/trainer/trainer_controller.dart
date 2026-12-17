@@ -21,12 +21,19 @@ class TrainerController {
     this.responseTimeout = const Duration(seconds: 3),
     this.staleAfter = const Duration(seconds: 3),
     this.retryPause = const Duration(seconds: 1),
+    this.clockEvery = const Duration(milliseconds: 250),
   });
 
   /// How often connecting is tried before the rider is told it failed, and the
   /// rest before the next try.
   static const tries = 2;
   final Duration retryPause;
+
+  /// How often the time is moved on between two reports from the trainer, which
+  /// come about every second and a quarter. Without this the clock on screen
+  /// stands still for a moment and then skips.
+  final Duration clockEvery;
+  Timer? _clockTimer;
 
   /// Counts the attempts to connect, so that an old one can be told apart.
   int _session = 0;
@@ -323,14 +330,30 @@ class TrainerController {
             3.6 *
             gap.inMicroseconds /
             Duration.microsecondsPerSecond;
-        movingTime.value = Duration(seconds: _movingTime.inSeconds);
+        // Never back, whatever the clock ran on to in between.
+        final counted = Duration(seconds: _movingTime.inSeconds);
+        if (counted > movingTime.value) movingTime.value = counted;
       }
     }
     _lastSpeedAt = at;
     speed.value = kmh;
+    _clockTimer ??= Timer.periodic(clockEvery, (_) => _runOn());
+  }
+
+  /// Moves the shown time on by what has passed since the last report, as long
+  /// as the wheel turns. The next report then finds it already there.
+  void _runOn() {
+    final at = _lastSpeedAt, kmh = speed.value;
+    if (paused.value || at == null || kmh == null || kmh <= 0) return;
+    var gap = now().difference(at);
+    if (gap > _maxGap) gap = _maxGap;
+    final shown = Duration(seconds: (_movingTime + gap).inSeconds);
+    if (shown > movingTime.value) movingTime.value = shown;
   }
 
   void _blankLiveValues() {
+    _clockTimer?.cancel();
+    _clockTimer = null;
     power.value = null;
     cadence.value = null;
     speed.value = null;
