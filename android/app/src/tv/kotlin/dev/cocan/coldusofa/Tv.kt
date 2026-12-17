@@ -1,4 +1,4 @@
-package dev.cocan.meintrainer
+package dev.cocan.coldusofa
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -134,7 +134,7 @@ class WakeService : Service() {
                     @Suppress("DEPRECATION")
                     getSystemService(PowerManager::class.java).newWakeLock(
                         PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
-                        "meintrainer:wake",
+                        "coldusofa:wake",
                     ).acquire(15_000)
                     open()
                 }

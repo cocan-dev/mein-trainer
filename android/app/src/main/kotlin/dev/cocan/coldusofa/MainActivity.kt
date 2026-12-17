@@ -1,4 +1,4 @@
-package dev.cocan.meintrainer
+package dev.cocan.coldusofa
 
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -15,7 +15,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.cocan.meintrainer/phone")
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.cocan.coldusofa/phone")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "about" -> result.success(about())

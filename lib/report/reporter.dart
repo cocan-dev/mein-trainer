@@ -28,7 +28,7 @@ abstract interface class Reporter {
 class PhoneReporter implements Reporter {
   const PhoneReporter();
 
-  static const _phone = MethodChannel('dev.cocan.meintrainer/phone');
+  static const _phone = MethodChannel('dev.cocan.coldusofa/phone');
 
   @override
   Future<AppInfo> about() async {

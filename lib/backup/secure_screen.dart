@@ -30,7 +30,7 @@ class PlainScreen implements SecureScreen {
 class PhoneSecureScreen implements SecureScreen {
   const PhoneSecureScreen();
 
-  static const _phone = MethodChannel('dev.cocan.meintrainer/phone');
+  static const _phone = MethodChannel('dev.cocan.coldusofa/phone');
 
   @override
   Future<void> hide(bool on) async {

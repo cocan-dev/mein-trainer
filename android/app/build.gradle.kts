@@ -19,7 +19,7 @@ val releaseKey = Properties().apply {
 }
 
 android {
-    namespace = "dev.cocan.meintrainer"
+    namespace = "dev.cocan.coldusofa"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -29,7 +29,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.cocan.meintrainer"
+        applicationId = "dev.cocan.coldusofa"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
