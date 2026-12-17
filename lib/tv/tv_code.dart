@@ -61,13 +61,17 @@ class TvCode extends StatelessWidget {
                     color: const Color(0x1affffff),
                     borderRadius: BorderRadius.circular(24),
                   ),
-                  child: Text(
-                    pairing.code,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 76,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 4,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      pairing.code,
+                      softWrap: false,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 72,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 3,
+                      ),
                     ),
                   ),
                 ),
