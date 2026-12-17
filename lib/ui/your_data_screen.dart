@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../backup/keeper.dart';
 import '../backup/your_data.dart';
@@ -60,6 +61,7 @@ class YourDataScreen extends StatelessWidget {
                     ),
                   ),
                   if (data.sharing.tv) _PairedTvs(data: data),
+                  const _Version(),
                 ],
               ),
             ),
@@ -68,6 +70,33 @@ class YourDataScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Which build this is, so a tester can say it when they report something.
+class _Version extends StatelessWidget {
+  const _Version();
+
+  Future<String?> _read() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      return 'Col du Sofa ${info.version} (build ${info.buildNumber})';
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _read(),
+    builder: (context, snapshot) => Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: Text(
+        snapshot.data ?? '',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ),
+  );
 }
 
 class _Heading extends StatelessWidget {
