@@ -24,17 +24,16 @@ before anybody else rides it.
 
 ## Decisions to take first
 
-- [ ] **Sound in the first beta?** My advice: **no.** Send beta 1 without sound (silent, the bad placeholder sounds
-  removed), so the first impressions are about riding, the road and the goat. The real sound pack is a second beta
-  round, with the same people. It does not hold anything up. *(You decide.)*
+- [x] **Sound in the first beta?** Decided 2026-12-17: **no.** Beta 1 goes out silent, so the first impressions are
+  about riding, the road and the goat. The real sound pack is a second beta round, with the same people.
 - [ ] **Who are the 3 or 4?** They need an **Android phone** (no iPhone yet) and a **smart trainer**. The app is only
   proven on the Tacx Neo 2T; other trainers are a bonus to learn from, so say it to them. A TV is optional.
   `[you]`
 
 ## 1. Get the main line ready `[me]`
 
-- [ ] Remove the placeholder sounds from the build and make the app silent when there is no sound pack. (Beta 1
-  has no sound.)
+- [x] Remove the placeholder sounds and the audio player from the build. The app is silent, and stays silent
+  without a sound pack. *(done 2026-12-17)*
 - [ ] Bring `feat/sound` into `main` after your click-through, so main has the plan, the script and the quiet engine.
   Push only when you say so.
 - [ ] A beta version number and name on screen (for example `1.2.0-beta1`), so a tester can say which one they have.

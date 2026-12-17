@@ -35,8 +35,6 @@ import 'package:mein_trainer/settings/rider_choice.dart';
 import 'package:mein_trainer/settings/rider_profile.dart';
 import 'package:mein_trainer/settings/settings_store.dart';
 import 'package:mein_trainer/settings/sharing.dart';
-import 'package:mein_trainer/sound/audio_out.dart';
-import 'package:mein_trainer/sound/sound_scope.dart';
 import 'package:mein_trainer/sound/sound_settings.dart';
 import 'package:mein_trainer/tv/tv_app.dart';
 import 'package:mein_trainer/tv/tv_bar.dart';
@@ -67,9 +65,6 @@ void main() {
       ? _MirrorTv(asks: asked('pair'))
       : null;
   final reporter = _PreviewReporter();
-  // The browser starts the sound at the first click, as it must.
-  final sound = AudioOut()..prepare();
-  final center = SoundCenter(out: sound, store: settings);
   // `?side` lays the phone on its side.
   final phone = SizedBox.fromSize(
     size: Uri.base.queryParameters.containsKey('side')
@@ -80,10 +75,7 @@ void main() {
           ? MaterialApp(
               debugShowCheckedModeBanner: false,
               theme: appTheme,
-              builder: (_, child) => SoundScope(
-                center: center,
-                child: TvScope(link: mirror, child: child!),
-              ),
+              builder: (_, child) => TvScope(link: mirror, child: child!),
               home: TestScreen(
                 ble: trainer,
                 store: store,
@@ -94,7 +86,6 @@ void main() {
               ),
             )
           : TrainerApp(
-              sound: sound,
               ble: trainer,
               store: store,
               exporter: exporter,

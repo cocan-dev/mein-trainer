@@ -175,11 +175,11 @@ Left until the whole app is built.
 - Sound for every ride, from nothing but our own made sounds: the wind, the road, birds, rain, a crowd at the finish,
   cowbells on climbs, a cheer for a rider passed and a whoosh for one who passes you. The sound comes from the device
   that shows the ride: the TV while it is connected, else the phone. *(new, 2026-12-17)*
-- The sounds are placeholders, made by `tool/make_sounds.sh`. Better recorded ones under a free licence can replace
-  any file of the same name in `assets/sounds`.
+- The first beta goes out without sound. The ffmpeg placeholders and the audio player were removed on 2026-12-17.
+  The real sounds come from the plan in `docs/sound-design.md`, are kept out of git, and arrive in the second beta.
 - Still to do: the goat's voice for the coach's words and for riders passed; the line lists are in
-  `lib/sound/goat_lines.dart`, and the clips go in `assets/sounds/voice` as `.m4a`, named by the line's id. Until
-  then the goat bleats.
+  `lib/sound/goat_lines.dart` and `docs/goat-lines.md`, and the clips go in `assets/soundpack/voice`, named by the
+  line's id.
 - Still to do: a sound screen (on or off, volume, where it plays, the background, the crowd and the voice each
   on their own). The choices are already kept; there is only no screen for them yet.
 - Still to do on iPhone: the audio session, so that the sound mixes with music there too.

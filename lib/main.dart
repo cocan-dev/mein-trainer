@@ -17,7 +17,6 @@ import 'report/reporter.dart';
 import 'routes/pick_gpx.dart';
 import 'routes/route_store.dart';
 import 'settings/settings_store.dart';
-import 'sound/audio_out.dart';
 import 'tv/tv_link.dart';
 import 'ui/maplibre_route_map.dart';
 import 'ui/route_map.dart';
@@ -26,7 +25,6 @@ import 'weather/open_meteo.dart';
 void main() {
   runApp(
     TrainerApp(
-      sound: AudioOut()..prepare(),
       ble: UniversalBleTransport(),
       store: FileRideStore(() async {
         final support = await getApplicationSupportDirectory();

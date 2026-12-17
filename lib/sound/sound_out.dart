@@ -2,7 +2,7 @@
 /// the speaker, so that tests can stand in for it.
 library;
 
-/// Every sound the app has, by the name of its file in `assets/sounds`.
+/// Every sound the app has, by the name of its file in the sound pack (`assets/soundpack`).
 enum Sound {
   /// Beds: they play on and on, louder or softer.
   wind,

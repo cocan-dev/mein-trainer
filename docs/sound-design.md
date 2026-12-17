@@ -153,7 +153,7 @@ short, we move those to C and keep A for the rest.
 | Option | Good | Bad |
 |---|---|---|
 | **P1. `flutter_soloud`** *(recommended)* | MIT licence. Built on the miniaudio and SoLoud engines, used for games. Android, iOS, web and desktop. Gapless loops, volume fades, panning, speed and pitch changes, and filters on a sound. Many sounds at once with low delay | Native code to build (the build is checked in the first step). More to learn than a simple player |
-| P2. Keep `audioplayers` | Works today, and simple | No filters, loose control of loops and pitch, delay on short sounds: not good enough for adaptive sound |
+| P2. `audioplayers` (used for the first try, removed 2026-12-17) | Simple | No filters, loose control of loops and pitch, delay on short sounds: not good enough for adaptive sound |
 | P3. FMOD or Wwise | The industry's tools | Closed and not free for an open source app. No |
 | P4. Write our own native player | Total control | Months of work for what P1 already does. No |
 
@@ -180,7 +180,7 @@ Read from ElevenLabs' own terms on 2026-12-17 (the Terms of Service and the soun
 So, decided: **the real sounds are never committed.** They live in `assets/soundpack` (kept out of git), and the apps
 we build carry them. The code stays Apache 2.0 and public. Anyone who builds the app without the pack gets an app that
 plays no sound; they can make their own pack from the sheet in section 8 and `tool/prepare_sounds.py`. The ffmpeg
-placeholders (`assets/sounds`) are ours and stay until the engine is rebuilt. The pack's own licence is written to
+placeholders were removed on 2026-12-17. The pack's own licence is written to
 `assets/soundpack/README.md` by hand when it exists: made with ElevenLabs on a paid plan, for use in this app only.
 
 ## 6. What stays and what goes of the first try
@@ -188,7 +188,7 @@ placeholders (`assets/sounds`) are ours and stay until the engine is rebuilt. Th
 Stays: the director's rules (when to cheer, when to talk, the gap between voices, ducking, the dead zone for riders
 side by side), the choice of who plays (TV or phone), the settings storage, the tests, and the TV protocol.
 
-Goes: all nine ffmpeg sounds, and `audioplayers`. The director is reworked to drive buses, one-shot pools and
+Gone already (2026-12-17): all nine ffmpeg sounds, `tool/make_sounds.sh` and `audioplayers`. The director is reworked to drive buses, one-shot pools and
 filters.
 
 ## 7. The plan
