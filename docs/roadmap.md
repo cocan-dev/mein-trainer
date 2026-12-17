@@ -177,7 +177,7 @@ Left until the whole app is built.
   that shows the ride: the TV while it is connected, else the phone. *(new, 2026-12-17)*
 - The sounds are placeholders, made by `tool/make_sounds.sh`. Better recorded ones under a free licence can replace
   any file of the same name in `assets/sounds`.
-- Still to do: the goat's voice (Phil) for the coach's words and for riders passed; the line lists are in
+- Still to do: the goat's voice for the coach's words and for riders passed; the line lists are in
   `lib/sound/goat_lines.dart`, and the clips go in `assets/sounds/voice` as `.m4a`, named by the line's id. Until
   then the goat bleats.
 - Still to do: a sound screen (on or off, volume, where it plays, the background, the crowd and the voice each

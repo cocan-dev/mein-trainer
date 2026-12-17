@@ -1,4 +1,4 @@
-# Phil's lines
+# The goat's lines
 
 Every line the goat says. Paste the words into the voice tool and save each take as `<id>_1.mp3`, `<id>_2.mp3`, and so on.
 
@@ -37,7 +37,7 @@ Voice: see `docs/sound-design.md`, section 8.4. Add a tag to the front for the a
 |---|---|
 | `overtook_0` | Eat my dust! |
 | `overtook_1` | Bye bye, slowpoke! |
-| `overtook_2` | Too easy, kid! |
+| `overtook_2` | Too easy! |
 | `overtook_3` | Wave goodbye! |
 | `overtook_4` | See you at the finish! |
 | `overtook_5` | Is that all you got? |
@@ -50,7 +50,7 @@ Voice: see `docs/sound-design.md`, section 8.4. Add a tag to the front for the a
 |---|---|
 | `overtaken_0` | Hey! Don’t let them get away! |
 | `overtaken_1` | Are you going to take that? |
-| `overtaken_2` | Chase them down, kid! |
+| `overtaken_2` | Chase them down! |
 | `overtaken_3` | Wake up, legs! |
 | `overtaken_4` | Grab that wheel! |
 | `overtaken_5` | Who let the speedster out? |
@@ -61,7 +61,7 @@ Voice: see `docs/sound-design.md`, section 8.4. Add a tag to the front for the a
 
 | File name (id) | Words |
 |---|---|
-| `moment_start` | Okay, kid, let's ride! |
+| `moment_start` | Okay, let's ride! |
 | `moment_finish` | You did it! Look at you! |
 | `moment_best` | A new best! Who is the goat now? |
 | `moment_paused` | Fine, take a breather. But not too long! |

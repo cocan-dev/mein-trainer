@@ -10,7 +10,7 @@ const goatMoments = <Moment, List<String>>{
   Moment.overtook: [
     'Eat my dust!',
     'Bye bye, slowpoke!',
-    'Too easy, kid!',
+    'Too easy!',
     'Wave goodbye!',
     'See you at the finish!',
     'Is that all you got?',
@@ -20,7 +20,7 @@ const goatMoments = <Moment, List<String>>{
   Moment.overtaken: [
     'Hey! Don’t let them get away!',
     'Are you going to take that?',
-    'Chase them down, kid!',
+    'Chase them down!',
     'Wake up, legs!',
     'Grab that wheel!',
     'Who let the speedster out?',

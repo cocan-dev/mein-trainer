@@ -15,7 +15,7 @@ disappear. It is not an effect on top of the picture.
   storm.
 - **Everything has a reason.** Each sound answers something in the ride: speed, slope, weather, a rider going by, the
   finish, the coach.
-- **Phil is the star.** The goat's voice is the one thing people remember. Everything else makes room for him.
+- **The goat is the star.** His voice is the one thing people remember. Everything else makes room for him.
 
 ## 2. Standards to design against
 
@@ -27,7 +27,7 @@ range is given, and the final numbers are set by ear on real devices.
 | Overall loudness | About -16 to -18 LUFS integrated for a typical ride (mobile range), measured with ffmpeg `loudnorm` |
 | Peaks | True peak at or under -1 dBTP on the master, with a limiter on the output |
 | Balance | Voice about 4 LU above the ambience. Events (cheers, bells) about 2 LU above it. Ambience is the quietest layer |
-| Ducking | While Phil speaks, ambience and events drop about 6 dB, fast in (about 100 ms), slow out (about 600 ms) |
+| Ducking | While the goat speaks, ambience and events drop about 6 dB, fast in (about 100 ms), slow out (about 600 ms) |
 | Loops | Ambience loops at least 30 seconds, seamless, with no one sound that stands out and would be noticed coming round |
 | Variation | A one-shot sound has 3 to 8 versions, played in random order, never the same one twice in a row, with a little random pitch (up to about 2 semitones) and pan |
 | Detail | Anything that stands out (a bird, a bell, a shout) is its own one-shot, placed at random times. It is never baked into a loop |
@@ -44,7 +44,7 @@ Four buses, each with its own volume, all into one master with a limiter.
 Places  (ambience, weather)   ┐
 Bike    (tyres, freewheel)    ├─> master + limiter ─> speaker
 Events  (cheers, bells, birds)┤
-Phil    (voice, bleats)       ┘   Phil ducks the other three
+Goat    (voice, bleats)       ┘   the goat ducks the other three
 ```
 
 ### 3.1 Places: the world around the rider
@@ -87,10 +87,12 @@ This is what makes speed feel real, and it is quieter and more honest than wind.
 | Finish | A short brass fanfare (3 seconds) and the roar |
 | Start | Two short clear bike-bell rings |
 
-### 3.4 Phil: the voice
+### 3.4 The goat's voice
 
-A gruff, raspy, nasal, fast-talking old cycling coach, shouting encouragement, with a goat's cheek. He is a
-character in his own right and not a copy of anybody else's. Lines come in three groups.
+The goat is an old, gruff, quick-talking trainer who shouts encouragement and has a goat's cheek. He is an
+original character with no name yet. The *feel* we want is a bossy, raspy, funny coach with a warm heart. He is not a
+copy of any actor or film character: no such name goes into a prompt, no voice is cloned, and no catchphrase of
+anybody else's is used. Lines come in three groups.
 
 1. **The coach's words** (22 lines, one for each card in `lib/ui/coach.dart`). The card's big word stays on the screen
    and is not spoken.
@@ -123,9 +125,9 @@ and the service is not used again.
 
 | Option | What it gives | Cost | Watch out |
 |---|---|---|---|
-| **A. ElevenLabs, everything** *(recommended)* | Sound effects from text, 0.1 to 30 s, with a seamless-loop setting, **and** Phil's voice from a written description (Voice Design) with acting tags such as [shouts], [laughs], [sarcastic] in the v3 model | About $22 for one month on the Creator plan (third-party figure; check the live page). My estimate is about 85,000 credits for all of it, and Creator has about 121,000 | The free plan is for non-commercial use only: use it to listen to samples, then pay for the real run. Cancel after the month |
-| **B. Stable Audio 2.5 for places + ElevenLabs for Phil** | Longer beds (minutes, stereo) from Stability AI's hosted tool | Stable Audio Creator plan plus A | Two services and two sets of terms. It is built for music and enterprise use more than for sound effects: test before buying |
-| **C. Real recordings by hand + ElevenLabs for Phil** | The best realism for wind, birds and the crowd, from CC0 recordings on Freesound and similar sites | One ElevenLabs month for Phil, bells and events | Freesound needs a login to download and OpenGameArt blocks my automatic reading, so **you** download about 20 files from my shopping list. Some sounds (an alpine cowbell fan crowd) are hard to find as CC0 |
+| **A. ElevenLabs, everything** *(recommended)* | Sound effects from text, 0.1 to 30 s, with a seamless-loop setting, **and** the goat's voice from a written description (Voice Design) with acting tags such as [shouts], [laughs], [sarcastic] in the v3 model | About $22 for one month on the Creator plan (third-party figure; check the live page). My estimate is about 85,000 credits for all of it, and Creator has about 121,000 | The free plan is for non-commercial use only: use it to listen to samples, then pay for the real run. Cancel after the month |
+| **B. Stable Audio 2.5 for places + ElevenLabs for the goat's voice** | Longer beds (minutes, stereo) from Stability AI's hosted tool | Stable Audio Creator plan plus A | Two services and two sets of terms. It is built for music and enterprise use more than for sound effects: test before buying |
+| **C. Real recordings by hand + ElevenLabs for the goat's voice** | The best realism for wind, birds and the crowd, from CC0 recordings on Freesound and similar sites | One ElevenLabs month for the goat's voice, bells and events | Freesound needs a login to download and OpenGameArt blocks my automatic reading, so **you** download about 20 files from my shopping list. Some sounds (an alpine cowbell fan crowd) are hard to find as CC0 |
 | D. Local free models | Stable Audio Open for effects, Qwen3-TTS or Kokoro for voice, on this PC | Free | Not recommended: Stable Audio Open's terms do not allow free commercial use, quality is lower, and the voice was robotic |
 
 **My advice: A, with a listening test first.** With A you do one sign-up, and one set of terms. Before paying, you
@@ -187,7 +189,7 @@ filters.
 3. Sound effect, 3 s: *A small group of roadside spectators cheering and clapping as a cyclist rides past, outdoors,
    natural, no music.*
 4. Sound effect, 4 s: *A spectator at the side of a mountain road ringing a handheld cowbell enthusiastically.*
-5. Voice: see 8.4, with the line *[shouts] Come on, kid! Move those legs! Ya gotta want it!*
+5. Voice: see 8.4, with the line *[shouts] Come on, move those legs! You have to want it!*
 
 ## 8. The sheet to generate
 
@@ -235,14 +237,14 @@ File names are the ids the app uses. Take 2 to 3 takes of each and keep the name
 | `start_bell_1` … `_2` | 1.5 s | Two short clear rings of a bicycle bell |
 | `goat_1` … `goat_6` | 1.5 s | A goat bleating, cheeky and comic, close, one bleat |
 
-### 8.4 Phil (voice)
+### 8.4 The goat (voice)
 
-**Voice Design prompt:** *An old, gruff, wiry cycling coach. Raspy, nasal, gravelly voice with a fast, bossy, New
-York street rhythm. Always shouting encouragement, impatient but warm underneath, with a cheeky goat-like edge. Loud
-and close to the microphone.* Use the v3 model, low stability for more life, and tags such as [shouts], [laughs],
+**Voice Design prompt:** *An old, gruff, wiry cycling coach with a raspy, gravelly voice and a quick, bossy rhythm.
+Always shouting encouragement, impatient but warm underneath, with a cheeky, comic edge. Loud and close to the
+microphone.* Do not name any person or character in the prompt, and do not upload a sample of anyone's voice. Use the v3 model, low stability for more life, and tags such as [shouts], [laughs],
 [sarcastic], [whispers].
 
-Every line, with the file name it must have, is in `docs/phil-lines.md`. You paste the words, and save each take
+Every line, with the file name it must have, is in `docs/goat-lines.md`. You paste the words, and save each take
 under its id with a number after it (`strong-legs-today_1`).
 
 ## 9. Open questions
