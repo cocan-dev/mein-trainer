@@ -139,7 +139,7 @@ and the service is not used again.
 
 | Option | What it gives | Cost | Watch out |
 |---|---|---|---|
-| **A. ElevenLabs, everything** *(chosen 2026-12-17)* | Sound effects from text, 0.1 to 30 s, with a seamless-loop setting, **and** the goat's voice from a written description (Voice Design) with acting tags such as [shouts], [laughs], [sarcastic] in the v3 model | The Creator plan: $22 a month, with 121,000 credits, and the pricing page showed a first month for $11 until December 29. Starter ($6, 30,000 credits) is too small. My estimate is about 85,000 credits for all of it | The free plan is for non-commercial use only: use it to listen to samples, then pay for the real run. Cancel after the month |
+| **A. ElevenLabs, everything** *(chosen 2026-12-17)* | Sound effects from text, 0.1 to 30 s, with a seamless-loop setting, **and** the goat's voice from a written description (Voice Design) with acting tags such as [shouting], [laughs], [sarcastic] in the v3 and v4 models | The Creator plan: $22 a month, with 121,000 credits, and the pricing page showed a first month for $11 until December 29. Starter ($6, 30,000 credits) is too small. My estimate is about 85,000 credits for all of it | The free plan is for non-commercial use only: use it to listen to samples, then pay for the real run. Cancel after the month |
 | **B. Stable Audio 2.5 for places + ElevenLabs for the goat's voice** | Longer beds (minutes, stereo) from Stability AI's hosted tool | Stable Audio Creator plan plus A | Two services and two sets of terms. It is built for music and enterprise use more than for sound effects: test before buying |
 | **C. Real recordings by hand + ElevenLabs for the goat's voice** | The best realism for wind, birds and the crowd, from CC0 recordings on Freesound and similar sites | One ElevenLabs month for the goat's voice, bells and events | Freesound needs a login to download and OpenGameArt blocks my automatic reading, so **you** download about 20 files from my shopping list. Some sounds (an alpine cowbell fan crowd) are hard to find as CC0 |
 | D. Local free models | Stable Audio Open for effects, Qwen3-TTS or Kokoro for voice, on this PC | Free | Not recommended: Stable Audio Open's terms do not allow free commercial use, quality is lower, and the voice was robotic |
@@ -227,7 +227,7 @@ The bike comes first: if these do not sound like a bike, nothing else matters.
 6. Sound effect, 4 s: *A spectator at the side of a mountain road ringing a handheld cowbell enthusiastically.*
 7. Sound effect, 30 s, loop on: *Wind rushing past the ears of a road cyclist at 45 km/h, steady airflow around a
    helmet, no gusts, no whistling, no voices, realistic.* This one is for the last, small layer only.
-8. Voice: see 8.4, with the line *[shouts] Come on, move those legs! You have to want it!*
+8. Voice: see 8.4, with the line *[shouting] Come on, move those legs! You have to want it!*
 
 ## 8. The sheet to generate
 
@@ -279,10 +279,11 @@ File names are the ids the app uses. Take 2 to 3 takes of each and keep the name
 
 ### 8.4 The goat (voice)
 
-**Voice Design prompt:** *An old, gruff, wiry cycling coach with a raspy, gravelly voice and a quick, bossy rhythm.
-Always shouting encouragement, impatient but warm underneath, with a cheeky, comic edge. Loud and close to the
-microphone.* Do not name any person or character in the prompt, and do not upload a sample of anyone's voice. Use the v3 model, low stability for more life, and tags such as [shouts], [laughs],
-[sarcastic], [whispers].
+How to make the voice and the lines, step by step, with three descriptions to try and a preview text:
+**`docs/goat-voice-guide.md`**. In short: make one voice with Voice Design (Voices → My Voices → Add a new voice →
+Voice Design), pick one of the three it offers, save it, and use that one voice for every line, with the newest model
+and tags such as [shouting], [laughs] and [sarcastic]. Do not name any person or character in the description, and do
+not upload a sample of anyone's voice.
 
 Every line, with the file name it must have, is in `docs/goat-lines.md`. You paste the words, and save each take
 under its id with a number after it (`strong-legs-today_1`).
